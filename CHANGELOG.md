@@ -1,3 +1,9 @@
+## [1.75.0](https://github.com/stevendejongnl/Hoard/compare/v1.74.0...v1.75.0) (2026-11-30)
+
+### Features
+
+* **dashboard:** a split view with camera and stop buttons, and zooming into the camera ([4eeabe7](https://github.com/stevendejongnl/Hoard/commit/4eeabe7b0825145c919f3c2ac5c389489e94f5ae))
+
 ## [1.74.0](https://github.com/stevendejongnl/Hoard/compare/v1.73.0...v1.74.0) (2026-11-30)
 
 ### Features
