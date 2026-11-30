@@ -12,7 +12,7 @@ The [wiki](https://github.com/stevendejongnl/Hoard/wiki) has the guides: install
 | **Projects** | **Spools** |
 | ![The projects as cards with their totals](docs/screenshots/projects.png) | ![The spools with the remaining filament](docs/screenshots/spools.png) |
 
-It works on a phone as well, with the same features as on desktop: printer power and the other switches, starting a print, the cost predictor, search and the camera buttons. It installs as an app (PWA).
+It works on a phone as well, with the same features as on desktop: printer power and the other switches, starting a print, the cost predictor, search and the camera buttons. It installs as an app (PWA). In a split view with another app, or with the phone on its side, the dashboard keeps only the camera, the print with Pause and Cancel, and the emergency stop. The camera zooms with two fingers, or with the mouse wheel, and drags once zoomed in; a double tap or double click shows the whole picture again.
 
 | Dashboard | History | Spools | Edit a spool |
 |---|---|---|---|

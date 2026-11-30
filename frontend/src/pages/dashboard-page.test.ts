@@ -31,6 +31,7 @@ async function createPage(properties: Partial<DashboardPage> = {}): Promise<{ pa
   }
   page.loadFileMetadata = async () => metadata
   page.isPhoneLayout = () => false
+  page.watchSplitView = () => () => undefined
   page.now = () => new Date('2026-10-27T14:56:00Z').getTime()
   page.timeZone = 'UTC'
   Object.assign(page, properties)
@@ -225,5 +226,48 @@ describe('file browser', () => {
     page.querySelector('file-browser-modal')!.dispatchEvent(new CustomEvent('close', { bubbles: true }))
     await page.updateComplete
     expect(page.querySelector('file-browser-modal')?.hasAttribute('open')).toBe(false)
+  })
+})
+
+describe('dashboard in a split view', () => {
+  const split = { watchSplitView: (handler: (isSplit: boolean) => void) => (handler(true), () => undefined) }
+
+  it('keeps only the camera, the print and the emergency stop', async () => {
+    const { page } = await createPage(split)
+    expect(page.querySelector('.dashboard-split camera-panel')).not.toBeNull()
+    expect(page.querySelector('.dashboard-split phone-print-summary')).not.toBeNull()
+    expect(page.querySelector('.dashboard-split .split-emergency-stop')).not.toBeNull()
+    for (const tag of ['temperature-chart', 'printer-parameter-panel', 'dashboard-lists-panel', 'status-bar']) {
+      expect(page.querySelector(tag), tag).toBeNull()
+    }
+  })
+
+  it('stops the printer only after a yes', async () => {
+    let stops = 0
+    let answer = false
+    const { page } = await createPage({
+      ...split,
+      confirmAction: async () => answer,
+      stopEmergency: async () => void (stops += 1),
+    })
+    const button = page.querySelector<HTMLButtonElement>('.split-emergency-stop')
+    button?.click()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(stops).toBe(0)
+    answer = true
+    button?.click()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(stops).toBe(1)
+  })
+
+  it('comes back to the full dashboard when the app gets the whole screen again', async () => {
+    let change: (isSplit: boolean) => void = () => undefined
+    const { page } = await createPage({
+      watchSplitView: (handler) => ((change = handler), handler(true), () => undefined),
+    })
+    change(false)
+    await page.updateComplete
+    expect(page.querySelector('.dashboard-split')).toBeNull()
+    expect(page.querySelector('temperature-chart')).not.toBeNull()
   })
 })

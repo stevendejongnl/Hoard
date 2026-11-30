@@ -2,7 +2,7 @@ import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
-import { emergencyStop } from '../api'
+import { EMERGENCY_STOP_ACTIONS, requestEmergencyStop } from '../emergency-stop'
 import { renderIcon } from '../icons'
 import { hoardMark } from '../logo'
 import {
@@ -18,14 +18,10 @@ import { router } from '../router'
 import './search-modal'
 import './push-toggle'
 import type { SearchModal } from './search-modal'
-import { askForConfirmation } from './confirmation-dialog'
 
 type NavigateFunction = (path: string) => void
 
 const BADGE_STATES = ['printing', 'paused', 'error']
-
-const EMERGENCY_STOP_CONFIRMATION = 'Emergency stop? This will halt all motion immediately.'
-const EMERGENCY_STOP_FAILURE = 'Emergency stop failed. Check the printer connection.'
 
 const navigateWithRouter: NavigateFunction = (path) => router.navigate(path as Parameters<typeof router.navigate>[0])
 
@@ -39,9 +35,9 @@ export class TopNavigation extends LitElement {
   /** Fluidd or Mainsail on the printer host, when it has one */
   @property({ attribute: false }) webClients: WebClient[] = []
   @property({ attribute: false }) navigate: NavigateFunction = navigateWithRouter
-  @property({ attribute: false }) confirmEmergencyStop: (message: string) => Promise<boolean> = askForConfirmation
-  @property({ attribute: false }) stopEmergency: () => Promise<unknown> = () => emergencyStop()
-  @property({ attribute: false }) reportFailure: (message: string) => void = (message) => window.alert(message)
+  @property({ attribute: false }) confirmEmergencyStop = EMERGENCY_STOP_ACTIONS.confirm
+  @property({ attribute: false }) stopEmergency = EMERGENCY_STOP_ACTIONS.stop
+  @property({ attribute: false }) reportFailure = EMERGENCY_STOP_ACTIONS.reportFailure
   @property({ attribute: false }) openSearch: () => void = () => this.openSearchModal()
 
   createRenderRoot() {
@@ -53,16 +49,11 @@ export class TopNavigation extends LitElement {
   }
 
   private async handleEmergencyStop(): Promise<void> {
-    if (!(await this.confirmEmergencyStop(EMERGENCY_STOP_CONFIRMATION))) return
-    await this.attemptEmergencyStop()
-  }
-
-  private async attemptEmergencyStop(): Promise<void> {
-    try {
-      await this.stopEmergency()
-    } catch {
-      this.reportFailure(EMERGENCY_STOP_FAILURE)
-    }
+    await requestEmergencyStop({
+      confirm: this.confirmEmergencyStop,
+      stop: this.stopEmergency,
+      reportFailure: this.reportFailure,
+    })
   }
 
   private followLink(click: MouseEvent, path: string): void {

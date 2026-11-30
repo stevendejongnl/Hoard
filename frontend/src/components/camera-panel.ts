@@ -20,6 +20,8 @@ import {
   storeView,
 } from '../camera-view'
 import type { CameraView, EffectiveOrientation, FitMode, ViewStorage } from '../camera-view'
+import { NO_ZOOM, ZoomGesture, describeZoom, factorForWheel, zoomAround } from '../camera-zoom'
+import type { Zoom, ZoomPoint } from '../camera-zoom'
 import { renderIcon } from '../icons'
 
 const UNAVAILABLE_TEXT = '[Live camera stream]'
@@ -30,6 +32,8 @@ const RATE_REFRESH_MILLISECONDS = 5000
 const LOW_RATE_RATIO = 0.7
 const JPEG_QUALITY = 0.92
 const LOW_RATE_TEXT = 'The camera sends fewer frames than its target'
+/** a press on these is not the start of a drag of the picture */
+const CAMERA_CONTROLS = 'button, .camera-view-menu'
 
 function startTickingEvery(callback: () => void): () => void {
   const timer = setInterval(callback, WATCH_INTERVAL_MILLISECONDS)
@@ -116,7 +120,9 @@ export class CameraPanel extends LitElement {
   @state() private isViewMenuOpen = false
   @state() private hasLastFrame = false
   @state() private isShowingLastFrame = false
+  @state() private zoom: Zoom = NO_ZOOM
 
+  private readonly gesture = new ZoomGesture()
   private readonly watchdog = new StreamWatchdog()
   private isReconnecting = false
   private failureCount = 0
@@ -136,6 +142,7 @@ export class CameraPanel extends LitElement {
     this.stopRefreshing = this.repeatEvery(() => void this.refreshWebcams())
     document.addEventListener('visibilitychange', this.handleVisibilityChange)
     document.addEventListener('keydown', this.handleKeyDown)
+    document.addEventListener('fullscreenchange', this.resetZoom)
   }
 
   disconnectedCallback(): void {
@@ -144,6 +151,7 @@ export class CameraPanel extends LitElement {
     this.cancelRetry?.()
     document.removeEventListener('visibilitychange', this.handleVisibilityChange)
     document.removeEventListener('keydown', this.handleKeyDown)
+    document.removeEventListener('fullscreenchange', this.resetZoom)
     super.disconnectedCallback()
   }
 
@@ -153,6 +161,55 @@ export class CameraPanel extends LitElement {
 
   private readonly handleVisibilityChange = (): void => {
     if (document.visibilityState === 'visible') this.reconnect()
+  }
+
+  private readonly resetZoom = (): void => {
+    this.zoom = NO_ZOOM
+  }
+
+  private readZoomPoint(event: MouseEvent): ZoomPoint {
+    const view = (this.querySelector('.camera-viewport') as HTMLElement).getBoundingClientRect()
+    return {
+      x: (event.clientX - view.left) / (view.width || 1) - 0.5,
+      y: (event.clientY - view.top) / (view.height || 1) - 0.5,
+    }
+  }
+
+  private isOnControl(event: Event): boolean {
+    return (event.target as Element).closest(CAMERA_CONTROLS) !== null
+  }
+
+  private pressPicture(event: PointerEvent): void {
+    if (this.isOnControl(event)) return
+    const view = event.currentTarget as Element
+    view.setPointerCapture?.(event.pointerId)
+    this.gesture.press(event.pointerId, this.readZoomPoint(event))
+  }
+
+  private movePicture(event: PointerEvent): void {
+    this.zoom = this.gesture.move(event.pointerId, this.readZoomPoint(event), this.zoom)
+  }
+
+  private releasePicture(event: PointerEvent): void {
+    this.gesture.release(event.pointerId)
+  }
+
+  /** zooming out of the whole picture is left to the page, so it scrolls on */
+  private zoomWithWheel(event: WheelEvent): void {
+    const zoom = zoomAround(this.zoom, factorForWheel(event), this.readZoomPoint(event))
+    if (zoom.scale === 1 && this.zoom.scale === 1) return
+    event.preventDefault()
+    this.zoom = zoom
+  }
+
+  /** a pinch or a drag of a zoomed picture is not a scroll, and not a pull to refresh */
+  private readonly keepTouchFromPage = {
+    handleEvent: (event: TouchEvent): void => {
+      if (this.zoom.scale === 1 && event.touches.length < 2) return
+      event.stopPropagation()
+      if (event.type === 'touchmove') event.preventDefault()
+    },
+    passive: false,
   }
 
   private watchStream(): void {
@@ -214,6 +271,7 @@ export class CameraPanel extends LitElement {
   }
 
   private switchCamera(): void {
+    this.resetZoom()
     this.activeIndex = (this.activeIndex + 1) % Math.max(this.webcams.length, 1)
     this.cancelRetry?.()
     this.cancelRetry = null
@@ -382,6 +440,20 @@ export class CameraPanel extends LitElement {
     </button>`
   }
 
+  private renderZoomReset(): TemplateResult | typeof nothing {
+    if (this.zoom.scale === 1) return nothing
+    return html`<button class="button small camera-zoom-reset" aria-label="Reset zoom" @click=${this.resetZoom}>
+      ${describeZoom(this.zoom)}
+    </button>`
+  }
+
+  private renderPicture(webcam: Webcam | null): TemplateResult {
+    const { scale, x, y } = this.zoom
+    return html`<div class="camera-zoom-layer" style="transform: translate(${x * 100}%, ${y * 100}%) scale(${scale})">
+      ${this.renderLastFrame(webcam)} ${this.renderStream(webcam)}
+    </div>`
+  }
+
   private renderViewMenu(webcam: Webcam | null): TemplateResult | typeof nothing {
     if (!webcam || !this.isViewMenuOpen) return nothing
     const view = this.findView(webcam)
@@ -414,8 +486,21 @@ export class CameraPanel extends LitElement {
     const view = this.findView(webcam)
     const isQuarter = webcam ? isQuarterTurn(this.findOrientation(webcam).rotation) : false
     return html`${webcam ? this.renderHeading(webcam) : nothing}
-      <div class="camera-viewport" data-fit=${view.fit} data-quarter=${isQuarter ? 'true' : nothing}>
-        ${this.renderLastFrame(webcam)} ${this.renderStream(webcam)} ${webcam ? this.renderOverlay(webcam) : nothing}
+      <div
+        class="camera-viewport"
+        data-fit=${view.fit}
+        data-quarter=${isQuarter ? 'true' : nothing}
+        data-zoomed=${this.zoom.scale > 1 ? 'true' : nothing}
+        @pointerdown=${this.pressPicture}
+        @pointermove=${this.movePicture}
+        @pointerup=${this.releasePicture}
+        @pointercancel=${this.releasePicture}
+        @wheel=${this.zoomWithWheel}
+        @dblclick=${(event: Event) => !this.isOnControl(event) && this.resetZoom()}
+        @touchstart=${this.keepTouchFromPage}
+        @touchmove=${this.keepTouchFromPage}
+      >
+        ${this.renderPicture(webcam)} ${webcam ? this.renderOverlay(webcam) : nothing} ${this.renderZoomReset()}
         ${this.renderButtons(webcam)} ${this.renderViewMenu(webcam)}
       </div>`
   }

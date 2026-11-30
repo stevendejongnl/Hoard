@@ -2,6 +2,8 @@ import { LitElement, html } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { getFileMetadata } from '../api'
+import { EMERGENCY_STOP_ACTIONS, requestEmergencyStop } from '../emergency-stop'
+import { renderIcon } from '../icons'
 import { sseClient } from '../sse'
 import type { GcodeFile, PiStats, Power, PrinterState, Temps } from '../types'
 import '../components/camera-panel'
@@ -24,6 +26,19 @@ type BrowserPurpose = 'print' | 'predict'
 
 const PHONE_QUERY = '(max-width: 800px)'
 
+/** half of a phone screen, as in a split view with another app, or a phone on its side */
+const SPLIT_VIEW_QUERY = '(max-width: 800px) and (max-height: 520px)'
+
+/** Tells the handler now, and on every change, whether the app has only a small part of a phone screen. */
+function watchSplitViewQuery(handler: (isSplit: boolean) => void): StopFunction {
+  const query = window.matchMedia?.(SPLIT_VIEW_QUERY)
+  if (!query) return () => undefined
+  const report = () => handler(query.matches)
+  report()
+  query.addEventListener('change', report)
+  return () => query.removeEventListener('change', report)
+}
+
 function checkPhoneLayout(): boolean {
   return window.matchMedia?.(PHONE_QUERY).matches ?? false
 }
@@ -37,6 +52,10 @@ export class DashboardPage extends LitElement {
   @property({ attribute: false }) loadFileMetadata: (filename: string) => Promise<GcodeFile> = getFileMetadata
   @property({ attribute: false }) isPhoneLayout: () => boolean = checkPhoneLayout
   @property({ attribute: false }) now: () => number = () => Date.now()
+  @property({ attribute: false }) watchSplitView = watchSplitViewQuery
+  @property({ attribute: false }) confirmAction = EMERGENCY_STOP_ACTIONS.confirm
+  @property({ attribute: false }) stopEmergency = EMERGENCY_STOP_ACTIONS.stop
+  @property({ attribute: false }) reportFailure = EMERGENCY_STOP_ACTIONS.reportFailure
   @property({ type: String }) timeZone: string | undefined = undefined
   @property({ attribute: false }) startPrint: (filename: string) => void = (filename) =>
     document.querySelector<HTMLElement & { tryPrint(name: string): void }>('print-ready-modal')?.tryPrint(filename)
@@ -49,9 +68,11 @@ export class DashboardPage extends LitElement {
   @state() private filamentWeightGrams: number | null = null
   @state() private browserPurpose: BrowserPurpose | null = null
   @state() private browserSelection: string | null = null
+  @state() private isSplitView = false
 
   private stopListening: StopFunction | null = null
   private requestedFilename = ''
+  private stopWatchingSplitView: StopFunction | null = null
 
   createRenderRoot() {
     return this
@@ -61,11 +82,13 @@ export class DashboardPage extends LitElement {
     super.connectedCallback()
     this.stopListening = this.subscribeToUpdates((payload) => this.receive(payload))
     this.addEventListener('open-file-browser', this.openBrowser)
+    this.stopWatchingSplitView = this.watchSplitView((isSplit) => (this.isSplitView = isSplit))
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback()
     this.stopListening?.()
+    this.stopWatchingSplitView?.()
     this.removeEventListener('open-file-browser', this.openBrowser)
   }
 
@@ -172,6 +195,42 @@ export class DashboardPage extends LitElement {
     </div>`
   }
 
+  private handleEmergencyStop(): void {
+    void requestEmergencyStop({
+      confirm: this.confirmAction,
+      stop: this.stopEmergency,
+      reportFailure: this.reportFailure,
+    })
+  }
+
+  /** a small part of the screen: only what is needed to watch the print and to stop it */
+  private renderSplitView(): TemplateResult {
+    return html`<div class="dashboard-split">
+      <camera-panel></camera-panel>
+      <detection-strip></detection-strip>
+      <div class="split-controls">
+        <phone-print-summary
+          .printerState=${this.printerState}
+          .estimatedSeconds=${this.estimatedSeconds}
+          .now=${this.now}
+          .timeZone=${this.timeZone}
+        ></phone-print-summary>
+        <button
+          class="button emergency-stop split-emergency-stop"
+          aria-label="Emergency stop"
+          @click=${this.handleEmergencyStop}
+        >
+          ${renderIcon('emergency-stop', 22)}
+        </button>
+      </div>
+    </div>`
+  }
+
+  private renderLayout(): TemplateResult {
+    if (this.isSplitView) return this.renderSplitView()
+    return this.isPhoneLayout() ? this.renderPhone() : this.renderDesktop()
+  }
+
   private renderPhone(): TemplateResult {
     return html`<div class="dashboard-phone">
       <phone-print-summary
@@ -210,7 +269,7 @@ export class DashboardPage extends LitElement {
         @file-selected=${this.handleFileChosen}
         @close=${() => (this.browserPurpose = null)}
       ></file-browser-modal
-      >${this.isPhoneLayout() ? this.renderPhone() : this.renderDesktop()}`
+      >${this.renderLayout()}`
   }
 }
 

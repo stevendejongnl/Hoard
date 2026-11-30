@@ -165,6 +165,38 @@ camera-panel {
   font-size: 13px;
 }
 
+/* One finger still scrolls the page; two fingers, or a zoomed picture, are for the camera. */
+.camera-viewport {
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.camera-viewport[data-zoomed] {
+  touch-action: none;
+  cursor: grab;
+}
+
+.camera-zoom-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-zoom-layer img {
+  -webkit-user-drag: none;
+}
+
+.camera-zoom-reset {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  min-height: 32px;
+  font-family: var(--monospace-family);
+}
+
 .camera-stream {
   max-width: 100%;
   max-height: 100%;
@@ -675,5 +707,109 @@ cost-predictor-panel .section-header {
 
   .dashboard-phone .parameter-row:has(.power-switch) {
     min-height: 44px;
+  }
+}
+
+/* Split view: the camera takes the room there is, with the print and the emergency stop under it. The top bar and the
+   tabs make way; both come back as soon as the app gets the whole screen again. */
+@media (max-width: 800px) and (max-height: 520px) {
+  hoard-app:has(.dashboard-split) top-navigation,
+  hoard-app:has(.dashboard-split) bottom-tabs {
+    display: none;
+  }
+
+  .app-content > dashboard-page:has(.dashboard-split) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dashboard-split {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dashboard-split camera-panel {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .dashboard-split .camera-viewport {
+    background: var(--well-color);
+  }
+
+  .dashboard-split .camera-buttons {
+    top: 8px;
+    right: 8px;
+    flex-direction: row;
+  }
+
+  .dashboard-split .camera-buttons .button {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+
+  .split-controls {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 8px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .split-controls phone-print-summary {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .split-controls .phone-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+  }
+
+  .split-controls .summary-file {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .split-controls .summary-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+  }
+
+  .split-controls .summary-progress {
+    font-size: 18px;
+  }
+
+  .split-controls .timeline-bar {
+    flex: none;
+  }
+
+  .split-controls .summary-buttons {
+    display: flex;
+    gap: 8px;
+  }
+
+  .split-controls .summary-buttons .button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .split-controls .split-emergency-stop {
+    flex: none;
+    width: 56px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
   }
 }
