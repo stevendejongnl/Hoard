@@ -266,15 +266,18 @@ async def _recalculate_costs(
     job_id: str,
     spool: dict[str, Any],
     filament_g: float,
-) -> None:
+    keep_electricity: bool,
+) -> tuple[float, float, float]:
+    """Returns the duration, the filament and the total cost of the print."""
     job = (await moonraker.get("/server/history/job", uid=job_id)).get("job", {})
     duration_s = job.get("print_duration", 0)
     if not filament_g:
         filament_g = round((job.get("filament_used", 0) or 0) * _MM_TO_GRAMS, 2)
         await database.link_print_spool(job_id, spool["id"], filament_g)
     start, end = _read_job_window(job, duration_s)
-    usage = await _measure_electricity(home_assistant, start, end, duration_s)
-    await _write_costs(
+    usage = await _recorded_usage(influx, job) if keep_electricity else None
+    usage = usage or await _measure_electricity(home_assistant, start, end, duration_s)
+    costs = await _write_costs(
         influx,
         end=end,
         filename=job.get("filename", job_id),
@@ -285,6 +288,20 @@ async def _recalculate_costs(
         filament_g=filament_g,
         usage=usage,
         cost_per_gram=spool["cost_per_gram"],
+    )
+    return duration_s, filament_g, costs["cost_total"]
+
+
+async def _recorded_usage(influx: InfluxClient, job: dict[str, Any]) -> ElectricityUsage | None:
+    """The electricity as it was measured before: another spool does not change what the printer drew."""
+    recorded = await influx.query_by_end_time(job.get("filename", ""), job.get("end_time", 0))
+    if not recorded or not recorded.get("avg_eur_per_kwh") or recorded.get("cost_electricity") is None:
+        return None
+    price = float(recorded["avg_eur_per_kwh"])
+    return ElectricityUsage(
+        energy_kwh=float(recorded["cost_electricity"]) / price,
+        avg_watts=float(recorded.get("avg_watts") or 0),
+        avg_eur_per_kwh=price,
     )
 
 
@@ -307,18 +324,35 @@ async def assign_spool(
     cache: Cache,
     home_assistant: HomeAssistant,
 ) -> dict[str, Any]:
-    spool = await _find_spool(database, body.spool_id)
+    await _book_on_spool(job_id, body.spool_id, moonraker, influx, database, cache, home_assistant, True)
+    return {"job_id": job_id, "spool_id": body.spool_id}
+
+
+async def _book_on_spool(
+    job_id: str,
+    spool_id: int,
+    moonraker: MoonrakerClient,
+    influx: InfluxClient,
+    database: SqliteDatabase,
+    cache: ModuleType,
+    home_assistant: ModuleType,
+    keep_electricity: bool,
+) -> None:
+    spool = await _find_spool(database, spool_id)
     if not spool:
         raise HTTPException(404, "Spool not found")
     existing = await database.get_print_spool(job_id)
     filament_g = existing["filament_used_g"] if existing else 0
-    await database.link_print_spool(job_id, body.spool_id, filament_g)
+    await database.link_print_spool(job_id, spool_id, filament_g)
     try:
-        await _recalculate_costs(moonraker, influx, database, home_assistant, job_id, spool, filament_g)
+        totals = await _recalculate_costs(
+            moonraker, influx, database, home_assistant, job_id, spool, filament_g, keep_electricity
+        )
+        await database.refresh_project_prints_stats(job_id, *totals)
     except Exception as exc:
         logging.getLogger(__name__).error("assign_spool cost recalc failed for %s: %s", job_id, exc)
+    await cache.invalidate("spools:list")
     await _invalidate_print(cache, job_id)
-    return {"job_id": job_id, "spool_id": body.spool_id}
 
 
 @router.post("/{job_id}/recalculate")
@@ -334,8 +368,8 @@ async def recalculate_cost(
     existing = await database.get_print_spool(job_id)
     if not existing or not existing.get("spool_id"):
         raise HTTPException(400, "No spool assigned — assign a spool first")
-    body = SpoolAssign(spool_id=existing["spool_id"])
-    return await assign_spool(job_id, body, moonraker, influx, database, cache, home_assistant)
+    await _book_on_spool(job_id, existing["spool_id"], moonraker, influx, database, cache, home_assistant, False)
+    return {"job_id": job_id, "spool_id": existing["spool_id"]}
 
 
 async def _read_spool_pricing(database: SqliteDatabase, job_id: str) -> tuple[int | None, str | None, float]:

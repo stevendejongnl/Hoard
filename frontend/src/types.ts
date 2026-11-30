@@ -120,6 +120,7 @@ export interface GcodeFile {
   layer_height?: number
   first_layer_height?: number
   layer_count?: number
+  filament_type?: string
 }
 
 export interface Project {

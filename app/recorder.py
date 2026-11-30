@@ -107,6 +107,45 @@ class PrintRecorder:
         self._settings = app_settings
         self._http_client_factory = http_client_factory
 
+    # ── Spool ─────────────────────────────────────────────────────────────────
+
+    async def note_print_start(self, job: dict[str, Any]) -> None:
+        """Keep the spool that is loaded now with the print, so a later swap does not rebook it."""
+        job_id = job.get("job_id", "")
+        if not job_id:
+            return
+        spool = await self._database.get_active_spool()
+        await self._database.note_print_start(job_id, spool["id"] if spool else None)
+
+    async def finish_print(self, job: dict[str, Any]) -> None:
+        """Take the filament off the spool, however the print ended, and record the cost of a completed one."""
+        await self.note_print_start(job)  # a print whose start was missed gets the loaded spool
+        await self._charge_spool(job)
+        if job.get("status") == "completed":
+            await self.record_print(job)
+
+    async def _charge_spool(self, job: dict[str, Any]) -> None:
+        job_id = job.get("job_id", "")
+        if not job_id:
+            return
+        if await self._database.charge_print(job_id, await self._used_grams(job)):
+            await self._cache.invalidate("spools:list")
+
+    async def _used_grams(self, job: dict[str, Any]) -> float:
+        """The slicer's weight for a completed print, else the length the printer really fed."""
+        if job.get("status") == "completed":
+            grams = await self._filament_grams(job.get("filename", ""))
+            if grams:
+                return grams
+        return round(float(job.get("filament_used") or 0) * _MM_TO_GRAMS, 2)
+
+    async def _spool_of(self, job_id: str) -> dict[str, Any] | None:
+        """The spool the print is linked to; a print without a link was printed from the loaded one."""
+        link = await self._database.get_print_spool(job_id)
+        if link is None:
+            return await self._database.get_active_spool()
+        return next((spool for spool in await self._database.list_spools() if spool["id"] == link["spool_id"]), None)
+
     # ── One print ─────────────────────────────────────────────────────────────
 
     async def record_print(self, job: dict[str, Any], skip_settle: bool = False) -> None:
@@ -118,7 +157,7 @@ class PrintRecorder:
 
         await self._wait_for_sensors(filename, skip_settle)
         start_dt, end_dt = self._print_window(job)
-        costs = await self._calculate_costs(filename, start_dt, end_dt)
+        costs = await self._calculate_costs(job_id, filename, start_dt, end_dt)
 
         if not await self._write_to_influx(job_id, filename, end_dt, costs):
             return
@@ -173,7 +212,7 @@ class PrintRecorder:
             return await self._home_assistant.avg_price_hours(_RECENT_HOURS)
         return price
 
-    async def _calculate_costs(self, filename: str, start_dt: datetime, end_dt: datetime) -> PrintCosts:
+    async def _calculate_costs(self, job_id: str, filename: str, start_dt: datetime, end_dt: datetime) -> PrintCosts:
         duration_seconds = (end_dt - start_dt).total_seconds()
         filament_grams = await self._filament_grams(filename)
         energy_kwh, average_watts = await self._energy_and_power(start_dt, end_dt, duration_seconds)
@@ -182,7 +221,7 @@ class PrintRecorder:
             energy_kwh = average_watts * (duration_seconds / 3600) / 1000
 
         electricity = round(energy_kwh * average_price, 4)
-        spool = await self._database.get_active_spool()
+        spool = await self._spool_of(job_id)
         cost_per_gram = spool["cost_per_gram"] if spool else 0.0
         filament = round(filament_grams * cost_per_gram, 4)
         return PrintCosts(
@@ -295,7 +334,9 @@ class PrintRecorder:
         Uses the cumulative energy sensor (long-term statistics) for historical accuracy.
         Runs concurrently (max 5 at a time) so a full backfill of 800+ prints takes a few minutes.
         """
-        jobs = await self._fetch_completed_jobs(lookback)
+        every_job = await self._fetch_jobs(lookback)
+        await self._charge_missed_prints(every_job)
+        jobs = [job for job in every_job if job.get("status") == "completed"]
         if not jobs:
             return
 
@@ -312,13 +353,22 @@ class PrintRecorder:
         log.info("reconcile: %d/%d prints missing cost data — starting backfill", len(missing), len(jobs))
         await self._backfill(missing)
 
-    async def _fetch_completed_jobs(self, lookback: int) -> list[dict] | None:
+    async def _charge_missed_prints(self, jobs: list[dict]) -> None:
+        """Prints that ended while Hoard was away still have to come off their spool."""
+        if not jobs:
+            return
+        awaiting = await self._database.list_jobs_awaiting_charge()
+        for job in jobs:
+            if job.get("job_id") in awaiting and job.get("status") != "in_progress":
+                await self._charge_spool(job)
+
+    async def _fetch_jobs(self, lookback: int) -> list[dict]:
         try:
             result = await self._moonraker.get("/server/history/list", limit=lookback, order="desc")
-            return [job for job in result.get("jobs", []) if job.get("status") == "completed"]
+            return result.get("jobs", [])
         except Exception as exc:
             log.warning("reconcile: failed to fetch Moonraker history: %s", exc)
-            return None
+            return []
 
     async def _jobs_missing_cost_data(self, jobs: list[dict], influx_index: dict[tuple[str, int], dict]) -> list[dict]:
         # Spool assignments let us detect zero-filament-cost issues
@@ -425,19 +475,26 @@ class PrintRecorder:
 print_recorder = PrintRecorder()
 
 
+_history_tasks: set[asyncio.Task] = set()
+
+
 async def handle_history_changed(params: list[Any]) -> None:
-    """Called by Moonraker WS on notify_history_changed."""
+    """Called by Moonraker WS on notify_history_changed: "added" is the start of a print, "finished" its end."""
     if not params:
         return
     event = params[0] if isinstance(params[0], dict) else {}
-    if event.get("action") != "added":
+    action = event.get("action")
+    if action not in ("added", "finished"):
         return
-    job = event.get("job", {})
-    asyncio.create_task(_record_print(job))
+    handle = print_recorder.note_print_start if action == "added" else print_recorder.finish_print
+    task = asyncio.create_task(handle(event.get("job", {})))
+    _history_tasks.add(task)
+    task.add_done_callback(_history_tasks.discard)
 
 
-async def _record_print(job: dict[str, Any], skip_settle: bool = False) -> None:
-    await print_recorder.record_print(job, skip_settle)
+async def drain_history_tasks() -> None:
+    """Wait for the handlers of the history events that are still running."""
+    await asyncio.gather(*_history_tasks)
 
 
 async def _try_webcam_snapshot(job_id: str) -> None:

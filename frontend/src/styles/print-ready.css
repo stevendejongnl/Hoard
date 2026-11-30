@@ -53,6 +53,24 @@
   display: flex;
 }
 
+.ready-spool {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.ready-spool select {
+  width: 100%;
+  min-height: 32px;
+}
+
+.ready-warning,
+.ready-spool-error {
+  font-size: 13px;
+  color: var(--hotend-color);
+}
+
 .ready-step {
   font-size: 13px;
 }

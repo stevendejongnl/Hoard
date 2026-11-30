@@ -93,7 +93,7 @@ async def test_old_database_keeps_every_row_when_migrated(tmp_path):
         assert connection.execute(
             "SELECT id, brand, material, color, active, created_at, tag_id FROM spools"
         ).fetchall() == [(1, "Prusa", "PLA", "Red", 1, 111, None)]
-        assert connection.execute("SELECT * FROM print_spools").fetchall() == [("job1", 1, 12.5)]
+        assert connection.execute("SELECT * FROM print_spools").fetchall() == [("job1", 1, 12.5, 0, None)]
         assert connection.execute(
             "SELECT id, name, notes, created_at, cover_url, cover_link_id FROM projects"
         ).fetchall() == [(1, "Benchy", "note", 222, None, None)]
@@ -128,6 +128,11 @@ FRESH_SCHEMA: dict[str, dict] = {
     "idx_project_prints_job_id": {
         "sql": "CREATE INDEX idx_project_prints_job_id ON project_prints(job_id)",
         "table": "project_prints",
+        "type": "index",
+    },
+    "idx_spools_one_active": {
+        "sql": "CREATE UNIQUE INDEX idx_spools_one_active ON spools(active) WHERE active = 1",
+        "table": "spools",
         "type": "index",
     },
     "idx_spools_tag_id": {
@@ -167,9 +172,11 @@ FRESH_SCHEMA: dict[str, dict] = {
             ("job_id", "TEXT", 0, None, 1),
             ("spool_id", "INTEGER", 0, None, 0),
             ("filament_used_g", "REAL", 0, None, 0),
+            ("awaiting_charge", "INTEGER", 1, "0", 0),
+            ("charged_g", "REAL", 0, None, 0),
         ],
         "sql": "CREATE TABLE print_spools ( job_id TEXT PRIMARY KEY, spool_id INTEGER REFERENCES "
-        "spools(id), filament_used_g REAL )",
+        "spools(id), filament_used_g REAL , awaiting_charge INTEGER NOT NULL DEFAULT 0, charged_g REAL)",
         "table": "print_spools",
         "type": "table",
     },
@@ -339,6 +346,11 @@ MIGRATED_SCHEMA: dict[str, dict] = {
         "table": "project_prints",
         "type": "index",
     },
+    "idx_spools_one_active": {
+        "sql": "CREATE UNIQUE INDEX idx_spools_one_active ON spools(active) WHERE active = 1",
+        "table": "spools",
+        "type": "index",
+    },
     "idx_spools_tag_id": {
         "sql": "CREATE UNIQUE INDEX idx_spools_tag_id ON spools(tag_id)",
         "table": "spools",
@@ -376,9 +388,11 @@ MIGRATED_SCHEMA: dict[str, dict] = {
             ("job_id", "TEXT", 0, None, 1),
             ("spool_id", "INTEGER", 0, None, 0),
             ("filament_used_g", "REAL", 0, None, 0),
+            ("awaiting_charge", "INTEGER", 1, "0", 0),
+            ("charged_g", "REAL", 0, None, 0),
         ],
         "sql": "CREATE TABLE print_spools ( job_id TEXT PRIMARY KEY, spool_id INTEGER REFERENCES "
-        "spools(id), filament_used_g REAL )",
+        "spools(id), filament_used_g REAL , awaiting_charge INTEGER NOT NULL DEFAULT 0, charged_g REAL)",
         "table": "print_spools",
         "type": "table",
     },

@@ -4,6 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { addProjectLink, deleteProject, deleteProjectLink, getHistory, getProject } from '../api'
 import '../components/link-preview-card'
 import '../components/markdown-editor'
+import '../components/print-ready-modal'
 import '../components/project-files-section'
 import '../components/project-prints-panel'
 import { renderIcon } from '../icons'
@@ -265,16 +266,17 @@ export class ProjectDetailPage extends LitElement {
 
   private renderProject(project: Project): TemplateResult {
     return html`<div class="project-detail-layout">
-      ${this.renderSidePanel(project)} ${this.renderMain(project)}
-      <project-prints-panel
-        .prints=${project.prints ?? []}
-        .files=${project.files ?? []}
-        .projectId=${project.id}
-        .loadHistory=${this.loadHistory}
-        .navigate=${this.navigate}
-        @prints-changed=${this.reload}
-      ></project-prints-panel>
-    </div>`
+        ${this.renderSidePanel(project)} ${this.renderMain(project)}
+        <project-prints-panel
+          .prints=${project.prints ?? []}
+          .files=${project.files ?? []}
+          .projectId=${project.id}
+          .loadHistory=${this.loadHistory}
+          .navigate=${this.navigate}
+          @prints-changed=${this.reload}
+        ></project-prints-panel>
+      </div>
+      <print-ready-modal></print-ready-modal>`
   }
 
   render(): TemplateResult {

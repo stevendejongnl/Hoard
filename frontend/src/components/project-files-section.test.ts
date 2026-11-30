@@ -13,9 +13,6 @@ class FakeProjectFiles {
   uploadedNames: string[] = []
   removedIdentifiers: number[] = []
   printedFilenames: string[] = []
-  confirmations: string[] = []
-  isPrintConfirmed = true
-  printFailure: Error | null = null
 
   listGcodeFiles = async () => this.gcodeFilenames
 
@@ -33,14 +30,8 @@ class FakeProjectFiles {
     this.removedIdentifiers.push(fileIdentifier)
   }
 
-  printFile = async (filename: string) => {
-    if (this.printFailure) throw this.printFailure
+  printFile = (filename: string) => {
     this.printedFilenames.push(filename)
-  }
-
-  confirm = async (message: string) => {
-    this.confirmations.push(message)
-    return this.isPrintConfirmed
   }
 }
 
@@ -54,7 +45,6 @@ async function mountSection(project: FakeProjectFiles, files: ProjectFile[]): Pr
   section.uploadStl = project.uploadStl
   section.removeFile = project.removeFile
   section.printFile = project.printFile
-  section.confirm = project.confirm
   document.body.appendChild(section)
   mountedSections.push(section)
   await section.updateComplete
@@ -186,40 +176,10 @@ describe('project-files-section', () => {
     expect(section.querySelector('.file-print')?.getAttribute('aria-label')).toBe('Print plate.gcode')
   })
 
-  it('asks for confirmation with the file name, then prints the file on the printer', async () => {
+  it('opens the print popup for the file', async () => {
     const project = new FakeProjectFiles()
     const section = await mountSection(project, [createFile({ filename: 'folder/plate.gcode' })])
     ;(section.querySelector('.file-print') as HTMLElement).click()
-    await vi.waitFor(() => expect(project.printedFilenames).toEqual(['folder/plate.gcode']))
-    expect(project.confirmations).toEqual(['Start printing plate.gcode?'])
-  })
-
-  it('does not print when the confirmation is declined', async () => {
-    const project = new FakeProjectFiles()
-    project.isPrintConfirmed = false
-    const section = await mountSection(project, [createFile()])
-    ;(section.querySelector('.file-print') as HTMLElement).click()
-    await section.updateComplete
-    expect(project.printedFilenames).toEqual([])
-  })
-
-  it('says that the print started', async () => {
-    const section = await mountSection(new FakeProjectFiles(), [createFile()])
-    ;(section.querySelector('.file-print') as HTMLElement).click()
-    await vi.waitFor(() =>
-      expect(section.querySelector('.print-message')?.textContent).toContain('Started plate.gcode'),
-    )
-  })
-
-  it('says that the print could not start, with the reason', async () => {
-    const project = new FakeProjectFiles()
-    project.printFailure = new Error('Klipper is not ready')
-    const section = await mountSection(project, [createFile()])
-    ;(section.querySelector('.file-print') as HTMLElement).click()
-    await vi.waitFor(() =>
-      expect(section.querySelector('.print-message')?.textContent).toContain(
-        'Could not start plate.gcode: Klipper is not ready',
-      ),
-    )
+    expect(project.printedFilenames).toEqual(['folder/plate.gcode'])
   })
 })

@@ -5,13 +5,15 @@ import type { PrintReadyModal } from './print-ready-modal'
 
 type Payload = { type: string; data: unknown }
 
-const activeSpool = { id: 1, brand: 'Sunlu', material: 'PLA Plus', active: 1 } as Spool
+const activeSpool = { id: 1, brand: 'Sunlu', material: 'PLA Plus', color: 'White', active: 1 } as Spool
+const otherSpool = { id: 2, brand: 'eSUN', material: 'PETG-CF', color: 'Antique Brass', active: 0 } as Spool
 
 interface Calls {
   started: string[]
   powerOns: number
   restarts: number
   events: number
+  loaded: number[]
 }
 
 interface Setup {
@@ -24,10 +26,12 @@ async function createModal(
   properties: Partial<PrintReadyModal> = {},
   failures: { start?: boolean; powerOn?: boolean } = {},
 ): Promise<Setup> {
-  const calls: Calls = { started: [], powerOns: 0, restarts: 0, events: 0 }
+  const calls: Calls = { started: [], powerOns: 0, restarts: 0, events: 0, loaded: [] }
   let send: (payload: Payload) => void = () => undefined
   const modal = document.createElement('print-ready-modal') as PrintReadyModal
-  modal.loadSpools = async () => [activeSpool]
+  modal.loadSpools = async () => [activeSpool, otherSpool]
+  modal.loadMetadata = async () => ({ filename: 'blade.gcode', size: 1, modified: 1 })
+  modal.setLoadedSpool = async (identifier) => void calls.loaded.push(identifier)
   modal.requestStart = async (filename) => {
     calls.started.push(filename)
     if (failures.start && calls.started.length === 1) throw new Error('not ready')
@@ -114,6 +118,80 @@ describe('confirming a print', () => {
     expect(calls.started).toEqual(['blade.gcode'])
     expect(calls.events).toBe(1)
     expect(modal.querySelector('.ready-dialog')).toBeNull()
+  })
+})
+
+describe('choosing the spool', () => {
+  async function open(properties: Partial<PrintReadyModal> = {}): Promise<Setup> {
+    const setup = await createModal(properties)
+    void setup.modal.tryPrint('blade.gcode')
+    await settle(setup.modal)
+    return setup
+  }
+
+  async function choose(modal: PrintReadyModal, identifier: string): Promise<void> {
+    const select = modal.querySelector('select') as HTMLSelectElement
+    select.value = identifier
+    select.dispatchEvent(new Event('change'))
+    await settle(modal)
+  }
+
+  const slicedFor = (filament_type: string) => async () => ({
+    filename: 'blade.gcode',
+    size: 1,
+    modified: 1,
+    filament_type,
+  })
+
+  it('has the loaded spool selected and does not save it again', async () => {
+    const { modal, calls } = await open()
+    expect((modal.querySelector('select') as HTMLSelectElement).value).toBe('1')
+    await click(modal, 'button.start-button')
+    expect(calls.loaded).toEqual([])
+    expect(calls.started).toEqual(['blade.gcode'])
+  })
+
+  it('loads the chosen spool before the print starts', async () => {
+    const order: string[] = []
+    const { modal } = await open({
+      setLoadedSpool: async (identifier) => void order.push(`load ${identifier}`),
+      requestStart: async () => void order.push('start'),
+    })
+    await choose(modal, '2')
+    await click(modal, 'button.start-button')
+    expect(order).toEqual(['load 2', 'start'])
+  })
+
+  it('does not start the print when the spool cannot be saved', async () => {
+    const { modal, calls } = await open({
+      setLoadedSpool: async () => {
+        throw new Error('offline')
+      },
+    })
+    await choose(modal, '2')
+    await click(modal, 'button.start-button')
+    expect(calls.started).toEqual([])
+    expect(readText(modal, '.ready-spool-error')).toBe('Could not save the spool')
+  })
+
+  it('says when no spool is loaded', async () => {
+    const { modal, calls } = await open({ loadSpools: async () => [otherSpool] })
+    expect(readText(modal, 'option:checked')).toBe('No spool loaded')
+    await click(modal, 'button.start-button')
+    expect(calls.loaded).toEqual([])
+    expect(calls.started).toEqual(['blade.gcode'])
+  })
+
+  it('warns when the file is sliced for another material', async () => {
+    const { modal } = await open({ loadMetadata: slicedFor('PETG') })
+    expect(readText(modal, '.ready-warning')).toBe('This file is sliced for PETG, the spool is PLA Plus.')
+    await choose(modal, '2')
+    expect(modal.querySelector('.ready-warning')).toBeNull()
+  })
+
+  it('does not warn for the same material under another name', async () => {
+    const { modal } = await open({ loadMetadata: slicedFor('PLA;PLA') })
+    expect(modal.querySelector('.ready-warning')).toBeNull()
   })
 })
 

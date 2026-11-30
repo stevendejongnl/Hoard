@@ -1,11 +1,11 @@
 import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { firmwareRestart, getSpools, powerOn, startPrint } from '../api'
+import { firmwareRestart, getFileMetadata, getSpools, powerOn, startPrint, updateSpool } from '../api'
 import { renderIcon } from '../icons'
 import { sseClient } from '../sse'
-import { buildSpoolName } from '../spool-list'
-import type { Power, Spool } from '../types'
+import { describeSpoolChoice, findMaterialMismatch } from '../spool-choice'
+import type { GcodeFile, Power, Spool } from '../types'
 import '../styles/print-ready.css'
 
 type StopFunction = () => void
@@ -23,6 +23,9 @@ function repeatWithInterval(callback: () => void): StopFunction {
 @customElement('print-ready-modal')
 export class PrintReadyModal extends LitElement {
   @property({ attribute: false }) loadSpools: () => Promise<Spool[]> = getSpools
+  @property({ attribute: false }) loadMetadata: (filename: string) => Promise<GcodeFile> = getFileMetadata
+  @property({ attribute: false }) setLoadedSpool: (identifier: number) => Promise<unknown> = (identifier) =>
+    updateSpool(identifier, { active: 1 })
   @property({ attribute: false }) requestStart: (filename: string) => Promise<unknown> = startPrint
   @property({ attribute: false }) requestPowerOn: () => Promise<unknown> = powerOn
   @property({ attribute: false }) requestFirmwareRestart: () => Promise<unknown> = firmwareRestart
@@ -36,7 +39,12 @@ export class PrintReadyModal extends LitElement {
   @state() private step: Step = 'confirm'
   @state() private isBusy = false
   @state() private power: Power | null = null
-  @state() private spoolName = ''
+  @state() private spools: Spool[] = []
+  @state() private selectedSpoolId: number | null = null
+  @state() private slicedMaterial = ''
+  @state() private spoolError = ''
+
+  private loadedSpoolId: number | null = null
 
   private stopListening: StopFunction | null = null
   private stopRetrying: StopFunction | null = null
@@ -80,9 +88,45 @@ export class PrintReadyModal extends LitElement {
     this.filename = filename
     this.step = 'confirm'
     this.isOpen = true
-    const spools = await this.loadSpools().catch(() => [])
-    const active = spools.find((spool) => spool.active)
-    this.spoolName = active ? buildSpoolName(active) : 'No spool in use'
+    this.spools = []
+    this.selectedSpoolId = null
+    this.loadedSpoolId = null
+    this.slicedMaterial = ''
+    this.spoolError = ''
+    void this.readMaterial(filename)
+    this.spools = await this.loadSpools().catch(() => [])
+    this.loadedSpoolId = this.spools.find((spool) => spool.active)?.id ?? null
+    this.selectedSpoolId = this.loadedSpoolId
+  }
+
+  private async readMaterial(filename: string): Promise<void> {
+    const metadata = await this.loadMetadata(filename).catch(() => null)
+    if (filename === this.filename) this.slicedMaterial = metadata?.filament_type ?? ''
+  }
+
+  private chooseSpool(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value
+    this.selectedSpoolId = value === '' ? null : Number(value)
+    this.spoolError = ''
+  }
+
+  /** The chosen spool becomes the loaded one before the print starts: the printer books the print on that. */
+  private async confirmSpool(): Promise<void> {
+    if (this.isBusy) return
+    const chosen = this.selectedSpoolId
+    if (chosen !== null && chosen !== this.loadedSpoolId) {
+      this.isBusy = true
+      try {
+        await this.setLoadedSpool(chosen)
+      } catch {
+        this.spoolError = 'Could not save the spool'
+        return
+      } finally {
+        this.isBusy = false
+      }
+      this.loadedSpoolId = chosen
+    }
+    await this.start()
   }
 
   private close(): void {
@@ -134,15 +178,39 @@ export class PrintReadyModal extends LitElement {
     </div>`
   }
 
+  private renderSpoolOption(spool: Spool): TemplateResult {
+    return html`<option value=${spool.id} ?selected=${spool.id === this.selectedSpoolId}>
+      ${describeSpoolChoice(spool)}
+    </option>`
+  }
+
+  private renderSpool(): TemplateResult {
+    const selected = this.spools.find((spool) => spool.id === this.selectedSpoolId)
+    const warning = findMaterialMismatch(this.slicedMaterial, selected)
+    return html`<label class="ready-spool" data-check="spool">
+        <span class="muted ready-label">Spool</span>
+        <select @change=${this.chooseSpool}>
+          ${this.loadedSpoolId === null
+            ? html`<option value="" ?selected=${this.selectedSpoolId === null}>No spool loaded</option>`
+            : nothing}
+          ${this.spools.map((spool) => this.renderSpoolOption(spool))}
+        </select>
+      </label>
+      ${warning ? html`<div class="ready-warning" role="alert">${warning}</div>` : nothing}
+      ${this.spoolError ? html`<div class="ready-spool-error" role="alert">${this.spoolError}</div>` : nothing}`
+  }
+
   private renderConfirm(): TemplateResult {
     return html`<div class="ready-body">
         <div class="muted ready-label">File</div>
         <div class="monospace ready-file">${this.filename}</div>
-        ${this.renderCheck('spool', `Spool: ${this.spoolName}`)} ${this.renderCheck('bed', 'Bed is clear')}
+        ${this.renderSpool()} ${this.renderCheck('bed', 'Bed is clear')}
       </div>
       <div class="ready-footer">
         <button class="button cancel-button" @click=${this.close}>Cancel</button>
-        <button class="button primary start-button" @click=${this.start}>Start print</button>
+        <button class="button primary start-button" ?disabled=${this.isBusy} @click=${this.confirmSpool}>
+          Start print
+        </button>
       </div>`
   }
 

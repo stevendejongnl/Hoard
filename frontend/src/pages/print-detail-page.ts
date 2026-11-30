@@ -8,6 +8,7 @@ import { router } from '../router'
 import type { PrintJob, Project } from '../types'
 import '../components/markdown-editor'
 import '../components/print-photos'
+import '../components/print-ready-modal'
 import '../styles/print-detail.css'
 
 type LoadState = 'loading' | 'ready' | 'error'
@@ -236,16 +237,17 @@ export class PrintDetailPage extends LitElement {
     const job = this.job
     if (this.loadState === 'error' || !job) return this.renderState('Could not load this print')
     return html`<div class="detail-layout">
-      <aside class="detail-facts" aria-label="Parameters">
-        <div class="detail-facts-body">${this.renderFacts(job)} ${this.renderSlicer(job)}</div>
-      </aside>
-      ${this.renderMain(job)}
-      <aside class="detail-cost" aria-label="Details">
-        <div class="section-header detail-cost-title">Cost</div>
-        <div class="detail-cost-body">${this.renderCost(job)}</div>
-        ${this.renderActions(job)}
-      </aside>
-    </div>`
+        <aside class="detail-facts" aria-label="Parameters">
+          <div class="detail-facts-body">${this.renderFacts(job)} ${this.renderSlicer(job)}</div>
+        </aside>
+        ${this.renderMain(job)}
+        <aside class="detail-cost" aria-label="Details">
+          <div class="section-header detail-cost-title">Cost</div>
+          <div class="detail-cost-body">${this.renderCost(job)}</div>
+          ${this.renderActions(job)}
+        </aside>
+      </div>
+      <print-ready-modal></print-ready-modal>`
   }
 }
 

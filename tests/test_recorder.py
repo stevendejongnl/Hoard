@@ -95,6 +95,12 @@ class FakeDatabase:
     async def get_active_spool(self):
         return self.active_spool
 
+    async def get_print_spool(self, job_id):
+        return None
+
+    async def list_jobs_awaiting_charge(self):
+        return set()
+
     async def link_print_spool(self, job_id, spool_id, filament_g):
         self.journal.record("db.link_print_spool", job_id, spool_id, filament_g)
 
