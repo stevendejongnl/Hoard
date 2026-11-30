@@ -1,3 +1,9 @@
+## [1.74.0](https://github.com/stevendejongnl/Hoard/compare/v1.73.0...v1.74.0) (2026-11-30)
+
+### Features
+
+* **spools:** one loaded spool, a spool picker when starting a print, and weight taken off when it ends ([b017312](https://github.com/stevendejongnl/Hoard/commit/b017312cbae1090da3efa30c53ea93db0f80bba2))
+
 ## [1.73.0](https://github.com/stevendejongnl/Hoard/compare/v1.72.0...v1.73.0) (2026-11-06)
 
 ### Features
