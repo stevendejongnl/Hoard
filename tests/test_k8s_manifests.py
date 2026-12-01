@@ -98,8 +98,15 @@ def test_the_deployment_switches_the_power_strip_the_pi_and_the_filament_dryer()
     values = {item["name"]: item["value"] for item in environment if "value" in item}
     assert json.loads(values["HA_SWITCHES"]) == [
         {"label": "Power strip", "entity": "switch.nous_3d_printer_feed_plug"},
-        {"label": "Raspberry Pi", "entity": "switch.attic_3d_printer_power_strip_pi", "requires": "Power strip"},
-        {"label": "Printer power", "printer": True, "requires": "Raspberry Pi"},
+        {
+            "label": "Raspberry Pi",
+            "entity": "switch.attic_3d_printer_power_strip_pi",
+            "requires": "Power strip",
+            "ready": "moonraker",
+            "shutdown": "host",
+            "timeout": 180,
+        },
+        {"label": "Printer power", "printer": True, "requires": "Raspberry Pi", "ready": "klipper"},
         {
             "label": "Filament dryer",
             "entity": "switch.attic_3d_printer_power_strip_filament",
