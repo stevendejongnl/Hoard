@@ -25,6 +25,17 @@
 
 .dashboard-side {
   border-left: 1px solid var(--border-color);
+  overflow-y: auto;
+}
+
+.dashboard-side > * {
+  flex-shrink: 0;
+}
+
+/* The list takes what is left, with room for a few items. */
+.dashboard-side > dashboard-lists-panel {
+  flex: 1 0 0;
+  min-height: 200px;
 }
 
 /* The design sizes its fields with border-box */
@@ -47,7 +58,8 @@ printer-parameter-panel {
 
 .parameter-body {
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .parameter-footer {
@@ -140,7 +152,14 @@ printer-parameter-panel {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
   background: var(--well-color);
+}
+
+/* In a window too short for everything the camera keeps a usable height, and the column scrolls. */
+.dashboard-main camera-panel {
+  flex-shrink: 0;
+  flex-basis: 240px;
 }
 
 camera-panel {
@@ -427,7 +446,8 @@ dashboard-lists-panel {
 
 .list-body {
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .list-item-text {
