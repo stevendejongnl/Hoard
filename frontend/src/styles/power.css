@@ -1,0 +1,152 @@
+/* The power section: start and shut down, the ladder of switches, auto off and energy. */
+power-section {
+  display: block;
+}
+
+.power-phase {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.power-actions {
+  display: flex;
+  gap: 6px;
+  padding: 4px 12px 6px;
+}
+
+.power-actions .button {
+  flex: 1;
+}
+
+.power-note {
+  padding: 0 12px 6px;
+  font-size: 12px;
+}
+
+.parameter-row.power-step {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.power-step-mark {
+  position: relative;
+  align-self: stretch;
+  flex: none;
+  width: 10px;
+}
+
+.power-step-mark::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 5px);
+  left: 0;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--muted-text-color);
+  border-radius: 50%;
+}
+
+.power-step:not(:last-child) .power-step-mark::after {
+  content: '';
+  position: absolute;
+  top: calc(50% + 7px);
+  left: 4px;
+  width: 2px;
+  height: calc(100% - 14px);
+  background: var(--strong-border-color);
+}
+
+.power-step.tone-ok .power-step-mark::before {
+  border-color: #86e0a4;
+  background: #86e0a4;
+}
+
+.power-step.tone-ok:not(:last-child) .power-step-mark::after {
+  background: #86e0a4;
+}
+
+.power-step.tone-busy .power-step-mark::before {
+  border-color: #ffd54f;
+  background: #ffd54f;
+  animation: power-pulse 1.2s ease-in-out infinite;
+}
+
+.power-step.tone-fail .power-step-mark::before {
+  border-color: #ff8a80;
+  background: #ff8a80;
+}
+
+@keyframes power-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .power-step.tone-busy .power-step-mark::before {
+    animation: none;
+  }
+}
+
+.power-step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.power-step-status {
+  font-size: 12px;
+  color: var(--muted-text-color);
+}
+
+.tone-busy .power-step-status {
+  color: #ffd54f;
+}
+
+.tone-fail .power-step-status {
+  color: #ff8a80;
+}
+
+.auto-power-off {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 10px;
+  font-size: 12px;
+}
+
+.auto-power-off-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.power-others,
+.power-energy {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-color);
+}
+
+.confirmation-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 800px) {
+  .dashboard-phone .parameter-row.power-step {
+    min-height: 52px;
+  }
+
+  .dashboard-phone .power-actions .button,
+  .dashboard-phone .auto-power-off .button {
+    min-height: 44px;
+  }
+}
