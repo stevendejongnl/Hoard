@@ -166,3 +166,23 @@ def test_a_switch_has_the_description_of_the_config_and_none_without_one() -> No
         ("Pi", "The host of Klipper and Moonraker"),
         ("Dryer", ""),
     ]
+
+
+def test_a_switch_says_how_to_know_it_is_ready_how_to_shut_it_down_and_how_long_to_wait() -> None:
+    text = json.dumps(
+        [
+            {"label": "Pi", "entity": "switch.pi", "ready": "moonraker", "shutdown": "host", "timeout": 240},
+            {"label": "Printer", "printer": True, "requires": "Pi", "ready": "klipper"},
+        ]
+    )
+    definitions = read_switch_definitions(text, PRINTER_ENTITY)
+    assert [(item.ready, item.shutdown, item.timeout_seconds) for item in definitions] == [
+        ("moonraker", "host", 240),
+        ("klipper", "", 180),
+    ]
+
+
+def test_an_unknown_readiness_shutdown_or_timeout_is_ignored() -> None:
+    text = json.dumps([{"label": "Pi", "entity": "switch.pi", "ready": "ping", "shutdown": "yes", "timeout": "soon"}])
+    pi = read_switch_definitions(text, PRINTER_ENTITY)[1]
+    assert (pi.ready, pi.shutdown, pi.timeout_seconds) == ("", "", 180)
