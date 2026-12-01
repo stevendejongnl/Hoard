@@ -29,6 +29,22 @@ describe('dashboard columns', () => {
   it('gives the temperature block one height on every screen', () => {
     expect(readRules('dashboard', '.chart-block')).toContain('height: 160px;')
   })
+
+  it('narrows the side columns in a small window', () => {
+    expect(readStyles('dashboard')).toContain('grid-template-columns: 260px minmax(0, 1fr) 280px;')
+  })
+
+  it('keeps the camera label on one line, clear of the camera buttons', () => {
+    const rules = readRules('dashboard', '.camera-overlay')
+    expect(rules).toContain('max-width: calc(100% - 90px);')
+    expect(rules).toContain('white-space: nowrap;')
+  })
+
+  it('keeps the detection strip on one line on a desktop', () => {
+    const rules = readRules('dashboard', '.dashboard-main .detection-rule')
+    expect(rules).toContain('text-overflow: ellipsis;')
+    expect(rules).toContain('white-space: nowrap;')
+  })
 })
 
 describe('read-only values', () => {

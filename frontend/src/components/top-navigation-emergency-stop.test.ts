@@ -44,6 +44,9 @@ describe('emergency stop button', () => {
     expect(button).not.toBeNull()
     expect(button.getAttribute('aria-label')).toBe('Emergency stop')
     expect(button.textContent).toContain('Emergency stop')
+    // a narrow window hides the first word and keeps the second
+    expect(button.querySelector('.emergency-word')?.textContent?.trim()).toBe('Emergency')
+    expect(button.querySelector('.stop-word')?.textContent).toBe('stop')
   })
 
   it('asks for confirmation first', async () => {
