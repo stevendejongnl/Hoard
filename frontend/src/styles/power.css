@@ -19,6 +19,11 @@ power-section {
   flex: 1;
 }
 
+.power-actions .button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .power-note {
   padding: 0 12px 6px;
   font-size: 12px;
