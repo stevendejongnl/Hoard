@@ -109,6 +109,7 @@ printer-parameter-panel {
 }
 
 .parameter-footer .button {
+  white-space: nowrap;
   flex: 1;
 }
 
@@ -663,6 +664,11 @@ cost-predictor-panel .section-header {
 
   .dashboard-layout .print-job-fields .layer-field {
     order: 1;
+  }
+
+  .dashboard-layout .parameter-footer .button {
+    gap: 6px;
+    padding: 0 6px;
   }
 }
 
