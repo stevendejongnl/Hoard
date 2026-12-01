@@ -5,6 +5,7 @@ hand-written fake, so a route never reaches for a module-level singleton itself.
 """
 
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from types import ModuleType
 from typing import Annotated, Any
 
@@ -59,6 +60,10 @@ def provide_power_sequence() -> PowerSequence:
     return power_sequence
 
 
+def provide_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def provide_database() -> SqliteDatabase:
     return default_database
 
@@ -93,6 +98,7 @@ AutoPowerOffControl = Annotated[AutoPowerOff, Depends(provide_auto_power_off)]
 FrameRatesControl = Annotated[FrameRates, Depends(provide_frame_rates)]
 PrinterPowerControl = Annotated[PrinterPower, Depends(provide_printer_power)]
 PowerSequenceControl = Annotated[PowerSequence, Depends(provide_power_sequence)]
+Now = Annotated[datetime, Depends(provide_now)]
 Database = Annotated[SqliteDatabase, Depends(provide_database)]
 Cache = Annotated[ModuleType, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]
