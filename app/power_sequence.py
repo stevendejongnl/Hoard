@@ -238,6 +238,7 @@ class PowerSequence:
             "elapsed_seconds": self._elapsed_seconds(),
             "started_in_seconds": self._started_in_seconds() if phase == "ready" else None,
             "error": self._run.error if self._run else "",
+            "failed_run": self._run.kind if self._run and self._run.error else None,
             "steps": steps,
         }
 
@@ -256,6 +257,7 @@ class PowerSequence:
             "key": definition.key,
             "label": definition.label,
             "wait": definition.ready,
+            "shuts_down_host": definition.shutdown == SHUT_DOWN_HOST,
             "switch": switch,
             "state": await self._step_state(definition, switch),
         }
