@@ -41,7 +41,7 @@ const POLL_MILLISECONDS = 1_000
 const SWITCHABLE_STATES = ['on', 'off']
 const RUNNING_PHASES = ['starting', 'shutting_down']
 const LOCKING_PHASES = [...RUNNING_PHASES, 'printing']
-const LOCKED_NOTE = 'Shut down is locked while a print runs.'
+const LOCKED_LABEL = 'Shut down · locked while printing'
 const POSTPONE_MINUTES = 60
 const SECONDS_PER_MINUTE = 60
 const MILLISECONDS_PER_SECOND = 1000
@@ -350,7 +350,7 @@ export class PowerSection extends LitElement {
           Shut down
         </button>`
       : nothing
-    const note = this.refusal || (sequence.phase === 'printing' ? LOCKED_NOTE : '')
+    const label = sequence.phase === 'printing' ? LOCKED_LABEL : main.label
     return html`<div class="power-actions">
         <button
           class="button ${main.isPrimary ? 'primary' : ''}"
@@ -358,11 +358,11 @@ export class PowerSection extends LitElement {
           ?disabled=${main.isDisabled}
           @click=${() => this.runAction(main.action, sequence)}
         >
-          ${main.label}
+          ${label}
         </button>
         ${alsoShutDown}
       </div>
-      ${note ? html`<div class="muted power-note">${note}</div>` : nothing}`
+      ${this.refusal ? html`<div class="muted power-note">${this.refusal}</div>` : nothing}`
   }
 
   private isStepLocked(sequence: PowerSequence, index: number): boolean {

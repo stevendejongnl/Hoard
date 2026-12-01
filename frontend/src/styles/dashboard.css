@@ -481,6 +481,15 @@ dashboard-lists-panel {
   color: #fff;
 }
 
+.dashboard-side .list-tab {
+  min-height: 36px;
+}
+
+.dashboard-side .list-item {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 .list-body {
   flex: 1;
   min-height: 0;

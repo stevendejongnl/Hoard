@@ -13,6 +13,7 @@ import '../components/detection-strip'
 import '../components/file-browser-modal'
 import '../components/phone-print-summary'
 import '../components/phone-temperature-section'
+import '../components/power-section'
 import '../components/print-ready-modal'
 import '../components/print-timeline'
 import '../components/printer-parameter-panel'
@@ -186,6 +187,12 @@ export class DashboardPage extends LitElement {
       </aside>
       ${this.renderMainColumn()}
       <aside class="dashboard-side" aria-label="Details">
+        <power-section
+          .printerState=${this.printerState}
+          .power=${this.power}
+          .now=${this.now}
+          .timeZone=${this.timeZone}
+        ></power-section>
         <dashboard-lists-panel
           .printerState=${this.printerState}
           .currentPrintWeightGrams=${this.filamentWeightGrams}

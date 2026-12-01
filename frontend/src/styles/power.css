@@ -145,6 +145,62 @@ power-section {
   padding-left: 18px;
 }
 
+/* The desktop column is dense: one line for a step, with its name and what it does. */
+.dashboard-side > power-section {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.dashboard-side .power-actions {
+  padding: 0 12px 4px;
+}
+
+.dashboard-side .power-actions .button {
+  min-height: 28px;
+}
+
+.dashboard-side .parameter-row.power-step,
+.dashboard-side .parameter-row:has(.power-switch) {
+  min-height: 28px;
+}
+
+.dashboard-side .power-step-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.dashboard-side .power-step-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An error is read in full. */
+.dashboard-side .tone-fail .power-step-text {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  white-space: normal;
+}
+
+.dashboard-side .power-switch {
+  flex: none;
+  width: 34px;
+  height: 18px;
+}
+
+.dashboard-side .power-switch-knob {
+  width: 12px;
+  height: 12px;
+}
+
+.dashboard-side .power-others {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 @media (max-width: 800px) {
   .dashboard-phone .parameter-row.power-step {
     min-height: 52px;

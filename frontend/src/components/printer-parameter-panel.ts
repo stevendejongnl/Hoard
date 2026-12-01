@@ -34,7 +34,7 @@ export class PrinterParameterPanel extends LitElement {
   @property({ attribute: false }) estimatedSeconds: number | null = null
   @property({ attribute: false }) now: () => number = () => Date.now()
   @property({ type: String }) timeZone: string | undefined = undefined
-  /** on a phone the print summary holds pause and cancel, and power comes first */
+  /** on a phone the print summary holds pause and cancel, and power comes first; a desktop shows power on the right */
   @property({ type: Boolean }) isPhoneLayout = false
   @property({ attribute: false }) pausePrint: () => Promise<unknown> = pausePrintRequest
   @property({ attribute: false }) resumePrint: () => Promise<unknown> = resumePrintRequest
@@ -219,7 +219,7 @@ export class PrinterParameterPanel extends LitElement {
   render(): TemplateResult {
     if (this.isPhoneLayout) return this.renderPhone()
     return html`<div class="parameter-body">
-        ${this.renderPrintJob()} ${this.renderTemperatures()} ${this.renderPower()} ${this.renderPi()}
+        ${this.renderPrintJob()} ${this.renderTemperatures()} ${this.renderPi()}
       </div>
       ${this.renderButtons()}`
   }
