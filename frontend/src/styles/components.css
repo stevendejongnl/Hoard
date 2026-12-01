@@ -82,6 +82,11 @@
   justify-content: space-between;
 }
 
+.value-field.accented {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* A value that only reads: no box, which is what an input has. */
 .value-readout {
   font: 400 12px var(--monospace-family);
