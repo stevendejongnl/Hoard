@@ -24,7 +24,7 @@ def printing(state: str, seconds: float) -> FakeMoonraker:
 
 async def read_energy(client, monkeypatch, home_assistant, moonraker) -> dict:
     install_fakes(monkeypatch, home_assistant=home_assistant, moonraker=moonraker)
-    override_provider(monkeypatch, provide_now, lambda: NOW)
+    override_provider(monkeypatch, provide_now, NOW)
     return (await client.get("/api/control/energy", params={"since": MIDNIGHT})).json()
 
 
