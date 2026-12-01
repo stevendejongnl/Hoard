@@ -37,8 +37,9 @@ spec:
             - name: HA_SWITCHES
               value: >-
                 [{"label": "Power strip", "entity": "switch.nous_3d_printer_feed_plug"},
-                {"label": "Raspberry Pi", "entity": "switch.attic_3d_printer_power_strip_pi", "requires": "Power strip"},
-                {"label": "Printer power", "printer": true, "requires": "Raspberry Pi"},
+                {"label": "Raspberry Pi", "entity": "switch.attic_3d_printer_power_strip_pi", "requires": "Power strip",
+                "ready": "moonraker", "shutdown": "host", "timeout": 180},
+                {"label": "Printer power", "printer": true, "requires": "Raspberry Pi", "ready": "klipper"},
                 {"label": "Filament dryer", "entity": "switch.attic_3d_printer_power_strip_filament", "requires": "Power strip"}]
             - name: STATIC_DIR
               value: /app/static
