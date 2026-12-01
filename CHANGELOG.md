@@ -1,3 +1,23 @@
+## [1.77.0](https://github.com/stevendejongnl/Hoard/compare/v1.76.0...v1.77.0) (2026-12-01)
+
+### Features
+
+* **dashboard:** plain right-aligned values and compact parameter rows ([3fd81cc](https://github.com/stevendejongnl/Hoard/commit/3fd81cc9fd61363bf7b0e2ac825d752d3e7f9a27))
+* **dashboard:** power and energy in the right column, with a one-line ladder ([716c5b1](https://github.com/stevendejongnl/Hoard/commit/716c5b10a2ef8ffe1305d4f61bb3ebd3f37fbe66))
+
+### Bug Fixes
+
+* **dashboard:** a narrow window keeps everything on its own line ([6c683b7](https://github.com/stevendejongnl/Hoard/commit/6c683b7c60e860011f0465f1da7323f5097a7acb))
+* **dashboard:** every column scrolls when it does not fit ([71085b9](https://github.com/stevendejongnl/Hoard/commit/71085b92b66ad9c281d311ab6334f7c4eb974894))
+* **dashboard:** pause print stays on one line in a narrow window ([5031a2c](https://github.com/stevendejongnl/Hoard/commit/5031a2c31f6bd7e4e80ffdb24de7527b8c8c6595))
+* **dashboard:** the right column matches the design: one space before the gram, a 32 px predictor header, one line under power ([997df10](https://github.com/stevendejongnl/Hoard/commit/997df109adabdbd46b7a2d0925cf0324c42a8f14))
+* **dashboard:** the temperature graph keeps one height and draws to its width ([3201ddb](https://github.com/stevendejongnl/Hoard/commit/3201ddbb36d69ad9caa63b1a4a7a1dceab04e285))
+* **history:** an accented field keeps its colour ([faf158f](https://github.com/stevendejongnl/Hoard/commit/faf158f94e312c1872a6bc1fbb4d1c757001b647))
+
+### Documentation
+
+* screenshots of the tidy dashboard ([a1d85f5](https://github.com/stevendejongnl/Hoard/commit/a1d85f5c85785dc0b61b431e89ca72b138714fc5))
+
 ## [1.76.0](https://github.com/stevendejongnl/Hoard/compare/v1.75.0...v1.76.0) (2026-12-01)
 
 ### Features
