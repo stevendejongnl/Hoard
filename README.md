@@ -85,7 +85,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The app listens on port 8765. `docker-compose.yml` starts Redis next to it, and keeps the database in a volume. The images are built and published by the release workflow as `ghcr.io/stevendejongnl/hoard`. The `k8s/` folder has the manifests I deploy with.
+The app listens on port 8765. `docker-compose.yml` starts Redis next to it, and keeps the database in a volume. The images are built and published by the release workflow as `ghcr.io/stevendejongnl/hoard`. The manifests I deploy with live in my cluster repository, where Flux applies them; `k8s/optional/` has the one for the failure detector.
 
 Web push needs a VAPID key pair (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`). Without it the bell stays hidden.
 
@@ -120,7 +120,7 @@ app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant
 frontend/         Lit + Vite app. src/ is the code, parity/ the comparison with the design
 frontend/parity/  Renders the app with sample data and compares it with the design boards
 docs/screenshots/ The screenshots above
-k8s/              Kubernetes manifests
+k8s/              optional Kubernetes manifest (failure detector)
 tests/            Backend tests
 ```
 
