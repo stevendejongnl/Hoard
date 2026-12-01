@@ -1,4 +1,4 @@
-import { LitElement, svg } from 'lit'
+import { LitElement, nothing, svg } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { getTemperatureHistory } from '../api'
@@ -17,13 +17,13 @@ const MAXIMUM_TEMPERATURE = 250
 const DRAWINGS: Record<ChartVariant, { width: number; height: number; layout: TemperatureChartLayout }> = {
   wide: {
     width: 708,
-    height: 190,
+    height: 124,
     layout: {
       left: 34,
       right: 700,
-      bottom: 168,
-      top: 8,
-      labelBaseline: 184,
+      bottom: 104,
+      top: 6,
+      labelBaseline: 119,
       maximumTemperature: MAXIMUM_TEMPERATURE,
       windowSeconds: WINDOW_SECONDS,
     },
@@ -48,6 +48,22 @@ function repeatWithInterval(callback: () => void): StopFunction {
   return () => clearInterval(interval)
 }
 
+/** Tells the handler the width of the element, now and every time it changes. */
+function watchElementWidth(element: Element, handler: (width: number) => void): StopFunction {
+  if (typeof ResizeObserver === 'undefined') return () => undefined
+  const observer = new ResizeObserver(([entry]) => handler(Math.round(entry.contentRect.width)))
+  observer.observe(element)
+  return () => observer.disconnect()
+}
+
+/** the wide drawing keeps its height, and is as wide as the room it has, so that its text keeps one size */
+function sizeDrawing(variant: ChartVariant, availableWidth: number): (typeof DRAWINGS)[ChartVariant] {
+  const drawing = DRAWINGS[variant]
+  if (variant === 'compact' || availableWidth === 0) return drawing
+  const right = availableWidth - (drawing.width - drawing.layout.right)
+  return { ...drawing, width: availableWidth, layout: { ...drawing.layout, right } }
+}
+
 function describeChart(samples: TemperatureSample[]): string {
   const latest = samples[samples.length - 1]
   const isOff = !latest || (latest.hotend_target === 0 && latest.bed_target === 0)
@@ -64,9 +80,14 @@ export class TemperatureChart extends LitElement {
   @property({ attribute: false }) loadHistory: () => Promise<TemperatureSample[]> = getTemperatureHistory
   @property({ attribute: false }) repeatEvery: (callback: () => void) => StopFunction = repeatWithInterval
 
+  @property({ attribute: false }) watchWidth: (element: Element, handler: (width: number) => void) => StopFunction =
+    watchElementWidth
+
   @state() private samples: TemperatureSample[] = []
+  @state() private availableWidth = 0
 
   private stopRepeating: StopFunction | null = null
+  private stopWatchingWidth: StopFunction | null = null
 
   createRenderRoot() {
     return this
@@ -76,11 +97,13 @@ export class TemperatureChart extends LitElement {
     super.connectedCallback()
     void this.reload()
     this.stopRepeating = this.repeatEvery(() => void this.reload())
+    this.stopWatchingWidth = this.watchWidth(this, (width) => (this.availableWidth = width))
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback()
     this.stopRepeating?.()
+    this.stopWatchingWidth?.()
   }
 
   private async reload(): Promise<void> {
@@ -116,9 +139,9 @@ export class TemperatureChart extends LitElement {
   }
 
   render() {
-    const drawing = DRAWINGS[this.variant]
+    const drawing = sizeDrawing(this.variant, this.availableWidth)
     const chart = buildTemperatureChart(this.samples, drawing.layout)
-    return svg`<svg viewBox="0 0 ${drawing.width} ${drawing.height}" width="100%" role="img" aria-label=${describeChart(this.samples)} style="display: block">
+    return svg`<svg viewBox="0 0 ${drawing.width} ${drawing.height}" width="100%" height=${this.variant === 'wide' ? drawing.height : nothing} role="img" aria-label=${describeChart(this.samples)} style="display: block">
       ${this.renderGridlines(drawing, chart)} ${this.renderTimeLabels(drawing, chart)}
       ${this.renderLine('hotend-target-line', chart.hotendTargetLine, '#FFD54F', true)}
       ${this.renderLine('bed-target-line', chart.bedTargetLine, '#64B5F6', true)}

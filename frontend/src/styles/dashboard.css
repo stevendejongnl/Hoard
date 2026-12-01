@@ -336,11 +336,15 @@ camera-panel {
 
 .chart-block {
   flex: none;
+  box-sizing: border-box;
+  height: 160px;
+  overflow: hidden;
   background: var(--chrome-color);
   border-top: 1px solid var(--border-color);
 }
 
 .chart-header {
+  min-height: 32px;
   background: var(--panel-color);
 }
 
@@ -374,7 +378,11 @@ camera-panel {
 }
 
 .chart-body {
-  padding: 10px 12px 6px;
+  padding: 1px 12px 0;
+}
+
+.chart-body temperature-chart {
+  display: block;
 }
 
 .print-timeline {
