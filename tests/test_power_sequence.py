@@ -247,3 +247,15 @@ async def test_a_second_start_changes_nothing_and_a_shutdown_waits_for_the_start
     with pytest.raises(SequenceBusyError):
         sequence.shut_down()
     await sequence.stop()
+
+
+async def test_the_description_says_which_run_failed_and_which_step_is_a_computer_that_gets_shut_down():
+    house = FakeHouse(on=("strip", "pi"))
+    house.shutdown_failure = RuntimeError("not allowed")
+    sequence = create_sequence(house)
+    before = await sequence.describe()
+    assert before["failed_run"] is None
+    assert [step["shuts_down_host"] for step in before["steps"]] == [False, True, False]
+    sequence.shut_down()
+    await sequence.wait()
+    assert (await sequence.describe())["failed_run"] == "shutting_down"
