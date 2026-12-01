@@ -10,6 +10,10 @@ log = logging.getLogger(__name__)
 
 PRINTER_POWER_LABEL = "Printer power"
 PRINTER_POWER_DESCRIPTION = "Powers the printer's boards: Klipper cannot connect to the MCU while it is off"
+READY_BY_MOONRAKER = "moonraker"
+READY_BY_KLIPPER = "klipper"
+SHUT_DOWN_HOST = "host"
+DEFAULT_TIMEOUT_SECONDS = 180.0
 
 
 @dataclass(frozen=True)
@@ -22,6 +26,11 @@ class SwitchDefinition:
     is_printer: bool = False
     # what the switch powers, for the person and for an assistant: for example that Klipper needs it for the MCU
     description: str = ""
+    # what answers when what the switch powers is ready: "moonraker", "klipper" or nothing
+    ready: str = ""
+    # "host": the computer behind the switch is shut down before its power is cut
+    shutdown: str = ""
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True)
@@ -33,6 +42,9 @@ class SwitchEntry:
     requires_label: str | None = None
     is_printer: bool = False
     description: str = ""
+    ready: str = ""
+    shutdown: str = ""
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
 
 
 def create_switch_key(label: str) -> str:
@@ -71,6 +83,14 @@ def parse_switch_definitions(text: str) -> list[SwitchDefinition]:
     return definitions
 
 
+def read_choice(value: Any, choices: tuple[str, ...]) -> str:
+    return value if value in choices else ""
+
+
+def read_timeout(value: Any) -> float:
+    return float(value) if isinstance(value, int | float) and value > 0 else DEFAULT_TIMEOUT_SECONDS
+
+
 def read_json_entry(item: Any, printer_entity_id: str) -> SwitchEntry | None:
     if not isinstance(item, dict):
         return None
@@ -81,7 +101,16 @@ def read_json_entry(item: Any, printer_entity_id: str) -> SwitchEntry | None:
         return None
     requires = item.get("requires")
     description = str(item.get("description", "")).strip()
-    return SwitchEntry(label, entity_id, str(requires).strip() if requires else None, is_printer, description)
+    return SwitchEntry(
+        label,
+        entity_id,
+        str(requires).strip() if requires else None,
+        is_printer,
+        description,
+        ready=read_choice(item.get("ready"), (READY_BY_MOONRAKER, READY_BY_KLIPPER)),
+        shutdown=read_choice(item.get("shutdown"), (SHUT_DOWN_HOST,)),
+        timeout_seconds=read_timeout(item.get("timeout")),
+    )
 
 
 def read_json_entries(text: str, printer_entity_id: str) -> list[SwitchEntry]:
@@ -117,7 +146,16 @@ def give_keys(entries: list[SwitchEntry]) -> list[SwitchDefinition]:
         taken_keys.add(key)
         description = entry.description or (PRINTER_POWER_DESCRIPTION if entry.is_printer else "")
         definitions.append(
-            SwitchDefinition(key, entry.label, entry.entity_id, is_printer=entry.is_printer, description=description)
+            SwitchDefinition(
+                key,
+                entry.label,
+                entry.entity_id,
+                is_printer=entry.is_printer,
+                description=description,
+                ready=entry.ready,
+                shutdown=entry.shutdown,
+                timeout_seconds=entry.timeout_seconds,
+            )
         )
     return definitions
 
