@@ -26,6 +26,24 @@ afterEach(() => {
 })
 
 describe('confirmation dialog', () => {
+  it('can have its own title, a list of steps, a note and a confirm word', async () => {
+    void askForConfirmation('', {
+      title: 'Shut down the printer?',
+      steps: ['Switch the printer off', 'Cut the power'],
+      note: 'The dryer goes off too.',
+      confirmLabel: 'Shut down',
+    })
+    await document.querySelector('confirmation-dialog')?.updateComplete
+    const dialog = document.querySelector('confirmation-dialog [role="alertdialog"]')!
+    expect(dialog.querySelector('.ready-title')?.textContent).toBe('Shut down the printer?')
+    expect([...dialog.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+      'Switch the printer off',
+      'Cut the power',
+    ])
+    expect(dialog.querySelector('.confirmation-note')?.textContent).toBe('The dryer goes off too.')
+    expect(dialog.querySelector('.confirm-button')?.textContent?.trim()).toBe('Shut down')
+  })
+
   it('shows the question', async () => {
     await showQuestion('Switch off Filament dryer?')
     const dialog = document.querySelector('confirmation-dialog [role="alertdialog"]')
