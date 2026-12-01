@@ -82,9 +82,23 @@
   justify-content: space-between;
 }
 
-.value-field.accented {
+/* A value that only reads: no box, which is what an input has. */
+.value-readout {
+  font: 400 12px var(--monospace-family);
+  color: var(--text-color);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.value-readout .value-unit {
+  margin-left: 0.6em;
+  color: var(--muted-text-color);
+}
+
+.value-readout.accented {
+  font-size: 14px;
+  font-weight: 500;
   color: var(--accent);
-  border-color: var(--accent);
 }
 
 .button {

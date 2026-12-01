@@ -44,8 +44,41 @@
   box-sizing: border-box;
 }
 
+/* On a desktop the rows are close together, so that the whole column fits a screen. */
+.dashboard-layout .section-header {
+  min-height: 32px;
+}
+
 .dashboard-layout .section-body {
-  padding: 8px 0;
+  padding: 6px 0;
+}
+
+.dashboard-layout .parameter-row {
+  gap: 8px;
+  min-height: 24px;
+}
+
+.dashboard-layout .print-job-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+  padding: 0 12px;
+}
+
+.dashboard-layout .print-job-fields .parameter-row {
+  min-width: 0;
+  padding: 0;
+}
+
+.dashboard-layout .filament-field {
+  grid-column: 1 / -1;
+}
+
+.dashboard-layout .print-file-line {
+  padding-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Parameter panel */
@@ -66,7 +99,7 @@ printer-parameter-panel {
   flex: none;
   display: flex;
   gap: 8px;
-  padding: 12px;
+  padding: 10px 12px;
   background: var(--chrome-color);
   border-top: 1px solid var(--border-color);
 }
@@ -95,19 +128,15 @@ printer-parameter-panel {
 
 .heater-values {
   display: inline-flex;
+  align-items: baseline;
   gap: 6px;
-}
-
-.heater-values .target-field {
-  min-width: 60px;
-}
-
-.status-row {
-  min-height: 22px;
+  font: 400 12px var(--monospace-family);
 }
 
 .temperature-status {
+  margin-left: auto;
   font-size: 12px;
+  font-weight: 400;
 }
 
 .power-switch {
@@ -548,6 +577,22 @@ cost-predictor-panel .section-header {
 .predictor-select {
   position: relative;
   min-width: 160px;
+}
+
+.predictor-select .select-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-layout .predictor-select {
+  width: 170px;
+  min-width: 0;
+}
+
+.dashboard-layout cost-predictor-panel .parameter-row:has(.predictor-select) {
+  min-height: 28px;
 }
 
 .predictor-select select {

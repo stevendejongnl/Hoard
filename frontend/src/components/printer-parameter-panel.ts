@@ -70,26 +70,66 @@ export class PrinterParameterPanel extends LitElement {
     return `${state.layer} / ${state.layer_total}`
   }
 
+  private renderProgress(state: PrinterState | null): TemplateResult {
+    return renderField('Progress', 'progress', state ? state.progress.toFixed(1) : NO_VALUE, state ? '%' : '')
+  }
+
+  private renderElapsed(state: PrinterState | null): TemplateResult {
+    return renderField('Elapsed', 'elapsed', state ? formatSpentDuration(state.time_remaining) : NO_VALUE)
+  }
+
+  private renderRemaining(label: string): TemplateResult {
+    const remaining = this.readRemainingSeconds()
+    return renderField(label, 'remaining', remaining === null ? NO_VALUE : formatSpentDuration(remaining))
+  }
+
+  private renderFinish(label: string): TemplateResult {
+    return renderField(label, 'finish', formatFinishTime(this.now(), this.readRemainingSeconds(), this.timeZone))
+  }
+
+  private renderSpeed(state: PrinterState | null): TemplateResult {
+    return renderField('Speed', 'speed', state ? String(state.speed) : NO_VALUE, state ? 'mm/s' : '')
+  }
+
+  private renderFilament(state: PrinterState | null): TemplateResult {
+    const meters = state ? formatFilamentMeters(state.filament_used) : NO_VALUE
+    return html`<div class="filament-field">${renderField('Filament used', 'filament', meters, state ? 'm' : '')}</div>`
+  }
+
+  private renderLayer(state: PrinterState | null): TemplateResult {
+    return renderField('Layer', 'layer', state ? this.describeLayer(state) : NO_VALUE)
+  }
+
+  /** two values share a row, so the order is the order of the pairs */
+  private renderPairedFields(state: PrinterState | null): TemplateResult {
+    return html`${this.renderProgress(state)} ${this.renderLayer(state)} ${this.renderElapsed(state)}
+    ${this.renderRemaining('Left')} ${this.renderFinish('Finish')} ${this.renderSpeed(state)}
+    ${this.renderFilament(state)}`
+  }
+
+  private renderSingleFields(state: PrinterState | null): TemplateResult {
+    return html`${this.renderProgress(state)} ${this.renderElapsed(state)} ${this.renderRemaining('Remaining')}
+    ${this.renderFinish('Finish at')} ${this.renderSpeed(state)} ${this.renderFilament(state)}
+    ${this.renderLayer(state)}`
+  }
+
+  private renderFileLine(filename: string): TemplateResult {
+    const label = this.isPhoneLayout
+      ? html`<div class="parameter-row"><span class="parameter-label">File</span></div>`
+      : nothing
+    return html`${label}
+      <div class="print-file-line monospace" title=${filename}>${filename}</div>`
+  }
+
   private renderPrintJob(): TemplateResult {
     const state = this.isPrintActive() ? this.printerState : null
-    const remaining = this.readRemainingSeconds()
     return html`<div class="section">
       ${this.renderSectionHeader('Print job')}
       <div class="section-body">
-        <div class="parameter-row"><span class="parameter-label">File</span></div>
-        <div class="print-file-line monospace">${state?.filename ?? NO_VALUE}</div>
-        ${renderField('Progress', 'progress', state ? state.progress.toFixed(1) : NO_VALUE, state ? '%' : '')}
-        ${renderField('Elapsed', 'elapsed', state ? formatSpentDuration(state.time_remaining) : NO_VALUE)}
-        ${renderField('Remaining', 'remaining', remaining === null ? NO_VALUE : formatSpentDuration(remaining))}
-        ${renderField('Finish at', 'finish', formatFinishTime(this.now(), remaining, this.timeZone))}
-        ${renderField('Speed', 'speed', state ? String(state.speed) : NO_VALUE, state ? 'mm/s' : '')}
-        ${renderField(
-          'Filament used',
-          'filament',
-          state ? formatFilamentMeters(state.filament_used) : NO_VALUE,
-          state ? 'm' : '',
-        )}
-        ${renderField('Layer', 'layer', state ? this.describeLayer(state) : NO_VALUE)}
+        ${this.renderFileLine(state?.filename ?? NO_VALUE)}
+        <div class="print-job-fields">
+          ${this.isPhoneLayout ? this.renderSingleFields(state) : this.renderPairedFields(state)}
+        </div>
       </div>
     </div>`
   }
@@ -102,22 +142,25 @@ export class PrinterParameterPanel extends LitElement {
       <span class="parameter-label heater-label"
         ><span class="heater-swatch" style="background: ${color}"></span>${label}</span
       >
-      <span class="heater-values">
-        ${renderValue(`${key}-actual`, actual, '°C')}${renderValue(`${key}-target`, target, '°C', 'target-field')}
-      </span>
+      <span class="heater-values"
+        >${renderValue(`${key}-actual`, actual)}<span class="muted">/</span>${renderValue(`${key}-target`, target)}<span
+          class="muted"
+          >°C</span
+        ></span
+      >
     </div>`
   }
 
   private renderTemperatures(): TemplateResult {
+    const status = this.temperatures ? describeTemperatureStatus(this.temperatures) : ''
     return html`<div class="section">
-      ${this.renderSectionHeader('Temperatures')}
+      <div class="section-header">
+        ${renderIcon('chevron-down', SECTION_CHEVRON_SIZE, ICON_STROKE_WIDTH)}
+        <span class="section-title">Temperatures</span>
+        <span class="muted temperature-status">${status}</span>
+      </div>
       <div class="section-body">
         ${this.renderHeater('Hotend', '#FFD54F', 'hotend')} ${this.renderHeater('Bed', '#64B5F6', 'bed')}
-        <div class="parameter-row status-row">
-          <span class="muted temperature-status"
-            >${this.temperatures ? describeTemperatureStatus(this.temperatures) : 'actual / target'}</span
-          >
-        </div>
       </div>
     </div>`
   }

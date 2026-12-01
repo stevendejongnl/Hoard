@@ -162,11 +162,11 @@ export class CostPredictorPanel extends LitElement {
   private renderResults(): TemplateResult {
     return html`<div class="parameter-row">
         <span class="parameter-label">Filament / time</span
-        ><span class="value-field" data-field="filament-time">${this.renderFilamentAndTime()}</span>
+        ><span class="value-readout" data-field="filament-time">${this.renderFilamentAndTime()}</span>
       </div>
       <div class="parameter-row">
         <span class="parameter-label predictor-total-label">Total</span
-        ><span class="value-field accented" data-field="total"
+        ><span class="value-readout accented" data-field="total"
           >${this.prediction ? formatPrintCost(this.prediction.cost_total) : NO_VALUE}</span
         >
       </div>`

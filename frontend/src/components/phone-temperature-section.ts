@@ -2,9 +2,8 @@ import { LitElement, html } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property } from 'lit/decorators.js'
 import type { Power, Temps } from '../types'
+import { NO_VALUE, renderField } from './parameter-rows'
 import './temperature-chart'
-
-const NO_VALUE = '—'
 
 /** The temperature chart of the phone dashboard, with what the printer draws from the mains. */
 @customElement('phone-temperature-section')
@@ -23,13 +22,6 @@ export class PhoneTemperatureSection extends LitElement {
     >`
   }
 
-  private renderField(label: string, name: string, value: string, unit: string): TemplateResult {
-    return html`<div class="parameter-row">
-      <span class="parameter-label">${label}</span
-      ><span class="value-field" data-field=${name}>${value}<span class="value-unit">${unit}</span></span>
-    </div>`
-  }
-
   render(): TemplateResult {
     return html`<section class="phone-temperature" aria-label="Temperatures">
       <div class="phone-temperature-heading">
@@ -42,8 +34,8 @@ export class PhoneTemperatureSection extends LitElement {
         >
       </div>
       <temperature-chart variant="compact"></temperature-chart>
-      ${this.renderField('Power', 'draw', this.power ? String(Math.round(this.power.watts)) : NO_VALUE, 'W')}
-      ${this.renderField('Price', 'price', this.power ? this.power.eur_per_kwh.toFixed(2) : NO_VALUE, '€/kWh')}
+      ${renderField('Power', 'draw', this.power ? String(Math.round(this.power.watts)) : NO_VALUE, 'W')}
+      ${renderField('Price', 'price', this.power ? this.power.eur_per_kwh.toFixed(2) : NO_VALUE, '€/kWh')}
     </section>`
   }
 }

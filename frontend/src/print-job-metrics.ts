@@ -61,9 +61,9 @@ function isHeating(actual: number, target: number): boolean {
 
 export function describeTemperatureStatus(temperatures: Temps): string {
   const isOff = temperatures.hotend_target === 0 && temperatures.bed_target === 0
-  if (isOff) return 'actual / target · heaters off'
+  if (isOff) return 'heaters off'
   const isWarming =
     isHeating(temperatures.hotend_actual, temperatures.hotend_target) ||
     isHeating(temperatures.bed_actual, temperatures.bed_target)
-  return isWarming ? 'actual / target · heating' : 'actual / target · both at target'
+  return isWarming ? 'heating' : 'at target'
 }
