@@ -61,7 +61,8 @@ class FakeHouse:
     async def get(self, path: str, **params: Any) -> Any:
         if not self.moonraker_answers():
             raise ConnectionError("no answer")
-        return {"klippy_state": "ready"}
+        klipper_up = self.klipper_ready and "printer" in self.on
+        return {"klippy_state": "ready" if klipper_up else "disconnected"}
 
     async def post(self, path: str, **data: Any) -> Any:
         if self.shutdown_failure:
