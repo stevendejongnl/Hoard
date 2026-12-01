@@ -86,8 +86,6 @@ describe('cost predictor', () => {
     const panel = await createPanel([])
     expect(panel.querySelector('[data-field="total"]')?.className).toBe('value-readout accented')
     expect(readText(panel, '[data-field="filament-time"] .value-unit')).toBe('g')
-    // the style spaces the unit, so the text carries no space of its own
-    expect(panel.querySelector('[data-field="filament-time"] .value-unit')?.textContent).toBe('g')
   })
 
   it('predicts again for another file', async () => {

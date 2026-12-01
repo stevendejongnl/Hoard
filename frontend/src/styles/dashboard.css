@@ -49,6 +49,10 @@
   min-height: 32px;
 }
 
+.dashboard-layout .predictor-toggle {
+  min-height: 32px;
+}
+
 .dashboard-layout .section-body {
   padding: 6px 0;
 }
@@ -634,6 +638,11 @@ cost-predictor-panel .section-header {
 .dashboard-phone .predictor-total-label {
   font-weight: 600;
   color: var(--text-color);
+}
+
+/* The text already has a space before the gram. */
+[data-field='filament-time'] .value-unit {
+  margin-left: 0;
 }
 
 .predictor-message {

@@ -61,3 +61,9 @@ describe('accented fields of the other pages', () => {
     expect(readRules('components', '.value-field.accented')).toContain('color: var(--accent);')
   })
 })
+
+describe('the gram of the cost predictor', () => {
+  it('is spaced by its own text only', () => {
+    expect(readRules('dashboard', "[data-field='filament-time'] .value-unit")).toContain('margin-left: 0;')
+  })
+})

@@ -146,10 +146,6 @@ power-section {
 }
 
 /* The desktop column is dense: one line for a step, with its name and what it does. */
-.dashboard-side > power-section {
-  border-bottom: 1px solid var(--border-color);
-}
-
 .dashboard-side .power-actions {
   padding: 0 12px 4px;
 }
