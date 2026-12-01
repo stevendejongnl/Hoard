@@ -35,6 +35,7 @@ NEEDS_APPROVAL_TOOLS = {
     "power_off",
     "switch_off",
     "save_config",
+    "shut_down_printer",
 }
 DESTRUCTIVE_TOOLS = {
     "cancel_print",
@@ -44,6 +45,7 @@ DESTRUCTIVE_TOOLS = {
     "power_off",
     "switch_off",
     "save_config",
+    "shut_down_printer",
 }
 OPERATION_ID_SEPARATOR = "_api_"
 HTTP_METHODS = ("get", "post", "put", "patch", "delete")

@@ -21,6 +21,8 @@ from app.frame_rate import FrameRates, frame_rates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient, influx
 from app.moonraker import MoonrakerClient, moonraker
+from app.power_sequence import PowerSequence
+from app.power_sequence_setup import power_sequence
 from app.printer_power import PrinterPower, printer_power
 from app.routes.thumbnail_cache import ThumbnailCache, thumbnail_cache
 
@@ -51,6 +53,10 @@ def provide_frame_rates() -> FrameRates:
 
 def provide_printer_power() -> PrinterPower:
     return printer_power
+
+
+def provide_power_sequence() -> PowerSequence:
+    return power_sequence
 
 
 def provide_database() -> SqliteDatabase:
@@ -86,6 +92,7 @@ HomeAssistant = Annotated[ModuleType, Depends(provide_home_assistant)]
 AutoPowerOffControl = Annotated[AutoPowerOff, Depends(provide_auto_power_off)]
 FrameRatesControl = Annotated[FrameRates, Depends(provide_frame_rates)]
 PrinterPowerControl = Annotated[PrinterPower, Depends(provide_printer_power)]
+PowerSequenceControl = Annotated[PowerSequence, Depends(provide_power_sequence)]
 Database = Annotated[SqliteDatabase, Depends(provide_database)]
 Cache = Annotated[ModuleType, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]

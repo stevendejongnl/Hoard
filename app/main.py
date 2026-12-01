@@ -36,6 +36,7 @@ from app.routes import (
     detection,
     files,
     history,
+    power_sequence,
     predict,
     printer_commands,
     prints,
@@ -137,6 +138,7 @@ def create_lifespan(app_settings: Any = settings):
 _ROUTERS = (
     control.router,
     auto_power_off_routes.router,
+    power_sequence.router,
     control_access_routes.router,
     control_layout.router,
     printer_commands.router,
