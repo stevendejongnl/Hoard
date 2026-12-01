@@ -46,8 +46,8 @@ describe('temperature chart', () => {
 
   it('draws the hotend and the bed with their targets', async () => {
     const chart = await createChart()
-    expect(chart.querySelector('polyline.hotend-line')?.getAttribute('points')).toContain('700.0,36.8')
-    expect(chart.querySelector('polyline.bed-line')?.getAttribute('points')).toContain('700.0,129.6')
+    expect(chart.querySelector('polyline.hotend-line')?.getAttribute('points')).toContain('700.0,23.6')
+    expect(chart.querySelector('polyline.bed-line')?.getAttribute('points')).toContain('700.0,80.5')
     expect(chart.querySelectorAll('polyline.target-line').length).toBe(2)
   })
 
@@ -55,6 +55,24 @@ describe('temperature chart', () => {
     const chart = await createChart({ variant: 'compact' })
     expect(chart.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 358 150')
     expect(chart.querySelector('polyline.hotend-line')?.getAttribute('points')).toContain('350.0,29.6')
+  })
+
+  it('keeps its height and draws to the width it gets', async () => {
+    let report: (width: number) => void = () => undefined
+    const chart = await createChart({ watchWidth: (_element, handler) => ((report = handler), () => undefined) })
+    report(1900)
+    await chart.updateComplete
+    const image = chart.querySelector('svg')
+    expect(image?.getAttribute('viewBox')).toBe('0 0 1900 124')
+    expect(image?.getAttribute('height')).toBe('124')
+    expect(chart.querySelector('polyline.hotend-line')?.getAttribute('points')).toContain('1892.0,23.6')
+  })
+
+  it('stops watching its width when it is removed', async () => {
+    let stopped = false
+    const chart = await createChart({ watchWidth: () => () => void (stopped = true) })
+    chart.remove()
+    expect(stopped).toBe(true)
   })
 
   it('says the heaters are off when there are no targets', async () => {

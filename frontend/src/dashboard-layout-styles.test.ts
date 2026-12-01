@@ -25,4 +25,8 @@ describe('dashboard columns', () => {
       expect(readRules('dashboard', selector)).toContain('overflow-y: auto;')
     },
   )
+
+  it('gives the temperature block one height on every screen', () => {
+    expect(readRules('dashboard', '.chart-block')).toContain('height: 160px;')
+  })
 })
