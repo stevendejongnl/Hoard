@@ -63,6 +63,25 @@
   gap: 8px;
 }
 
+/* A small desktop window: closer tabs, and the emergency stop says only "Stop". */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .top-navigation .navigation-tab {
+    padding: 0 8px;
+  }
+
+  .top-navigation .emergency-word {
+    display: none;
+  }
+
+  .top-navigation .stop-word {
+    display: inline-block;
+  }
+
+  .top-navigation .stop-word::first-letter {
+    text-transform: uppercase;
+  }
+}
+
 /* The phone's tab bar: only shown at phone width, where the top bar tabs are hidden. */
 bottom-tabs {
   display: none;

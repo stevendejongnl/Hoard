@@ -67,7 +67,7 @@ export class DetectionStrip extends LitElement {
     return html`<span class="detection-light ${findStateTone(status.state)}"></span>
       <span class="detection-state">${describeDetectionState(status.state)}</span>
       ${status.score === null ? nothing : html`<span class="monospace">score ${formatPercent(status.score)}</span>`}
-      <span class="muted"
+      <span class="muted detection-rule"
         >limit ${formatPercent(status.settings.threshold)} · ${describeFrameRule(status.settings)}</span
       >
       <a

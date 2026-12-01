@@ -185,6 +185,21 @@ printer-parameter-panel {
   background: var(--well-color);
 }
 
+/* The detection strip is one line: the rule gives way first. */
+.dashboard-main detection-strip:not([hidden]) {
+  min-height: 32px;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.dashboard-main .detection-rule {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* In a window too short for everything the camera keeps a usable height, and the column scrolls. */
 .dashboard-main camera-panel {
   flex-shrink: 0;
@@ -301,6 +316,9 @@ camera-panel {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-color);
+  max-width: calc(100% - 90px);
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .camera-details {
@@ -622,6 +640,21 @@ cost-predictor-panel .section-header {
   padding: 12px;
   color: var(--muted-text-color);
   font-size: 13px;
+}
+
+/* A small desktop window, or a tablet: narrower side columns, one value on a row. */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .dashboard-layout {
+    grid-template-columns: 260px minmax(0, 1fr) 280px;
+  }
+
+  .dashboard-layout .print-job-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-layout .print-job-fields .layer-field {
+    order: 1;
+  }
 }
 
 /* Phone: the running print, the temperatures and the camera, one under the other. */

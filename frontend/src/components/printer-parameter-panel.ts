@@ -97,7 +97,9 @@ export class PrinterParameterPanel extends LitElement {
   }
 
   private renderLayer(state: PrinterState | null): TemplateResult {
-    return renderField('Layer', 'layer', state ? this.describeLayer(state) : NO_VALUE)
+    return html`<div class="layer-field">
+      ${renderField('Layer', 'layer', state ? this.describeLayer(state) : NO_VALUE)}
+    </div>`
   }
 
   /** two values share a row, so the order is the order of the pairs */

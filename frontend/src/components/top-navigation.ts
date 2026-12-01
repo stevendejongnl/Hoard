@@ -139,7 +139,9 @@ export class TopNavigation extends LitElement {
       aria-label="Emergency stop"
       @click=${() => this.handleEmergencyStop()}
     >
-      ${renderIcon('emergency-stop')}<span class="label">Emergency stop</span>
+      ${renderIcon('emergency-stop')}<span class="label"
+        ><span class="emergency-word">Emergency </span><span class="stop-word">stop</span></span
+      >
     </button>`
   }
 
