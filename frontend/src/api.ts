@@ -5,7 +5,15 @@ import type { PrintJob, PrintPhoto } from './types'
 import type { TemperatureSample } from './temperature-chart-geometry'
 import type { ControlLayout } from './control-layout'
 import type { BedMesh, ConsoleLine, ControlAccessSnapshot, ControlDevice, ControlStatus, Macro } from './types'
-import type { AutoPowerOffStatus, KlipperState, PendingConfig, ProbeOffset, WebClient } from './types'
+import type {
+  AutoPowerOffStatus,
+  Energy,
+  KlipperState,
+  PowerSequence,
+  PendingConfig,
+  ProbeOffset,
+  WebClient,
+} from './types'
 
 const BAD_GATEWAY_STATUS = 502
 const PRINTER_UNREACHABLE_MESSAGE = 'The printer cannot be reached'
@@ -136,6 +144,13 @@ export const postponeAutoPowerOff = (minutes: number) =>
     body: JSON.stringify({ minutes }),
   })
 export const cancelAutoPowerOff = () => fetchJson('/api/control/auto-power-off/cancel', { method: 'POST' })
+export const getPowerSequence = () => fetchJson<PowerSequence>('/api/control/power-sequence')
+const commandPowerSequence = (command: 'start' | 'shut-down' | 'stop') =>
+  fetchJson<PowerSequence>(`/api/control/power-sequence/${command}`, { method: 'POST' })
+export const startPowerSequence = () => commandPowerSequence('start')
+export const shutDownPrinter = () => commandPowerSequence('shut-down')
+export const stopPowerSequence = () => commandPowerSequence('stop')
+export const getEnergy = (since: string) => fetchJson<Energy>(`/api/control/energy?since=${encodeURIComponent(since)}`)
 export const getSystem = () => fetchJson<SystemReport>('/api/system')
 export const setHiddenSystemRows = (keys: string[]) =>
   fetchJson('/api/system/hidden', {

@@ -428,3 +428,35 @@ export interface WebClient {
   name: string
   url: string
 }
+
+export type PowerStepState = 'off' | 'on' | 'ready' | 'waiting' | 'shutting_down' | 'failed'
+
+/** One switch of the chain that ends at the printer. */
+export interface PowerStep {
+  key: string
+  label: string
+  /** what answers when it is ready: 'moonraker', 'klipper' or '' */
+  wait: string
+  shuts_down_host: boolean
+  switch: string
+  state: PowerStepState
+}
+
+export interface PowerSequence {
+  phase: 'standby' | 'starting' | 'ready' | 'printing' | 'shutting_down' | 'failed'
+  elapsed_seconds: number | null
+  started_in_seconds: number | null
+  error: string
+  failed_run: 'starting' | 'shutting_down' | null
+  steps: PowerStep[]
+}
+
+export interface EnergyFigure {
+  kwh: number
+  eur: number
+}
+
+export interface Energy {
+  today: EnergyFigure | null
+  print: EnergyFigure | null
+}
