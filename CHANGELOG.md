@@ -1,3 +1,16 @@
+## [1.76.0](https://github.com/stevendejongnl/Hoard/compare/v1.75.0...v1.76.0) (2026-12-01)
+
+### Features
+
+* **dashboard:** start and shut down the printer from a ladder of switches ([1f57f6e](https://github.com/stevendejongnl/Hoard/commit/1f57f6eaea547a72706b10ec6b8d62dfb63c0c75))
+* **dashboard:** words of the power ladder and the power sequence requests ([8d94d59](https://github.com/stevendejongnl/Hoard/commit/8d94d5914cd6ed75fc1423c93a560feed2055893))
+* **deploy:** start and shut down the Pi and the printer in order ([f33e2da](https://github.com/stevendejongnl/Hoard/commit/f33e2da0b64e5e7cb087dd0eacfc32efcd49891a))
+* **power:** energy of today and of the running print ([735b82c](https://github.com/stevendejongnl/Hoard/commit/735b82cbd236b78e3fff28ff656e8a830d2909ad))
+* **power:** read how a switch gets ready and shuts down from HA_SWITCHES ([93f3746](https://github.com/stevendejongnl/Hoard/commit/93f374631367597337151c1e37553af9e1ac0110))
+* **power:** routes to start, shut down and stop the power sequence ([acd7fd9](https://github.com/stevendejongnl/Hoard/commit/acd7fd90868003014cf071fa08e0cedc9dea8b06))
+* **power:** say which run failed and which step is a computer ([276109a](https://github.com/stevendejongnl/Hoard/commit/276109a332bd973b6ac6baccebca38e8ba071e24))
+* **power:** sequence that starts and shuts down the printer's chain ([8806f10](https://github.com/stevendejongnl/Hoard/commit/8806f10612e00f6d6878bc0f4a36a31deee1d72e))
+
 ## [1.75.0](https://github.com/stevendejongnl/Hoard/compare/v1.74.0...v1.75.0) (2026-11-30)
 
 ### Features
