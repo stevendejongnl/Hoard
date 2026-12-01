@@ -67,3 +67,10 @@ describe('the gram of the cost predictor', () => {
     expect(readRules('dashboard', "[data-field='filament-time'] .value-unit")).toContain('margin-left: 0;')
   })
 })
+
+describe('the pause and cancel buttons', () => {
+  it('keep their label on one line, with less room around it in a narrow window', () => {
+    expect(readRules('dashboard', '.parameter-footer .button')).toContain('white-space: nowrap;')
+    expect(readRules('dashboard', '.dashboard-layout .parameter-footer .button')).toContain('padding: 0 6px;')
+  })
+})
