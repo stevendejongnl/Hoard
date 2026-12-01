@@ -193,16 +193,16 @@ describe('phone layout', () => {
     expect(panel.querySelector('.parameter-footer')).toBeNull()
   })
 
-  it('keeps the desktop order and buttons otherwise', async () => {
+  it('leaves power to the right column otherwise, and keeps the buttons', async () => {
     const panel = await createPanel(createCalls())
-    expect(readSectionTitles(panel)).toEqual(['Print job', 'Temperatures', 'Power & energy', 'Raspberry Pi'])
+    expect(readSectionTitles(panel)).toEqual(['Print job', 'Temperatures', 'Raspberry Pi'])
     expect(panel.querySelector('.parameter-footer')).not.toBeNull()
   })
 })
 
 describe('power section', () => {
-  it('hands the power, the print and the clock to the power section', async () => {
-    const panel = await createPanel(createCalls())
+  it('hands the power, the print and the clock to the power section on a phone', async () => {
+    const panel = await createPanel(createCalls(), { isPhoneLayout: true })
     const section = panel.querySelector('power-section')!
     expect(section.power).toEqual(power)
     expect(section.printerState).toEqual(printingState)

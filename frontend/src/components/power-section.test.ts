@@ -261,7 +261,10 @@ describe('the ladder', () => {
   it('locks the shut down button during a print and says why', async () => {
     const panel = await createLadder(sequence('printing', readySteps))
     expect(mainButton(panel).disabled).toBe(true)
-    expect(panel.querySelector('.power-note')?.textContent).toBe('Shut down is locked while a print runs.')
+    expect(panel.querySelector('[data-action="power-main"]')?.textContent?.trim()).toBe(
+      'Shut down · locked while printing',
+    )
+    expect(panel.querySelector('.power-note')).toBeNull()
   })
 
   it('offers to shut down as well when a computer is on and the printer is not', async () => {

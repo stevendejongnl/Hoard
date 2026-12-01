@@ -104,6 +104,13 @@ describe('desktop dashboard', () => {
     expect(page.querySelector('.timeline-spent')?.textContent).toBe('0:06:55')
   })
 
+  it('puts power above the lists in the right column', async () => {
+    const { page, send } = await createPage()
+    await deliverEverything(page, send)
+    expect(page.querySelector('.dashboard-side > power-section + dashboard-lists-panel')).not.toBeNull()
+    expect(page.querySelector('.dashboard-parameters power-section')).toBeNull()
+  })
+
   it('names the temperature chart and its lines', async () => {
     const { page } = await createPage()
     expect(page.querySelector('.chart-title')?.textContent).toBe('Temperature')
