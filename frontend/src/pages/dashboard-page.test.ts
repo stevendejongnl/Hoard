@@ -85,7 +85,7 @@ describe('desktop dashboard', () => {
     const { page, send } = await createPage()
     await deliverEverything(page, send)
     expect(page.querySelector('[data-field="progress"]')?.textContent).toBe('1.8%')
-    expect(page.querySelector('[data-field="hotend-actual"]')?.textContent).toBe('204.9°C')
+    expect(page.querySelector('[data-field="hotend-actual"]')?.textContent).toBe('204.9')
     expect(page.querySelector('[data-field="draw"]')?.textContent).toBe('109W')
     expect(page.querySelector('[data-field="cpu-load"]')?.textContent).toBe('3.9%')
   })

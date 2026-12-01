@@ -30,3 +30,12 @@ describe('dashboard columns', () => {
     expect(readRules('dashboard', '.chart-block')).toContain('height: 160px;')
   })
 })
+
+describe('read-only values', () => {
+  it('have no box of an input field', () => {
+    const rules = readRules('components', '.value-readout')
+    expect(rules).toContain('font: 400 12px var(--monospace-family);')
+    expect(rules).not.toContain('border')
+    expect(rules).not.toContain('background')
+  })
+})

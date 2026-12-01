@@ -84,6 +84,7 @@ describe('cost predictor', () => {
 
   it('sets the gram unit of the filament apart from its amount, as the design does', async () => {
     const panel = await createPanel([])
+    expect(panel.querySelector('[data-field="total"]')?.className).toBe('value-readout accented')
     expect(readText(panel, '[data-field="filament-time"] .value-unit')).toBe('g')
   })
 

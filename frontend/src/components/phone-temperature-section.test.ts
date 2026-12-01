@@ -33,6 +33,12 @@ describe('phone temperature section', () => {
     expect(section.querySelector('temperature-chart')?.getAttribute('variant')).toBe('compact')
   })
 
+  it('shows its values without the box of an input field', async () => {
+    const section = await createSection()
+    expect(section.querySelector('.value-field')).toBeNull()
+    expect(section.querySelectorAll('.value-readout').length).toBe(2)
+  })
+
   it('shows the power draw and price', async () => {
     const section = await createSection()
     expect(section.querySelector('[data-field="draw"]')?.textContent?.trim()).toBe('109W')

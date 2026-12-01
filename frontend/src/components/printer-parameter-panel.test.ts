@@ -71,7 +71,9 @@ afterEach(() => {
 describe('print job section', () => {
   it('shows the file and the progress of the print', async () => {
     const panel = await createPanel(createCalls())
-    expect(panel.querySelector('.print-file-line')?.textContent).toBe('Piedistallo+per+lego+F1+2Posti.gcode')
+    const file = panel.querySelector('.print-file-line')
+    expect(file?.textContent).toBe('Piedistallo+per+lego+F1+2Posti.gcode')
+    expect(file?.getAttribute('title')).toBe('Piedistallo+per+lego+F1+2Posti.gcode')
     expect(readField(panel, 'progress')).toBe('1.8%')
     expect(readField(panel, 'elapsed')).toBe('6m 55s')
   })
@@ -104,11 +106,11 @@ describe('print job section', () => {
 describe('temperature and Raspberry Pi sections', () => {
   it('shows the actual and target temperature of each heater and their status', async () => {
     const panel = await createPanel(createCalls())
-    expect(readField(panel, 'hotend-actual')).toBe('204.9°C')
-    expect(readField(panel, 'hotend-target')).toBe('205°C')
-    expect(readField(panel, 'bed-actual')).toBe('60.0°C')
-    expect(readField(panel, 'bed-target')).toBe('60°C')
-    expect(panel.querySelector('.temperature-status')?.textContent).toBe('actual / target · both at target')
+    expect(readField(panel, 'hotend-actual')).toBe('204.9')
+    expect(readField(panel, 'hotend-target')).toBe('205')
+    expect(readField(panel, 'bed-actual')).toBe('60.0')
+    expect(readField(panel, 'bed-target')).toBe('60')
+    expect(panel.querySelector('.temperature-status')?.textContent).toBe('at target')
   })
 
   it('shows the statistics of the Raspberry Pi', async () => {
@@ -118,6 +120,26 @@ describe('temperature and Raspberry Pi sections', () => {
     expect(readField(panel, 'memory')).toBe('32.1%')
     expect(readField(panel, 'disk')).toBe('66.2%')
     expect(readField(panel, 'uptime')).toBe('23h 39m')
+  })
+})
+
+describe('read-only values', () => {
+  it('are not drawn as input fields', async () => {
+    const panel = await createPanel(createCalls())
+    expect(panel.querySelector('.value-field')).toBeNull()
+    expect(panel.querySelector('[data-field="progress"]')?.classList.contains('value-readout')).toBe(true)
+  })
+
+  it('orders the print job in pairs that share a row, with short labels', async () => {
+    const panel = await createPanel(createCalls())
+    const labels = [...panel.querySelectorAll('.print-job-fields .parameter-label')].map((label) => label.textContent)
+    expect(labels).toEqual(['Progress', 'Layer', 'Elapsed', 'Left', 'Finish', 'Speed', 'Filament used'])
+  })
+
+  it('keeps one value on a row, with the long labels, on a phone', async () => {
+    const panel = await createPanel(createCalls(), { isPhoneLayout: true })
+    const labels = [...panel.querySelectorAll('.print-job-fields .parameter-label')].map((label) => label.textContent)
+    expect(labels).toEqual(['Progress', 'Elapsed', 'Remaining', 'Finish at', 'Speed', 'Filament used', 'Layer'])
   })
 })
 

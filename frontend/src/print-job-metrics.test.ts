@@ -67,16 +67,16 @@ describe('finish time', () => {
 describe('temperature status', () => {
   it('says both heaters are at their target', () => {
     const temperatures = { hotend_actual: 204.9, hotend_target: 205, bed_actual: 60, bed_target: 60 }
-    expect(describeTemperatureStatus(temperatures)).toBe('actual / target · both at target')
+    expect(describeTemperatureStatus(temperatures)).toBe('at target')
   })
 
   it('says a heater is still heating', () => {
     const temperatures = { hotend_actual: 120, hotend_target: 205, bed_actual: 60, bed_target: 60 }
-    expect(describeTemperatureStatus(temperatures)).toBe('actual / target · heating')
+    expect(describeTemperatureStatus(temperatures)).toBe('heating')
   })
 
   it('says the heaters are off without targets', () => {
     const temperatures = { hotend_actual: 24, hotend_target: 0, bed_actual: 23, bed_target: 0 }
-    expect(describeTemperatureStatus(temperatures)).toBe('actual / target · heaters off')
+    expect(describeTemperatureStatus(temperatures)).toBe('heaters off')
   })
 })
