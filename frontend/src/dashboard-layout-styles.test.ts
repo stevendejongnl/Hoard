@@ -55,3 +55,9 @@ describe('read-only values', () => {
     expect(rules).not.toContain('background')
   })
 })
+
+describe('accented fields of the other pages', () => {
+  it('keep their accent colour', () => {
+    expect(readRules('components', '.value-field.accented')).toContain('color: var(--accent);')
+  })
+})
