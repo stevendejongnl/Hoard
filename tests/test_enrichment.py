@@ -219,3 +219,63 @@ async def test_a_redirect_is_followed_to_the_page_that_holds_the_open_graph_tags
 
     result = await fetch_og("https://example.com/short", client_factory_answering(answer))
     assert result["title"] == "Landed"
+
+
+def redirecting_handler(hops: int) -> Callable[[httpx.Request], httpx.Response]:
+    def answer(request: httpx.Request) -> httpx.Response:
+        step = int(request.url.params.get("step", "0"))
+        if step < hops:
+            return httpx.Response(302, headers={"Location": f"https://example.com/a?step={step + 1}"})
+        return httpx.Response(200, text="<title>Arrived</title>")
+
+    return answer
+
+
+async def test_a_page_behind_three_redirects_is_read():
+    factory = client_factory_answering(redirecting_handler(3))
+    assert (await fetch_og("https://example.com/a", factory))["title"] == "Arrived"
+
+
+async def test_a_page_behind_four_redirects_gives_the_empty_result():
+    factory = client_factory_answering(redirecting_handler(4))
+    assert await fetch_og("https://example.com/a", factory) == EMPTY
+
+
+async def test_a_page_on_a_lan_address_is_still_read():
+    factory = client_factory_answering(lambda request: httpx.Response(200, text="<title>Printer</title>"))
+    assert (await fetch_og("http://192.168.1.20/page", factory))["title"] == "Printer"
+
+
+class CountingBody(httpx.AsyncByteStream):
+    """An endless page that counts the bytes the reader takes from it."""
+
+    def __init__(self, first_chunk: bytes) -> None:
+        self.first_chunk = first_chunk
+        self.bytes_taken = 0
+
+    async def __aiter__(self):
+        yield self.first_chunk
+        self.bytes_taken += len(self.first_chunk)
+        filler = b"x" * 65536
+        for _ in range(1024):
+            yield filler
+            self.bytes_taken += len(filler)
+
+
+async def test_the_body_is_read_to_one_megabyte_and_no_further():
+    body = CountingBody(b"<title>Big</title>")
+    factory = client_factory_answering(lambda request: httpx.Response(200, stream=body))
+    assert (await fetch_og("https://example.com/a", factory))["title"] == "Big"
+    assert body.bytes_taken <= 1024 * 1024 + 65536
+
+
+async def test_an_open_graph_tag_after_the_first_megabyte_is_not_seen():
+    class LateTag(CountingBody):
+        async def __aiter__(self):
+            filler = b"x" * 65536
+            for _ in range(20):
+                yield filler
+            yield b'<meta property="og:title" content="Late">'
+
+    factory = client_factory_answering(lambda request: httpx.Response(200, stream=LateTag(b"")))
+    assert await fetch_og("https://example.com/a", factory) == EMPTY
