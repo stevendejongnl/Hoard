@@ -24,6 +24,7 @@ from app.frame_rate import FrameRates, frame_rates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient, influx
 from app.moonraker import MoonrakerClient, moonraker
+from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.power_sequence import PowerSequence
 from app.power_sequence_setup import power_sequence
 from app.printer_power import PrinterPower, printer_power
@@ -35,7 +36,7 @@ def provide_settings() -> Settings:
     return settings
 
 
-def provide_moonraker() -> MoonrakerClient:
+def provide_moonraker() -> PrinterClientPort:
     return moonraker
 
 
@@ -43,7 +44,7 @@ def provide_influx() -> InfluxClient:
     return influx
 
 
-def provide_home_assistant() -> ModuleType:
+def provide_home_assistant() -> EnergyReadingsPort:
     return home_assistant
 
 
@@ -75,11 +76,11 @@ def provide_now() -> datetime:
     return datetime.now(UTC)
 
 
-def provide_database(request: Request) -> SqliteDatabase:
+def provide_database(request: Request) -> DatabasePort:
     return request.app.state.database
 
 
-def provide_cache() -> ModuleType:
+def provide_cache() -> CachePort:
     return cache
 
 

@@ -7,7 +7,6 @@ import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -19,6 +18,7 @@ from app.db import Database as SqliteDatabase
 from app.enrichment import fetch_og
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
+from app.ports import CachePort
 from app.routes.dependencies import (
     Cache,
     Database,
@@ -95,7 +95,7 @@ class PrintStats:
     cost_total: float | None = None
 
 
-async def _invalidate_project(cache: ModuleType, project_id: int, *extra_keys: str) -> None:
+async def _invalidate_project(cache: CachePort, project_id: int, *extra_keys: str) -> None:
     await cache.invalidate("projects:list", f"project:{project_id}", *extra_keys)
 
 
@@ -307,7 +307,7 @@ async def _enrich_link(
     link_id: int,
     url: str,
     database: SqliteDatabase,
-    cache: ModuleType | None = None,
+    cache: CachePort | None = None,
 ) -> None:
     cache = cache or provide_cache()
     try:
@@ -322,7 +322,7 @@ async def _enrich_link(
         await _invalidate_project(cache, project_id)
 
 
-async def enrich_existing_links(database: SqliteDatabase, cache: ModuleType | None = None) -> None:
+async def enrich_existing_links(database: SqliteDatabase, cache: CachePort | None = None) -> None:
     """Backfill enrichment for links added before this feature. Runs once at startup."""
     cache = cache or provide_cache()
     log = logging.getLogger(__name__)
