@@ -9,6 +9,7 @@ from app import home_assistant
 from app.config import Settings, settings
 from app.routes import control
 from tests.route_fakes import FakeHomeAssistant, FakePrinterPower, recording_client_factory
+from tests.settings_fakes import isolated_settings
 
 
 def configure(monkeypatch, **names: str) -> None:
@@ -122,12 +123,12 @@ async def test_the_energy_statistics_ask_for_the_configured_sensors(monkeypatch)
     assert asked == [["sensor.old_plug", "sensor.new_plug"]]
 
 
-async def test_the_power_switch_is_the_configured_one(monkeypatch) -> None:
+async def test_the_power_switch_is_the_configured_one() -> None:
     requests: list[httpx.Request] = []
-    configure(monkeypatch, ha_power_switch="switch.plug")
+    app_settings = isolated_settings(ha_power_switch="switch.plug")
     create_client = recording_client_factory(requests)
-    await control.power_on(create_client, FakeHomeAssistant())
-    await control.power_off(create_client, FakeHomeAssistant(), FakePrinterPower())
+    await control.power_on(create_client, FakeHomeAssistant(), app_settings)
+    await control.power_off(create_client, FakeHomeAssistant(), FakePrinterPower(), app_settings)
     assert [(request.url.path, json.loads(request.content)) for request in requests] == [
         ("/api/services/homeassistant/turn_on", {"entity_id": "switch.plug"}),
         ("/api/services/homeassistant/turn_off", {"entity_id": "switch.plug"}),

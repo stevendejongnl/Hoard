@@ -11,7 +11,9 @@ from app.routes.dependencies import (
     provide_influx,
     provide_moonraker,
     provide_printer_power,
+    provide_settings,
 )
+from tests.settings_fakes import isolated_settings
 
 
 class FakeMoonraker:
@@ -207,6 +209,13 @@ def install_fakes(overrides, **fakes) -> None:
     for name, fake in fakes.items():
         if fake is not None:
             override_provider(overrides, PROVIDERS[name], fake)
+
+
+def install_settings(overrides, **values: Any):
+    """Hand the routes settings that hold only the given values, and return them."""
+    app_settings = isolated_settings(**values)
+    override_provider(overrides, provide_settings, app_settings)
+    return app_settings
 
 
 def recording_client_factory(requests: list[httpx.Request], state: str = "on"):

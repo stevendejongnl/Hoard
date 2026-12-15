@@ -61,7 +61,7 @@ def test_another_failure_keeps_its_own_text():
     assert explain_printer_error(RuntimeError("boom"), None) == (502, "boom")
 
 
-async def test_a_command_to_a_shut_down_klipper_explains_why(client: AsyncClient, monkeypatch):
+async def test_a_command_to_a_shut_down_klipper_explains_why(client: AsyncClient, provider_overrides):
     moonraker = FakeMoonraker(
         {
             "/printer/objects/query": {"status": {"print_stats": {"state": "standby"}}},
@@ -69,15 +69,15 @@ async def test_a_command_to_a_shut_down_klipper_explains_why(client: AsyncClient
         }
     )
     moonraker.failure = refused(400)
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     response = await client.post("/api/control/speed", json={"percent": 100})
     assert response.status_code == 503
     assert response.json()["detail"].startswith("Klipper is shutdown: Lost communication with MCU 'mcu'.")
 
 
-async def test_reading_the_status_of_an_unreachable_printer_says_so(client: AsyncClient, monkeypatch):
+async def test_reading_the_status_of_an_unreachable_printer_says_so(client: AsyncClient, provider_overrides):
     moonraker = FakeMoonraker({"/printer/objects/list": PrinterUnreachableError()})
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     response = await client.get("/api/control/status")
     assert (response.status_code, response.json()["detail"]) == (
         502,
