@@ -22,6 +22,7 @@ export interface RestartResult {
 export interface RestartWatch {
   readState: () => Promise<KlipperState>
   sleep: (milliseconds: number) => Promise<void>
+  now?: () => number
   intervalMilliseconds?: number
   minimumMilliseconds?: number
   timeoutMilliseconds?: number
@@ -43,9 +44,12 @@ export async function followRestart(
   const interval = watch.intervalMilliseconds ?? RESTART_INTERVAL_MILLISECONDS
   const minimum = watch.minimumMilliseconds ?? MINIMUM_RESTART_MILLISECONDS
   const timeout = watch.timeoutMilliseconds ?? RESTART_TIMEOUT_MILLISECONDS
+  const now = watch.now ?? Date.now
+  const start = now()
   let sawRestart = false
-  for (let elapsed = 0; elapsed < timeout; elapsed += interval) {
+  while (now() - start < timeout) {
     const klipper = await readStateOrNothing(watch.readState)
+    const elapsed = now() - start
     if (klipper && FAILED_STATES.includes(klipper.state)) {
       return { outcome: 'failed', message: klipper.message || `Klipper is in the ${klipper.state} state` }
     }
