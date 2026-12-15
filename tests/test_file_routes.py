@@ -91,13 +91,13 @@ async def test_a_thumbnail_without_data_or_path_is_a_404(client: AsyncClient, mo
     assert (response.status_code, response.json()["detail"]) == (404, "No thumbnail path or data")
 
 
-async def test_a_thumbnail_file_that_cannot_be_fetched_is_a_404(client: AsyncClient, monkeypatch):
+async def test_a_thumbnail_file_of_an_unreachable_printer_is_a_502(client: AsyncClient, monkeypatch):
     moonraker = FakeMoonraker()
     moonraker.metadata = {"thumbnails": [{"width": 1, "height": 1, "relative_path": ".thumbs/a.png"}]}
     install_fakes(monkeypatch, moonraker=moonraker)
     monkeypatch.setattr(settings, "moonraker_url", CLOSED_ADDRESS)
     response = await client.get("/api/files/thumbnail?filename=a.gcode")
-    assert (response.status_code, response.json()["detail"]) == (404, "Thumbnail file not found: .thumbs/a.png")
+    assert response.status_code == 502
 
 
 async def test_a_thumbnail_error_of_the_printer_is_a_502(client: AsyncClient, monkeypatch):
@@ -167,10 +167,10 @@ async def test_the_gcode_thumbnail_passes_on_another_status_of_the_printer_as_50
     assert (response.status_code, response.json()["detail"]) == (502, "Moonraker error 500")
 
 
-async def test_the_gcode_thumbnail_is_a_404_when_the_printer_cannot_be_reached(client: AsyncClient, monkeypatch):
+async def test_the_gcode_thumbnail_is_a_502_when_the_printer_cannot_be_reached(client: AsyncClient, monkeypatch):
     install_fakes(monkeypatch, moonraker=FakeMoonraker())
     response = await client.get("/api/files/thumbnail/from-gcode?filename=a.gcode")
-    assert (response.status_code, response.json()["detail"]) == (404, "No thumbnail available")
+    assert response.status_code == 502
 
 
 async def test_injecting_a_thumbnail_uploads_the_changed_gcode(client: AsyncClient, monkeypatch):

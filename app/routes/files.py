@@ -66,10 +66,17 @@ def _respond_with_image(image: bytes, media_type: str = "image/png") -> Response
     return Response(content=image, media_type=media_type, headers=_CACHE_HEADERS)
 
 
+class ThumbnailReadFailedError(Exception):
+    """The printer could not be asked: unlike a file without a thumbnail, this must not be remembered."""
+
+
 async def _download_thumbnail(
     create_client: Callable[[], httpx.AsyncClient], relative_path: str
 ) -> httpx.Response | None:
-    """The thumbnail file of the printer; Moonraker versions differ on the `gcodes/` prefix, so both are tried."""
+    """The thumbnail file of the printer; Moonraker versions differ on the `gcodes/` prefix, so both are tried.
+
+    None when the printer answered that there is no such file; ThumbnailReadFailedError when it could not be reached."""
+    unreachable = False
     async with create_client() as client:
         for url in (
             f"{settings.moonraker_url}/server/files/gcodes/{relative_path}",
@@ -78,9 +85,12 @@ async def _download_thumbnail(
             try:
                 response = await client.get(url, timeout=10)
             except Exception:
+                unreachable = True
                 continue
             if response.status_code == 200:
                 return response
+    if unreachable:
+        raise ThumbnailReadFailedError("The printer did not answer")
     return None
 
 
@@ -154,7 +164,7 @@ async def _read_printer_thumbnail(
         return downloaded.content if downloaded else None
     except Exception as exc:
         log.debug("Metadata thumbnail failed for %s: %s", filename, exc)
-        return None
+        raise ThumbnailReadFailedError(str(exc)) from exc
 
 
 async def _read_embedded_thumbnail(moonraker: MoonrakerClient, filename: str) -> bytes | None:
@@ -167,7 +177,31 @@ async def _read_embedded_thumbnail(moonraker: MoonrakerClient, filename: str) ->
         raise HTTPException(502, f"Moonraker error {exc.response.status_code}") from exc
     except Exception as exc:
         log.warning("Gcode fallback failed for %s: %s", filename, exc)
-        return None
+        raise ThumbnailReadFailedError(str(exc)) from exc
+
+
+async def _read_gcode_thumbnail(
+    moonraker: MoonrakerClient,
+    thumbnail_cache: ThumbnailCache,
+    create_client: Callable[[], httpx.AsyncClient],
+    filename: str,
+) -> tuple[bytes | None, bool]:
+    """The thumbnail of a file and whether a read failed on the way; a failed read is not a missing thumbnail."""
+    failed = False
+    try:
+        image = await _read_printer_thumbnail(moonraker, create_client, filename)
+    except ThumbnailReadFailedError:
+        image, failed = None, True
+    if image:
+        return image, failed
+    try:
+        return await _read_embedded_thumbnail(moonraker, filename), failed
+    except ThumbnailReadFailedError:
+        return None, True
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            thumbnail_cache.store(filename, None)
+        raise
 
 
 @router.get("/thumbnail/from-gcode")
@@ -180,18 +214,14 @@ async def thumbnail_from_gcode(
         if cached.image is None:
             raise HTTPException(404, "No thumbnail available")
         return _respond_with_image(cached.image, _guess_media_type(cached.image))
-    image = await _read_printer_thumbnail(moonraker, create_client, filename)
-    if not image:
-        try:
-            image = await _read_embedded_thumbnail(moonraker, filename)
-        except HTTPException as exc:
-            if exc.status_code == 404:
-                thumbnail_cache.store(filename, None)
-            raise
-    thumbnail_cache.store(filename, image)
-    if not image:
-        raise HTTPException(404, "No thumbnail available")
-    return _respond_with_image(image, _guess_media_type(image))
+    image, failed = await _read_gcode_thumbnail(moonraker, thumbnail_cache, create_client, filename)
+    if image:
+        thumbnail_cache.store(filename, image)
+        return _respond_with_image(image, _guess_media_type(image))
+    if failed:
+        raise HTTPException(502, "The printer did not give a thumbnail: try again")
+    thumbnail_cache.store(filename, None)
+    raise HTTPException(404, "No thumbnail available")
 
 
 @router.post("/thumbnail/inject")
