@@ -4,7 +4,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from app.detection_dataset import build_dataset_archive
+from app.detection_dataset import build_dataset_archive, write_dataset_archive
 
 
 def alert(alert_id: int, verdict: str | None, has_frame: bool = True, score: float = 0.8) -> dict[str, Any]:
@@ -82,3 +82,22 @@ async def test_the_route_serves_the_labelled_frames_as_a_zip(client, database, u
     assert "attachment" in response.headers["content-disposition"]
     archive = open_archive(response.content)
     assert archive.read(f"frames/{alert_id}.jpg") == b"jpeg-bytes"
+
+
+def test_the_archive_can_be_written_to_a_file_instead_of_held_in_memory(tmp_path: Path):
+    target = tmp_path / "dataset.zip"
+    with target.open("wb") as destination:
+        write_dataset_archive([alert(1, "real")], read_frame_from({1: b"a"}), destination)
+    archive = zipfile.ZipFile(target)
+    assert archive.read("frames/1.jpg") == b"a"
+    assert [row["id"] for row in read_labels(archive)] == ["1"]
+
+
+async def test_the_dataset_lists_only_labelled_alerts_that_kept_a_frame(database):
+    labelled = await database.add_detection_alert(1000, "a.gcode", 0.8, [])
+    unlabelled = await database.add_detection_alert(1001, "b.gcode", 0.8, [])
+    without_frame = await database.add_detection_alert(1002, "c.gcode", 0.8, [])
+    for alert_id in (labelled, unlabelled):
+        await database.mark_detection_alert_has_frame(alert_id)
+    await database.set_detection_verdicts([labelled, without_frame], "real")
+    assert [row["id"] for row in await database.list_dataset_alerts()] == [labelled]
