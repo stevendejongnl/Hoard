@@ -7,6 +7,12 @@ import type { ConsoleLine } from '../types'
 import { ControlCard } from './control-card'
 
 const POLL_MILLISECONDS = 3000
+type StopFunction = () => void
+
+function repeatEveryFewSeconds(callback: () => void): StopFunction {
+  const timer = setInterval(callback, POLL_MILLISECONDS)
+  return () => clearInterval(timer)
+}
 const COPIED_MILLISECONDS = 2000
 /** how far from the end of the log still counts as being at the end */
 const END_TOLERANCE_PIXELS = 8
@@ -17,7 +23,7 @@ export class ControlConsoleCard extends ControlCard {
   @property({ attribute: false }) loadLines: () => Promise<ConsoleLine[]> = getConsole
   @property({ attribute: false }) copyText: (text: string) => Promise<void> = (text) =>
     navigator.clipboard.writeText(text)
-  @property({ type: Number }) pollMilliseconds = POLL_MILLISECONDS
+  @property({ attribute: false }) repeatEvery: (callback: () => void) => StopFunction = repeatEveryFewSeconds
 
   @state() private lines: ConsoleLine[] = []
   @state() private draft = ''
@@ -28,17 +34,18 @@ export class ControlConsoleCard extends ControlCard {
   @state() private clearedUntil = 0
   @state() private hasCopied = false
 
-  private poller: ReturnType<typeof setInterval> | undefined
+  private stopPolling: StopFunction | null = null
 
   connectedCallback(): void {
     super.connectedCallback()
     void this.refresh()
-    clearInterval(this.poller)
-    this.poller = setInterval(() => void this.refresh(), this.pollMilliseconds)
+    this.stopPolling?.()
+    this.stopPolling = this.repeatEvery(() => void this.refresh())
   }
 
   disconnectedCallback(): void {
-    clearInterval(this.poller)
+    this.stopPolling?.()
+    this.stopPolling = null
     super.disconnectedCallback()
   }
 

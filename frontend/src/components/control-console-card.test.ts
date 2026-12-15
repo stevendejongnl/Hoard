@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import './control-console-card'
 import type { ControlConsoleCard } from './control-console-card'
 import { findButton, mountCard, press } from './control-card-testing'
@@ -42,15 +42,6 @@ async function search(card: ControlConsoleCard, text: string): Promise<void> {
 
 function input(card: HTMLElement): HTMLInputElement {
   return card.querySelector('input[data-field="gcode"]') as HTMLInputElement
-}
-
-async function mountPolling(loadLines: () => Promise<ConsoleLine[]>) {
-  const { card, sent } = await mountCard<ControlConsoleCard>('control-console-card')
-  card.loadLines = loadLines
-  card.pollMilliseconds = 3000
-  card.connectedCallback()
-  await settle(card)
-  return { card, sent }
 }
 
 async function type(card: HTMLElement, text: string): Promise<void> {
@@ -195,21 +186,29 @@ describe('the console card', () => {
     expect(findButton(card, 'Copy').textContent).toContain('Copied')
   })
 
-  it('reads the lines again by itself', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  it('reads the lines again on every tick, and stops when removed', async () => {
+    let tick: () => void = () => undefined
+    let isStopped = false
     let reads = 0
-    const { card } = await mountPolling(async () => {
+    const { card } = await mountCard<ControlConsoleCard>('control-console-card')
+    card.repeatEvery = (callback) => {
+      tick = callback
+      return () => {
+        isStopped = true
+      }
+    }
+    card.loadLines = async () => {
       reads += 1
       return FLOOD
-    })
+    }
+    card.connectedCallback()
+    await settle(card)
     expect(reads).toBe(1)
-    vi.advanceTimersByTime(3000)
+    tick()
     await settle(card)
     expect(reads).toBe(2)
     card.remove()
-    vi.advanceTimersByTime(9000)
-    expect(reads).toBe(2)
-    vi.useRealTimers()
+    expect(isStopped).toBe(true)
   })
 
   it('follows the end of the log until you scroll up, and again when you scroll down', async () => {
