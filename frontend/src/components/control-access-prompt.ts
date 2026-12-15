@@ -110,7 +110,6 @@ export class ControlAccessPrompt extends LitElement {
       <div class="control-access-dialog" role="alertdialog" aria-modal="true" aria-label="Control request">
         <div class="control-access-title">${renderIcon('lock', 16)}Control request</div>
         ${requests.map((request) => this.renderRequest(request))}
-        ${this.failure ? html`<div class="control-card-failure" role="alert">${this.failure}</div>` : nothing}
       </div>
     </div>`
   }
@@ -134,7 +133,8 @@ export class ControlAccessPrompt extends LitElement {
     const now = this.now()
     const requests = this.snapshot.pending.filter((request) => request.expires_at > now)
     const grants = this.snapshot.granted.filter((grant) => grant.expires_at > now)
-    return html`${grants.map((grant) => this.renderGrant(grant))} ${this.renderDialog(requests)}`
+    const failure = this.failure ? html`<div class="control-card-failure" role="alert">${this.failure}</div>` : nothing
+    return html`${grants.map((grant) => this.renderGrant(grant))} ${failure} ${this.renderDialog(requests)}`
   }
 }
 
