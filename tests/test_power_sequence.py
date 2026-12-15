@@ -180,8 +180,8 @@ async def test_shutting_down_halts_the_pi_before_its_power_and_the_rest_is_cut()
     sequence.shut_down()
     await sequence.wait()
     assert house.done == [
-        "power cut expected",
         "off printer",
+        "power cut expected",
         "/machine/shutdown",
         "off pi",
         "off dryer",

@@ -189,8 +189,8 @@ class PowerSequence:
         run.step_key = printer.key
         if await self._switches.state(printer) == "off":
             return
-        self._printer_power.note_power_cut()
         await self._switches.turn_off(printer)
+        self._printer_power.note_power_cut()
 
     async def _halt_host(self, run: Run, definition: SwitchDefinition) -> None:
         run.step_key = definition.key

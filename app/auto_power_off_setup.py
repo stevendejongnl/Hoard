@@ -38,7 +38,6 @@ def build_auto_power_off(
         """Only the printer's own switch: what it needs, such as the Pi, stays on."""
         definitions = read_switch_definitions(app_settings.ha_switches, app_settings.ha_power_switch)
         printer = next(definition for definition in definitions if definition.is_printer)
-        power.note_power_cut()
         async with http_client_factory() as client:
             response = await client.post(
                 f"{app_settings.ha_url}/api/services/homeassistant/turn_off",
@@ -47,6 +46,7 @@ def build_auto_power_off(
                 timeout=HA_TIMEOUT_SECONDS,
             )
             response.raise_for_status()
+        power.note_power_cut()
 
     return AutoPowerOff(read_activity, load_settings, power_off, clock)
 

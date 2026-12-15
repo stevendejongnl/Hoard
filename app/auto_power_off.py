@@ -86,8 +86,8 @@ class AutoPowerOff:
             self._idle_since = now
         self._off_at = max(self._idle_since + settings.idle_minutes * 60, self._postponed_until)
         if now >= self._off_at:
-            self._idle_since, self._off_at = None, None
             await self._power_off()
+            self._idle_since, self._off_at = None, None
 
     def _is_waiting(self, activity: PrinterActivity, settings: AutoPowerOffSettings) -> bool:
         return settings.enabled and activity.switch_on and not is_busy(activity) and not self._canceled
