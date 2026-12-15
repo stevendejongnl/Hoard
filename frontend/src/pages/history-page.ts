@@ -96,6 +96,7 @@ export class HistoryPage extends LitElement {
   @state() private failedThumbnails = new Set<string>()
 
   private stopListening: StopFunction | null = null
+  private latestRequestNumber = 0
 
   createRenderRoot() {
     return this
@@ -141,12 +142,15 @@ export class HistoryPage extends LitElement {
   }
 
   private async loadRecords(limit: number, offset: number, isAppending: boolean): Promise<void> {
+    const requestNumber = ++this.latestRequestNumber
     try {
       const history = await this.loadHistory(limit, offset)
+      if (requestNumber !== this.latestRequestNumber) return
       this.records = isAppending ? [...this.records, ...history.records] : history.records
       this.total = history.total
       this.loadState = 'ready'
     } catch (error) {
+      if (requestNumber !== this.latestRequestNumber || this.records.length > 0) return
       this.loadFailureMessage = describeLoadFailure(error, 'Could not load the print history')
       this.loadState = 'error'
     }
