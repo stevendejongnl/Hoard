@@ -5,7 +5,6 @@ The camera image leaves the network for this detector. The key is sent in a head
 
 import base64
 import json
-import re
 from collections.abc import Callable
 from typing import Any
 
@@ -17,7 +16,6 @@ REQUEST_TIMEOUT = 30.0
 API_VERSION = "2023-06-01"
 # The current models think by default and thinking counts against max_tokens, so the limit leaves room for it.
 MAXIMUM_ANSWER_TOKENS = 4096
-FIRST_JSON_OBJECT = re.compile(r"\{.*?\}", re.DOTALL)
 
 PROMPT = (
     "This is a camera image of a 3D printer while it prints. Judge whether the print has failed: loose strings "
@@ -27,9 +25,24 @@ PROMPT = (
 )
 
 
+def _first_json_object(text: str) -> dict[str, Any]:
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start != -1:
+        try:
+            value, _ = decoder.raw_decode(text, start)
+        except ValueError:
+            start = text.find("{", start + 1)
+            continue
+        if isinstance(value, dict):
+            return value
+        start = text.find("{", start + 1)
+    raise ValueError("The answer holds no JSON object")
+
+
 def _read_probability(answer: dict[str, Any]) -> float:
     text = next(block["text"] for block in answer["content"] if block["type"] == "text")
-    probability = json.loads(FIRST_JSON_OBJECT.search(text).group())["failure_probability"]  # type: ignore[union-attr]
+    probability = _first_json_object(text)["failure_probability"]
     if isinstance(probability, bool) or not isinstance(probability, int | float):
         raise ValueError("The failure probability is not a number")
     return min(1.0, max(0.0, float(probability)))
