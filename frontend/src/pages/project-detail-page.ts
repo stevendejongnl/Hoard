@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { addProjectLink, deleteProject, deleteProjectLink, getHistory, getProject } from '../api'
+import { HttpError, addProjectLink, deleteProject, deleteProjectLink, getHistory, getProject } from '../api'
 import '../components/link-preview-card'
 import '../components/markdown-editor'
 import '../components/print-ready-modal'
@@ -81,6 +81,8 @@ export class ProjectDetailPage extends LitElement {
 
   @state() private project: Project | null = null
   @state() private isLoading = true
+  @state() private isLoadFailed = false
+  @state() private failure = ''
 
   createRenderRoot() {
     return this
@@ -100,48 +102,78 @@ export class ProjectDetailPage extends LitElement {
   private async tryLoadProject(identifier: number): Promise<Project | null> {
     try {
       return await this.loadProject(identifier)
-    } catch {
+    } catch (error) {
+      this.isLoadFailed = !(error instanceof HttpError && error.status === 404)
       return null
     }
   }
 
-  private async reload(): Promise<void> {
+  private async attempt(action: () => Promise<void>): Promise<void> {
+    try {
+      await action()
+      this.failure = ''
+    } catch (error) {
+      this.failure = (error instanceof HttpError && error.detail) || 'That did not work. Try again.'
+    }
+  }
+
+  private reload(): Promise<void> {
+    return this.attempt(() => this.readProjectAgain())
+  }
+
+  private async readProjectAgain(): Promise<void> {
     if (this.project) this.project = await this.loadProject(this.project.id)
   }
 
-  private async deleteThisProject(): Promise<void> {
+  private deleteThisProject(): Promise<void> {
+    return this.attempt(() => this.confirmAndDelete())
+  }
+
+  private async confirmAndDelete(): Promise<void> {
     if (!this.project) return
     if (!(await this.confirm(`Delete project "${this.project.name}"? This cannot be undone.`))) return
     await this.deleteProject(this.project.id)
     this.navigate('/projects')
   }
 
-  private async addNewLink(): Promise<void> {
+  private addNewLink(): Promise<void> {
+    return this.attempt(() => this.askAndAddLink())
+  }
+
+  private async askAndAddLink(): Promise<void> {
     if (!this.project) return
     const url = this.askText('Enter URL:')?.trim()
     if (!url) return
     const label = this.askText('Label (for example "printables", optional):') ?? undefined
     const link = await this.addLink(this.project.id, { url, label: label || undefined })
-    this.project = { ...this.project, links: [...(this.project.links ?? []), link] }
+    this.updateProject({ links: [...(this.project?.links ?? []), link] })
   }
 
   private shouldAskAboutCover(project: Project, linkIdentifier: number): boolean {
     return project.cover_link_id === linkIdentifier && Boolean(project.cover_url)
   }
 
-  private async removeExistingLink(linkIdentifier: number): Promise<void> {
+  private removeExistingLink(linkIdentifier: number): Promise<void> {
+    return this.attempt(() => this.askAndRemoveLink(linkIdentifier))
+  }
+
+  private async askAndRemoveLink(linkIdentifier: number): Promise<void> {
     const project = this.project
     if (!project) return
     const shouldAsk = this.shouldAskAboutCover(project, linkIdentifier)
     const clearCover =
       shouldAsk && (await this.confirm('This link provided the cover image. Also remove the cover image?'))
     await this.removeLink(project.id, linkIdentifier, clearCover)
-    this.project = {
-      ...project,
-      links: (project.links ?? []).filter((link) => link.id !== linkIdentifier),
-      cover_url: clearCover ? null : project.cover_url,
-      cover_link_id: clearCover ? null : project.cover_link_id,
-    }
+    this.dropLink(linkIdentifier, clearCover)
+  }
+
+  private dropLink(linkIdentifier: number, clearCover: boolean): void {
+    const current = this.project
+    if (!current) return
+    this.updateProject({
+      links: (current.links ?? []).filter((link) => link.id !== linkIdentifier),
+      ...(clearCover ? { cover_url: null, cover_link_id: null } : {}),
+    })
   }
 
   private updateProject(changes: Partial<Project>): void {
@@ -279,10 +311,15 @@ export class ProjectDetailPage extends LitElement {
       <print-ready-modal></print-ready-modal>`
   }
 
+  private renderFailure(): TemplateResult | typeof nothing {
+    return this.failure ? html`<div class="project-failure" role="alert">${this.failure}</div>` : nothing
+  }
+
   render(): TemplateResult {
     if (this.isLoading) return html`<div class="muted project-loading">Loading…</div>`
+    if (this.isLoadFailed) return html`<div class="muted project-load-failure">Could not load the project</div>`
     if (!this.project) return html`<div class="muted project-missing">Project not found</div>`
-    return this.renderProject(this.project)
+    return html`${this.renderProject(this.project)}${this.renderFailure()}`
   }
 }
 

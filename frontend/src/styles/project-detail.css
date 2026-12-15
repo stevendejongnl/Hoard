@@ -549,3 +549,11 @@ project-prints-panel {
   font-size: 12px;
   color: var(--danger-color);
 }
+
+.project-failure {
+  padding: 6px 10px;
+  background: var(--well-color);
+  border-left: 3px solid var(--danger-color);
+  font-size: 12px;
+  color: var(--danger-color);
+}
