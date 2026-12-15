@@ -110,3 +110,18 @@ async def test_the_watcher_checks_every_round_and_goes_on_after_an_error():
     with pytest.raises(StopTestError):
         await watch_auto_power_off(FlakyAutoPowerOff(), sleep, interval=9)
     assert (checks, slept) == (2, [9, 9])
+
+
+async def test_a_refused_turn_off_does_not_open_the_grace_window_of_a_power_cut(database: Database):
+    refusing_factory = lambda **options: httpx.AsyncClient(  # noqa: E731
+        transport=httpx.MockTransport(lambda request: httpx.Response(500)), **options
+    )
+    power = FakePrinterPower()
+    hub = FakeHub({"state": "standby"}, {"switch": "on"})
+    clock = FakeClock()
+    auto = build_auto_power_off(database, hub, FakeKlipper(), power, PRINTER_ONLY, refusing_factory, clock)
+    await auto.check()
+    clock.now = 31 * 60
+    with pytest.raises(httpx.HTTPStatusError):
+        await auto.check()
+    assert power.calls == []

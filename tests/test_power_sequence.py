@@ -33,6 +33,7 @@ class FakeHouse:
         self.halt_works = True
         self.print_state = "standby"
         self.unreadable: set[str] = set()
+        self.turn_off_failure: Exception | None = None
 
     def clock(self) -> float:
         return self.now
@@ -53,6 +54,8 @@ class FakeHouse:
             self.booted_at, self.halted = self.now + self.boot_seconds, False
 
     async def turn_off(self, definition: SwitchDefinition) -> None:
+        if self.turn_off_failure:
+            raise self.turn_off_failure
         self.done.append(f"off {definition.key}")
         self.on.discard(definition.key)
         if definition.key == "pi":
@@ -198,6 +201,15 @@ async def test_a_pi_switch_that_cannot_be_read_is_not_halted_and_keeps_its_power
     assert description["phase"] == "failed"
     assert "off pi" not in house.done
     assert "off strip" not in house.done
+
+
+async def test_a_printer_switch_that_does_not_turn_off_leaves_no_power_cut_expected():
+    house = FakeHouse(on=("strip", "pi", "printer"))
+    house.turn_off_failure = RuntimeError("home assistant refused")
+    sequence = create_sequence(house)
+    sequence.shut_down()
+    await sequence.wait()
+    assert "power cut expected" not in house.done
 
 
 async def test_a_pi_that_does_not_go_away_keeps_its_power():

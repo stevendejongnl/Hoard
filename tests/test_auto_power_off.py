@@ -1,3 +1,5 @@
+import pytest
+
 from app.auto_power_off import (
     AutoPowerOff,
     AutoPowerOffSettings,
@@ -144,3 +146,22 @@ async def test_canceling_keeps_the_power_on_until_the_printer_has_been_busy_agai
     clock.advance(30 * 60)
     await auto_power_off.check()
     assert printer.power_offs == 1
+
+
+class FailingOncePrinter(FakePrinter):
+    async def power_off(self) -> None:
+        self.power_offs += 1
+        if self.power_offs == 1:
+            raise RuntimeError("home assistant refused")
+
+
+async def test_a_failed_power_off_is_tried_again_at_the_next_check_and_not_after_a_new_idle_time():
+    printer, clock = FailingOncePrinter(), FakeClock()
+    auto_power_off = make_auto_power_off(printer, clock)
+    await auto_power_off.check()
+    clock.advance(30 * 60)
+    with pytest.raises(RuntimeError):
+        await auto_power_off.check()
+    clock.advance(10)
+    await auto_power_off.check()
+    assert printer.power_offs == 2
