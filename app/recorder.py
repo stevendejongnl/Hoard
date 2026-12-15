@@ -120,7 +120,10 @@ class PrintRecorder:
     async def finish_print(self, job: dict[str, Any]) -> None:
         """Take the filament off the spool, however the print ended, and record the cost of a completed one."""
         await self.note_print_start(job)  # a print whose start was missed gets the loaded spool
-        await self._charge_spool(job)
+        try:
+            await self._charge_spool(job)
+        except Exception:
+            log.exception("recorder: charging the spool failed for %s", job.get("job_id"))
         if job.get("status") == "completed":
             await self.record_print(job)
 
@@ -479,7 +482,14 @@ print_recorder = PrintRecorder()
 _history_tasks: set[asyncio.Task] = set()
 
 
-async def handle_history_changed(params: list[Any]) -> None:
+async def _run_logged(handle: Callable[[dict[str, Any]], Awaitable[None]], job: dict[str, Any]) -> None:
+    try:
+        await handle(job)
+    except Exception:
+        log.exception("recorder: handling a history event failed for %s", job.get("job_id"))
+
+
+async def handle_history_changed(params: list[Any], target: Any = None) -> None:
     """Called by Moonraker WS on notify_history_changed: "added" is the start of a print, "finished" its end."""
     if not params:
         return
@@ -487,8 +497,9 @@ async def handle_history_changed(params: list[Any]) -> None:
     action = event.get("action")
     if action not in ("added", "finished"):
         return
-    handle = print_recorder.note_print_start if action == "added" else print_recorder.finish_print
-    task = asyncio.create_task(handle(event.get("job", {})))
+    target = target or print_recorder
+    handle = target.note_print_start if action == "added" else target.finish_print
+    task = asyncio.create_task(_run_logged(handle, event.get("job", {})))
     _history_tasks.add(task)
     task.add_done_callback(_history_tasks.discard)
 
