@@ -1,13 +1,12 @@
 import logging
 import math
 from datetime import UTC, datetime, timedelta
-from types import ModuleType
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
 from app.moonraker import MoonrakerClient
-from app.ports import DatabasePort
+from app.ports import DatabasePort, EnergyReadingsPort
 from app.routes.dependencies import Database, HomeAssistant, Moonraker
 
 router = APIRouter(prefix="/api/predict", tags=["predict"])
@@ -47,7 +46,7 @@ async def _pick_spool(database: DatabasePort, spool_id: int | None) -> dict[str,
     return next((spool for spool in await database.list_spools() if spool["id"] == spool_id), None)
 
 
-async def _estimate_average_price(home_assistant: ModuleType) -> float:
+async def _estimate_average_price(home_assistant: EnergyReadingsPort) -> float:
     """The recent 27h average price per kWh, the default when it cannot be read."""
     try:
         return await home_assistant.avg_price_hours(27)
@@ -55,7 +54,7 @@ async def _estimate_average_price(home_assistant: ModuleType) -> float:
         return _FALLBACK_EUR_PER_KWH
 
 
-async def _estimate_average_watts(home_assistant: ModuleType) -> float:
+async def _estimate_average_watts(home_assistant: EnergyReadingsPort) -> float:
     """The recent 27h time-weighted average of the power sensor, the default when there is none."""
     try:
         end = datetime.now(UTC)

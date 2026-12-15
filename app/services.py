@@ -6,6 +6,8 @@ from app.auto_power_off_setup import build_auto_power_off
 from app.cache import RedisCache
 from app.db import Database
 from app.frame_rate import FrameRates
+from app.home_assistant import HomeAssistantClient
+from app.influx import influx
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort
 from app.power_sequence_setup import build_power_sequence
@@ -21,14 +23,17 @@ def install_services(application: FastAPI, database: Database, cache: CachePort 
     push_notifier = PushNotifier(database)
     moonraker = MoonrakerClient()
     printer_power = PrinterPower(moonraker)
+    home_assistant = HomeAssistantClient(influx)
     application.state.moonraker = moonraker
+    application.state.home_assistant = home_assistant
     application.state.printer_power = printer_power
-    application.state.power_sequence = build_power_sequence(moonraker, printer_power)
+    application.state.power_sequence = build_power_sequence(moonraker, printer_power, home_assistant)
     application.state.database = database
     application.state.cache = cache
     application.state.push_notifier = push_notifier
     application.state.print_recorder = PrintRecorder(
         moonraker_client=moonraker,
+        home_assistant=home_assistant,
         database=database,
         cache_store=cache,
     )

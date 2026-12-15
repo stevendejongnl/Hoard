@@ -2,7 +2,6 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from types import ModuleType
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -10,7 +9,7 @@ from pydantic import BaseModel
 
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
-from app.ports import CachePort, DatabasePort
+from app.ports import CachePort, DatabasePort, EnergyReadingsPort
 from app.routes.dependencies import Cache, Database, HomeAssistant, Influx, Moonraker
 
 router = APIRouter(prefix="/api/history", tags=["history"])
@@ -198,14 +197,14 @@ def _read_job_window(job: dict[str, Any], duration_s: float) -> tuple[datetime, 
     return end - timedelta(seconds=duration_s or 3600), end
 
 
-async def _measure_average_watts(home_assistant: ModuleType, start: datetime, end: datetime) -> float:
+async def _measure_average_watts(home_assistant: EnergyReadingsPort, start: datetime, end: datetime) -> float:
     watts = await home_assistant.avg_power_over(start, end)
     if watts >= 1:
         return watts
     return await home_assistant.avg_power_over(end - timedelta(hours=_FALLBACK_HOURS), end)
 
 
-async def _measure_average_price(home_assistant: ModuleType, start: datetime, end: datetime) -> float:
+async def _measure_average_price(home_assistant: EnergyReadingsPort, start: datetime, end: datetime) -> float:
     price = await home_assistant.avg_price_over(start, end)
     if price >= 0.001:
         return price
@@ -213,7 +212,7 @@ async def _measure_average_price(home_assistant: ModuleType, start: datetime, en
 
 
 async def _measure_electricity(
-    home_assistant: ModuleType, start: datetime, end: datetime, duration_s: float
+    home_assistant: EnergyReadingsPort, start: datetime, end: datetime, duration_s: float
 ) -> ElectricityUsage:
     """Exact energy delta first, the average of the power sensor when there is none."""
     energy_kwh = await home_assistant.energy_used_kwh(start, end)
@@ -267,7 +266,7 @@ async def _recalculate_costs(
     moonraker: MoonrakerClient,
     influx: InfluxClient,
     database: DatabasePort,
-    home_assistant: ModuleType,
+    home_assistant: EnergyReadingsPort,
     job_id: str,
     spool: dict[str, Any],
     filament_g: float,
@@ -342,7 +341,7 @@ async def _book_on_spool(
     influx: InfluxClient,
     database: DatabasePort,
     cache: CachePort,
-    home_assistant: ModuleType,
+    home_assistant: EnergyReadingsPort,
     keep_electricity: bool,
 ) -> bool:
     """Link the spool and book the costs; False when the costs could not be recalculated."""

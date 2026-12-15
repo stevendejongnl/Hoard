@@ -5,7 +5,6 @@ from typing import Any
 
 import httpx
 
-from app import home_assistant
 from app.config import settings
 from app.power_sequence import PowerSequence
 from app.server_sent_events import hub
@@ -17,7 +16,7 @@ HA_TIMEOUT_SECONDS = 10
 class HomeAssistantSwitches:
     def __init__(
         self,
-        reader: Any = home_assistant,
+        reader: Any,
         http_client_factory: Callable[..., httpx.AsyncClient] = httpx.AsyncClient,
         app_settings: Any = settings,
     ) -> None:
@@ -48,7 +47,7 @@ class HomeAssistantSwitches:
             response.raise_for_status()
 
 
-def build_power_sequence(klipper: Any, power: Any, reader: Any = home_assistant, event_hub: Any = hub) -> PowerSequence:
+def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any = hub) -> PowerSequence:
     return PowerSequence(
         configured_switches,
         switches=HomeAssistantSwitches(reader),

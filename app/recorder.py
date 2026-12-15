@@ -9,7 +9,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from app import home_assistant
 from app.config import settings
 from app.gcode_meta import extract_gcode_meta
 from app.influx import influx
@@ -82,7 +81,7 @@ class PrintRecorder:
         moonraker_client: Any,
         influx_client: Any = influx,
         event_hub: Any = hub,
-        home_assistant: Any = home_assistant,
+        home_assistant: Any,
         database: Any,
         cache_store: CachePort,
         gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] | None = None,

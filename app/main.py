@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import auto_power_off, home_assistant, recorder, server_sent_events, system_faults
+from app import auto_power_off, recorder, server_sent_events, system_faults
 from app.chunk_reaper import run_chunk_reaper
 from app.config import settings
 from app.control_access import control_access
@@ -67,7 +67,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
 
 
-async def _price_recorder_loop() -> None:
+async def _price_recorder_loop(home_assistant: Any) -> None:
     """Record the current electricity price to InfluxDB every 30 minutes."""
     while True:
         await asyncio.sleep(1800)
@@ -96,7 +96,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     )
     cancellable_tasks = [
         asyncio.create_task(moonraker.connect_ws()),
-        asyncio.create_task(server_sent_events._poll_ha()),
+        asyncio.create_task(server_sent_events._poll_ha(home_assistant=app.state.home_assistant)),
         asyncio.create_task(server_sent_events._poll_pi_stats(moonraker_client=moonraker)),
         asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
         asyncio.create_task(watch_printer_power(_read_printer_switch_state, printer_power)),
@@ -118,7 +118,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
             asyncio.create_task(_run_logged("startup reconcile", app.state.print_recorder.startup_reconcile())),
             asyncio.create_task(app.state.print_recorder.periodic_reconcile()),
             asyncio.create_task(_run_logged("link enrichment", enrich_existing_links(database, app.state.cache))),
-            asyncio.create_task(_price_recorder_loop()),
+            asyncio.create_task(_price_recorder_loop(app.state.home_assistant)),
             asyncio.create_task(run_chunk_reaper(provide_chunk_directory(), time.time)),
         ]
     )

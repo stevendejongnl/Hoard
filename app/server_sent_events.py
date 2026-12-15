@@ -5,7 +5,6 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any
 
-from app import home_assistant
 from app.print_progress import blend_progress, file_relative_progress
 
 log = logging.getLogger(__name__)
@@ -98,16 +97,17 @@ async def _hand_status_to_handlers(moonraker_client: Any, status: dict[str, Any]
 
 async def _poll_ha(
     interval: int = 30,
-    home_assistant: Any = home_assistant,
+    *,
+    home_assistant: Any,
     event_hub: Any = hub,
-    read_switch_state: Callable[[], Awaitable[str]] = home_assistant.get_printer_switch_state,
+    read_switch_state: Callable[[], Awaitable[str]] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     while True:
         try:
             watts = await home_assistant.get_current_power()
             price = await home_assistant.get_current_price()
-            switch = await _switch_state_or_unknown(read_switch_state)
+            switch = await _switch_state_or_unknown(read_switch_state or home_assistant.get_printer_switch_state)
             await event_hub.broadcast("power", {"watts": watts, "eur_per_kwh": price, "switch": switch})
         except Exception as exc:
             log.warning("HA poll error: %s", exc)

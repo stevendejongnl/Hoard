@@ -9,13 +9,11 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from types import ModuleType
 from typing import Annotated, Any
 
 import httpx
 from fastapi import Depends, Request
 
-from app import home_assistant
 from app.auto_power_off import AutoPowerOff
 from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
@@ -45,8 +43,8 @@ def provide_influx() -> InfluxClient:
     return influx
 
 
-def provide_home_assistant() -> EnergyReadingsPort:
-    return home_assistant
+def provide_home_assistant(request: Request) -> EnergyReadingsPort:
+    return request.app.state.home_assistant
 
 
 def provide_control_access() -> ControlAccess:
@@ -125,7 +123,7 @@ def provide_printer_client_factory(
 AppSettings = Annotated[Settings, Depends(provide_settings)]
 Moonraker = Annotated[MoonrakerClient, Depends(provide_moonraker)]
 Influx = Annotated[InfluxClient, Depends(provide_influx)]
-HomeAssistant = Annotated[ModuleType, Depends(provide_home_assistant)]
+HomeAssistant = Annotated[EnergyReadingsPort, Depends(provide_home_assistant)]
 AutoPowerOffControl = Annotated[AutoPowerOff, Depends(provide_auto_power_off)]
 FrameRatesControl = Annotated[FrameRates, Depends(provide_frame_rates)]
 PrinterPowerControl = Annotated[PrinterPower, Depends(provide_printer_power)]

@@ -48,6 +48,10 @@ class SnapshotMoonraker(FakeMoonraker):
         return {"webcams": self.webcams}
 
 
+class UnusedService:
+    """A collaborator that a snapshot never asks anything."""
+
+
 class PhotoDatabase(FakeDatabase):
     async def add_print_photo(self, job_id, filename, source):
         self.journal.record("db.add_print_photo", job_id, filename, source=source)
@@ -58,6 +62,7 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
     database = PhotoDatabase(journal)
     requested: list[str] = []
     target = recorder.PrintRecorder(
+        home_assistant=UnusedService(),
         moonraker_client=SnapshotMoonraker(journal, webcams),
         database=database,
         cache_store=KeptNothing(),
@@ -119,6 +124,7 @@ async def test_a_second_snapshot_in_the_same_second_keeps_the_first_photo(tmp_pa
 async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path) -> None:
     journal = Journal()
     target = recorder.PrintRecorder(
+        home_assistant=UnusedService(),
         moonraker_client=SnapshotMoonraker(journal, [{"snapshot_url": "/webcam/snapshot"}]),
         database=PhotoDatabase(journal),
         cache_store=KeptNothing(),
