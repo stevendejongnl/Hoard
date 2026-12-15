@@ -45,8 +45,11 @@ async function readErrorDetail(response: Response): Promise<string> {
   }
 }
 
-async function fetchJson<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, options)
+/** What a call needs to send a request, so a test can hand it a fake one. */
+export type Send = (path: string, options?: RequestInit) => Promise<Response>
+
+export async function fetchJson<T>(path: string, options?: RequestInit, send: Send = fetch): Promise<T> {
+  const response = await send(path, options)
   if (!response.ok) throw new HttpError(response.status, response.statusText, await readErrorDetail(response))
   return response.json() as Promise<T>
 }
@@ -106,8 +109,8 @@ export const updateSpool = (id: number, data: Partial<Spool>) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   })
-export async function getSpoolByTag(tagId: string): Promise<Spool | null> {
-  const response = await fetch(`/api/spools/by-tag/${encodeURIComponent(tagId)}`)
+export async function getSpoolByTag(tagId: string, send: Send = fetch): Promise<Spool | null> {
+  const response = await send(`/api/spools/by-tag/${encodeURIComponent(tagId)}`)
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
   return response.json()
@@ -209,7 +212,7 @@ export const updateProject = (id: number, data: { name?: string; notes?: string 
     body: JSON.stringify(data),
   })
 
-export const deleteProject = (id: number) => fetch(`/api/projects/${id}`, { method: 'DELETE' })
+export const deleteProject = (id: number, send: Send = fetch) => send(`/api/projects/${id}`, { method: 'DELETE' })
 
 export const addProjectFile = (projectId: number, data: { type: string; filename: string; label?: string }) =>
   fetchJson<ProjectFile>(`/api/projects/${projectId}/files`, {
@@ -228,8 +231,8 @@ export const uploadProjectStl = (projectId: number, file: File, label?: string) 
   })
 }
 
-export const deleteProjectFile = (projectId: number, fileId: number) =>
-  fetch(`/api/projects/${projectId}/files/${fileId}`, { method: 'DELETE' })
+export const deleteProjectFile = (projectId: number, fileId: number, send: Send = fetch) =>
+  send(`/api/projects/${projectId}/files/${fileId}`, { method: 'DELETE' })
 
 export const addProjectLink = (projectId: number, data: { url: string; label?: string }) =>
   fetchJson<ProjectLink>(`/api/projects/${projectId}/links`, {
@@ -238,8 +241,8 @@ export const addProjectLink = (projectId: number, data: { url: string; label?: s
     body: JSON.stringify(data),
   })
 
-export const deleteProjectLink = (projectId: number, linkId: number, clearCover = false) =>
-  fetch(`/api/projects/${projectId}/links/${linkId}?clear_cover=${clearCover}`, { method: 'DELETE' })
+export const deleteProjectLink = (projectId: number, linkId: number, clearCover = false, send: Send = fetch) =>
+  send(`/api/projects/${projectId}/links/${linkId}?clear_cover=${clearCover}`, { method: 'DELETE' })
 
 export const linkProjectPrint = (projectId: number, data: { job_id: string; project_file_id?: number }) =>
   fetchJson<ProjectPrint>(`/api/projects/${projectId}/prints`, {
@@ -248,8 +251,8 @@ export const linkProjectPrint = (projectId: number, data: { job_id: string; proj
     body: JSON.stringify(data),
   })
 
-export const unlinkProjectPrint = (projectId: number, jobId: string) =>
-  fetch(`/api/projects/${projectId}/prints/${encodeURIComponent(jobId)}`, {
+export const unlinkProjectPrint = (projectId: number, jobId: string, send: Send = fetch) =>
+  send(`/api/projects/${projectId}/prints/${encodeURIComponent(jobId)}`, {
     method: 'DELETE',
   })
 
@@ -278,8 +281,8 @@ export const uploadPrintPhoto = (jobId: string, file: File) => {
   return fetchJson<PrintPhoto>(`/api/prints/${encodeURIComponent(jobId)}/photos`, { method: 'POST', body: formData })
 }
 
-export const deletePrintPhoto = (jobId: string, photoId: number) =>
-  fetch(`/api/prints/${encodeURIComponent(jobId)}/photos/${photoId}`, { method: 'DELETE' })
+export const deletePrintPhoto = (jobId: string, photoId: number, send: Send = fetch) =>
+  send(`/api/prints/${encodeURIComponent(jobId)}/photos/${photoId}`, { method: 'DELETE' })
 
 // Temperatures
 export const getTemperatureHistory = () =>
