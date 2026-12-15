@@ -172,3 +172,13 @@ async def test_a_photo_record_is_removed_even_when_its_file_is_gone(client: Asyn
     photo = (await client.post("/api/prints/a/photos", files={"file": ("s.jpg", b"x", "image/jpeg")})).json()
     (tmp_path / "photos" / "a" / photo["filename"]).unlink()
     assert (await client.delete(f"/api/prints/a/photos/{photo['id']}")).status_code == 200
+
+
+async def test_a_photo_route_refuses_a_job_id_that_climbs_out_of_the_photos_folder(client: AsyncClient, tmp_path):
+    (tmp_path / "secret.txt").write_bytes(b"secret")
+    (tmp_path / "photos").mkdir()
+    served = await client.get("/api/photos/%2E%2E/secret.txt")
+    uploaded = await client.post("/api/prints/%2E%2E/photos", files={"file": ("shot.jpg", b"x", "image/jpeg")})
+    assert served.status_code == 404
+    assert uploaded.status_code == 422
+    assert not [path for path in tmp_path.iterdir() if path.name.endswith("shot.jpg")]
