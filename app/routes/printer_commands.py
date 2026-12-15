@@ -25,6 +25,7 @@ from app.printer_commands import (
 from app.probe_offset import find_probe_offset
 from app.routes.dependencies import Moonraker, PrinterPowerControl
 from app.routes.printer_failure import explain_failure
+from app.routes.printer_gateway import ask_printer, command_printer
 
 router = APIRouter(prefix="/api/control", tags=["control"])
 
@@ -38,10 +39,7 @@ def missing_object_failure(missing: KeyError) -> HTTPException:
 
 async def read_print_state(moonraker: MoonrakerClient) -> str:
     """The printer's print state; a printer that cannot say is a 502, so nothing moves on a guess."""
-    try:
-        answer = await moonraker.get(OBJECTS_QUERY, print_stats="")
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    answer = await ask_printer(moonraker, OBJECTS_QUERY, print_stats="")
     try:
         return answer["status"]["print_stats"]["state"]
     except KeyError as missing:
@@ -57,10 +55,7 @@ Idle = Depends(require_idle_printer)
 
 
 async def run_script(moonraker: MoonrakerClient, script: str) -> dict:
-    try:
-        await moonraker.post(GCODE_SCRIPT, script=script)
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    await command_printer(moonraker, GCODE_SCRIPT, script=script)
     return {"ok": True}
 
 
@@ -73,14 +68,18 @@ async def lock_state(moonraker: Moonraker) -> dict:
 STATUS_OBJECTS = ("print_stats", "toolhead", "extruder", "heater_bed", "fan", "gcode_move", "manual_probe")
 
 
-@router.get("/status")
-async def status(moonraker: Moonraker) -> dict:
+async def read_fan_objects(moonraker: MoonrakerClient) -> list[str]:
+    listing = await ask_printer(moonraker, "/printer/objects/list")
     try:
-        fan_objects = list_fan_objects((await moonraker.get("/printer/objects/list"))["objects"])
-        queried = dict.fromkeys([*STATUS_OBJECTS, *fan_objects], "")
-        answer = await moonraker.get(OBJECTS_QUERY, **queried)
+        return list_fan_objects(listing["objects"])
     except Exception as exc:
         raise await explain_failure(moonraker, exc) from exc
+
+
+@router.get("/status")
+async def status(moonraker: Moonraker) -> dict:
+    fan_objects = await read_fan_objects(moonraker)
+    answer = await ask_printer(moonraker, OBJECTS_QUERY, **dict.fromkeys([*STATUS_OBJECTS, *fan_objects], ""))
     try:
         return describe_status(answer["status"], fan_objects)
     except KeyError as missing:
@@ -150,10 +149,7 @@ async def calibrate(step: str, moonraker: Moonraker) -> dict:
 
 
 async def read_config_file(moonraker: MoonrakerClient) -> dict:
-    try:
-        answer = await moonraker.get(OBJECTS_QUERY, configfile=CONFIGFILE_ATTRIBUTES)
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    answer = await ask_printer(moonraker, OBJECTS_QUERY, configfile=CONFIGFILE_ATTRIBUTES)
     return answer["status"]["configfile"]
 
 
@@ -188,10 +184,7 @@ async def read_optional(moonraker: Moonraker, path: str, **params: str) -> dict:
 
 @router.get("/macros")
 async def macros(moonraker: Moonraker) -> list[dict]:
-    try:
-        answer = await moonraker.get("/printer/objects/list")
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    answer = await ask_printer(moonraker, "/printer/objects/list")
     config = await read_optional(moonraker, OBJECTS_QUERY, configfile="settings")
     fluidd = await read_optional(moonraker, "/server/database/item", namespace=FLUIDD_NAMESPACE, key=FLUIDD_MACROS_KEY)
     settings = config.get("status", {}).get("configfile", {}).get("settings", {})
@@ -203,17 +196,11 @@ CONSOLE_LINES = 300
 
 @router.get("/console")
 async def console(moonraker: Moonraker) -> list[dict]:
-    try:
-        answer = await moonraker.get("/server/gcode_store", count=CONSOLE_LINES)
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    answer = await ask_printer(moonraker, "/server/gcode_store", count=CONSOLE_LINES)
     return answer["gcode_store"]
 
 
 @router.get("/bed_mesh")
 async def bed_mesh(moonraker: Moonraker) -> dict:
-    try:
-        answer = await moonraker.get(OBJECTS_QUERY, bed_mesh="")
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    answer = await ask_printer(moonraker, OBJECTS_QUERY, bed_mesh="")
     return answer["status"]["bed_mesh"]

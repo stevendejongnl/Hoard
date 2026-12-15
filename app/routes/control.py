@@ -10,6 +10,7 @@ from app.home_assistant import get_printer_switch_state
 from app.moonraker import MoonrakerClient
 from app.routes.dependencies import AppSettings, HomeAssistant, HttpClientFactory, Moonraker, PrinterPowerControl
 from app.routes.printer_failure import explain_failure
+from app.routes.printer_gateway import command_printer
 from app.switches import SwitchDefinition, configured_switches, find_dependents, find_printer_switch, find_switch
 
 router = APIRouter(prefix="/api/control", tags=["control"])
@@ -178,10 +179,7 @@ async def power_off(
 
 async def _command_printer(moonraker: MoonrakerClient, path: str, answer: dict | None = None, **data: str) -> dict:
     """Post a command to Moonraker; a printer that refuses is a 502."""
-    try:
-        await moonraker.post(path, **data)
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    await command_printer(moonraker, path, **data)
     return answer if answer is not None else {"ok": True}
 
 
