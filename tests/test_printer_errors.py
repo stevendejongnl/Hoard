@@ -25,6 +25,12 @@ def test_klipper_that_is_not_ready_is_named_with_its_own_message():
     assert "192.168" not in text
 
 
+def test_klipper_that_reports_no_message_is_still_explained():
+    status, text = explain_printer_error(refused(400), {"state": "shutdown", "message": None})
+    assert status == 503
+    assert text.startswith("Klipper is shutdown.")
+
+
 def test_a_ready_klipper_does_not_explain_a_refusal_by_its_state():
     body = {"error": {"code": 400, "message": "Unknown command"}}
     status, text = explain_printer_error(refused(400, body), {"state": "ready", "message": ""})
