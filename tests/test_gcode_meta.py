@@ -198,3 +198,12 @@ def test_parse_gcode_header_ignores_zero_m_code_temperatures_and_unknown_lines()
 def test_parse_gcode_header_only_reads_the_first_64_kilobytes():
     gcode = b";" + b"x" * 65536 + b"\n;TIME:5\n"
     assert parse_gcode_header(gcode) == {}
+
+
+def test_map_moonraker_meta_filament_weight_total_is_already_grams():
+    assert map_moonraker_meta({"filament_weight_total": 25.0})["filament_weight_g"] == 25.0
+
+
+def test_map_moonraker_meta_prefers_the_length_over_the_weight():
+    result = map_moonraker_meta({"filament_total": 12215.1, "filament_weight_total": 25.0})
+    assert result["filament_weight_g"] == round(12215.1 * _MM_TO_GRAMS, 2)
