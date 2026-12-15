@@ -23,7 +23,6 @@ log = logging.getLogger(__name__)
 
 _MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 _COST_FIELDS = ("avg_watts", "avg_eur_per_kwh", "cost_electricity", "cost_filament", "cost_total")
-_COST_WINDOW_MINUTES = 5
 
 GcodeMetaFunction = Callable[[str], Awaitable[dict[str, Any]]]
 
@@ -50,25 +49,6 @@ async def _read_job(moonraker: MoonrakerClient, job_id: str) -> dict[str, Any]:
     except Exception as exc:
         log.warning("prints: failed to fetch moonraker job %s: %s", job_id, exc)
         return {}
-
-
-def _read_minute(row: dict[str, Any]) -> int | None:
-    try:
-        return int(datetime.fromisoformat(row.get("time", "").replace("Z", "+00:00")).timestamp()) // 60
-    except Exception:
-        return None
-
-
-def _find_cost(rows: list[dict[str, Any]], filename: str, end_timestamp: float) -> dict[str, Any] | None:
-    """The first row of the file whose minute lies within five minutes of the end of the print."""
-    end_minute = int(end_timestamp) // 60
-    for row in rows:
-        minute = _read_minute(row)
-        if minute is None:
-            continue
-        if row.get("filename") == filename and abs(minute - end_minute) <= _COST_WINDOW_MINUTES:
-            return row
-    return None
 
 
 def _describe_spool(print_spool: dict[str, Any]) -> dict[str, Any]:
@@ -105,7 +85,7 @@ async def _get_job_stats(
     record = _describe_job(job_id, job)
     end_timestamp = job.get("end_time", 0) or 0
     if end_timestamp and record["filename"]:
-        cost = _find_cost(await influx.query_history(limit=20), record["filename"], end_timestamp)
+        cost = await influx.query_by_end_time(record["filename"], end_timestamp)
         for field in _COST_FIELDS:
             record[field] = cost.get(field) if cost else None
     print_spool = await database.get_print_spool(job_id)
