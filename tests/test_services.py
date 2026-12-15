@@ -29,6 +29,7 @@ from app.routes.dependencies import (
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import PrinterStateTracker, SSEHub
 from app.services import install_services
+from tests.settings_fakes import isolated_settings
 
 
 def test_the_services_are_kept_on_the_state_of_the_app():
@@ -41,6 +42,14 @@ def test_the_services_are_kept_on_the_state_of_the_app():
     assert isinstance(state.print_recorder, PrintRecorder)
     assert isinstance(state.auto_power_off, AutoPowerOff)
     assert isinstance(state.printer_state_tracker, PrinterStateTracker)
+
+
+def test_the_settings_are_kept_on_the_state_of_the_app():
+    application = FastAPI()
+    given_settings = isolated_settings(moonraker_url="http://given-printer")
+    install_services(application, Database("unused.db"), given_settings)
+    assert application.state.settings is given_settings
+    assert application.state.moonraker.base_url == "http://given-printer"
 
 
 def test_the_services_read_the_database_that_was_installed():

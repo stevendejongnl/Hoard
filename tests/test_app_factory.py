@@ -86,3 +86,8 @@ async def test_the_routes_read_the_database_of_the_app_they_belong_to(tmp_path):
     )
     response = await request(app, "GET", "/api/spools")
     assert [spool["brand"] for spool in response.json()] == ["eSUN"]
+
+
+def test_the_app_keeps_the_settings_it_is_given_on_its_state(tmp_path):
+    given_settings = create_settings(database_path=str(tmp_path / "state.db"))
+    assert create_app(given_settings).state.settings is given_settings

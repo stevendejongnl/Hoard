@@ -237,3 +237,13 @@ def test_no_module_outside_the_root_imports_the_event_hub_or_control_access_inst
         lambda tree: imports_a_name(tree, ("app.server_sent_events.hub", "app.control_access.control_access"))
     )
     assert imported == set()
+
+
+def test_no_module_imports_the_settings_instance_of_the_config_module():
+    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.config.settings",)))
+    assert imported == set()
+
+
+def test_the_config_module_has_no_module_level_settings_instance():
+    tree = parse_module(APP_DIRECTORY / "config.py")
+    assert module_level_instances(tree, ("Settings",)) == []
