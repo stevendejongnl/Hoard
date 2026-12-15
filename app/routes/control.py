@@ -100,6 +100,15 @@ async def find_dependents_that_are_on(
     return [item for item, state in zip(dependents, states, strict=True) if state == "on"]
 
 
+async def cut_switch_power(
+    definition: SwitchDefinition, create_client: CreateClient, printer_power: PrinterPowerControl
+) -> None:
+    """A printer switch that went off is noted at once, so a later failure leaves no unexpected fault."""
+    await call_switch_service(create_client, definition, "turn_off")
+    if definition.is_printer:
+        printer_power.note_power_cut()
+
+
 async def turn_switch_off(
     definition: SwitchDefinition,
     create_client: CreateClient,
@@ -109,10 +118,8 @@ async def turn_switch_off(
     """What needs this switch goes off first; one that does not stops the switch from going off."""
     dependents = await find_dependents_that_are_on(definition, home_assistant)
     for dependent in dependents:
-        await call_switch_service(create_client, dependent, "turn_off")
-    await call_switch_service(create_client, definition, "turn_off")
-    if definition.is_printer or any(dependent.is_printer for dependent in dependents):
-        printer_power.note_power_cut()
+        await cut_switch_power(dependent, create_client, printer_power)
+    await cut_switch_power(definition, create_client, printer_power)
     return {"state": "off", "also_off": [dependent.key for dependent in dependents]}
 
 
