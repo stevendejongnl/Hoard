@@ -21,19 +21,21 @@ def moonraker_with_thumbnail_path(relative_path: str) -> FakeMoonraker:
     return moonraker
 
 
-async def test_a_thumbnail_file_of_the_printer_is_fetched_without_the_gcodes_prefix(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_thumbnail_path(".thumbs/a.jpg"))
+async def test_a_thumbnail_file_of_the_printer_is_fetched_without_the_gcodes_prefix(
+    client: AsyncClient, provider_overrides
+):
+    install_fakes(provider_overrides, moonraker=moonraker_with_thumbnail_path(".thumbs/a.jpg"))
     served = {"/server/files/.thumbs/a.jpg": (JPEG, "image/jpeg")}
-    override_provider(monkeypatch, provide_printer_client_factory, printer_files_client_factory(served))
+    override_provider(provider_overrides, provide_printer_client_factory, printer_files_client_factory(served))
     response = await client.get("/api/files/thumbnail?filename=a.gcode")
     assert (response.status_code, response.content) == (200, JPEG)
     assert response.headers["content-type"] == "image/jpeg"
 
 
-async def test_the_gcode_thumbnail_downloads_the_thumbnail_file_of_the_printer(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_thumbnail_path(".thumbs/a.png"))
+async def test_the_gcode_thumbnail_downloads_the_thumbnail_file_of_the_printer(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_thumbnail_path(".thumbs/a.png"))
     served = {"/server/files/gcodes/.thumbs/a.png": (PNG, "application/octet-stream")}
-    override_provider(monkeypatch, provide_printer_client_factory, printer_files_client_factory(served))
+    override_provider(provider_overrides, provide_printer_client_factory, printer_files_client_factory(served))
     response = await client.get("/api/files/thumbnail/from-gcode?filename=a.gcode")
     assert (response.status_code, response.content) == (200, PNG)
     assert response.headers["content-type"] == "image/png"
@@ -58,25 +60,29 @@ def refusing_client_factory():
     return lambda **options: httpx.AsyncClient(transport=httpx.MockTransport(refuse), **options)
 
 
-async def test_a_printer_that_fails_does_not_cache_the_gcode_thumbnail_as_missing(client: AsyncClient, monkeypatch):
+async def test_a_printer_that_fails_does_not_cache_the_gcode_thumbnail_as_missing(
+    client: AsyncClient, provider_overrides
+):
     cache = ThumbnailCache()
-    override_provider(monkeypatch, provide_thumbnail_cache, cache)
+    override_provider(provider_overrides, provide_thumbnail_cache, cache)
     moonraker = moonraker_with_thumbnail_path(".thumbs/a.png")
     moonraker.failure = httpx.ConnectError("The printer restarts")
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     await client.get("/api/files/thumbnail/from-gcode?filename=a.gcode")
     assert cache.find("a.gcode") is None
     moonraker.failure = None
     served = {"/server/files/gcodes/.thumbs/a.png": (PNG, "image/png")}
-    override_provider(monkeypatch, provide_printer_client_factory, printer_files_client_factory(served))
+    override_provider(provider_overrides, provide_printer_client_factory, printer_files_client_factory(served))
     assert (await client.get("/api/files/thumbnail/from-gcode?filename=a.gcode")).content == PNG
 
 
-async def test_a_thumbnail_download_that_cannot_connect_is_not_cached_as_missing(client: AsyncClient, monkeypatch):
+async def test_a_thumbnail_download_that_cannot_connect_is_not_cached_as_missing(
+    client: AsyncClient, provider_overrides
+):
     cache = ThumbnailCache()
-    override_provider(monkeypatch, provide_thumbnail_cache, cache)
-    install_fakes(monkeypatch, moonraker=moonraker_with_thumbnail_path(".thumbs/a.jpg"))
-    override_provider(monkeypatch, provide_printer_client_factory, refusing_client_factory())
+    override_provider(provider_overrides, provide_thumbnail_cache, cache)
+    install_fakes(provider_overrides, moonraker=moonraker_with_thumbnail_path(".thumbs/a.jpg"))
+    override_provider(provider_overrides, provide_printer_client_factory, refusing_client_factory())
     await client.get("/api/files/thumbnail?filename=a.gcode")
     assert cache.find("a.gcode") is None
 

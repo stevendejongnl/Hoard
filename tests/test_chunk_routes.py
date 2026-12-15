@@ -23,15 +23,17 @@ async def no_chunks_left_over(client: AsyncClient):
     await client.delete(f"/api/files/chunks/cancel/{UPLOAD_ID}")
 
 
-async def test_a_partial_upload_reports_how_many_chunks_arrived(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=FakeMoonraker())
+async def test_a_partial_upload_reports_how_many_chunks_arrived(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=FakeMoonraker())
     response = await send_chunk(client, b"one", index=0, total=3)
     assert (response.status_code, response.json()) == (200, {"status": "partial", "received": 1, "total": 3})
 
 
-async def test_the_last_chunk_assembles_the_file_in_order_and_sends_it_to_the_printer(client: AsyncClient, monkeypatch):
+async def test_the_last_chunk_assembles_the_file_in_order_and_sends_it_to_the_printer(
+    client: AsyncClient, provider_overrides
+):
     moonraker = FakeMoonraker()
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     await send_chunk(client, b"BBB", index=1, total=2)
     response = await send_chunk(client, b"AAA", index=0, total=2)
     assert response.json() == {
@@ -43,9 +45,9 @@ async def test_the_last_chunk_assembles_the_file_in_order_and_sends_it_to_the_pr
     assert not (chunks._CHUNK_DIR / UPLOAD_ID).exists()
 
 
-async def test_chunks_of_an_earlier_larger_upload_are_not_part_of_the_file(client: AsyncClient, monkeypatch):
+async def test_chunks_of_an_earlier_larger_upload_are_not_part_of_the_file(client: AsyncClient, provider_overrides):
     moonraker = FakeMoonraker()
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     await send_chunk(client, b"STALE", index=2, total=3)
     await send_chunk(client, b"BBB", index=1, total=2)
     await send_chunk(client, b"AAA", index=0, total=2)
@@ -58,18 +60,18 @@ class SlowMoonraker(FakeMoonraker):
         return await super().upload_file(filename, content)
 
 
-async def test_two_final_chunks_arriving_together_upload_the_file_once(client: AsyncClient, monkeypatch):
+async def test_two_final_chunks_arriving_together_upload_the_file_once(client: AsyncClient, provider_overrides):
     moonraker = SlowMoonraker()
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     await send_chunk(client, b"AAA", index=0, total=2)
     await asyncio.gather(send_chunk(client, b"BBB", index=1, total=2), send_chunk(client, b"BBB", index=1, total=2))
     assert moonraker.uploaded == [("part.gcode", b"AAABBB")]
 
 
-async def test_a_failing_printer_is_a_502_and_the_chunks_are_removed(client: AsyncClient, monkeypatch):
+async def test_a_failing_printer_is_a_502_and_the_chunks_are_removed(client: AsyncClient, provider_overrides):
     moonraker = FakeMoonraker()
     moonraker.failure = RuntimeError("no space")
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     response = await send_chunk(client, b"AAA", index=0, total=1)
     assert (response.status_code, response.json()["detail"]) == (502, "Assembly/upload failed: no space")
     assert not (chunks._CHUNK_DIR / UPLOAD_ID).exists()
