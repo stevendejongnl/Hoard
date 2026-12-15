@@ -14,6 +14,9 @@ _BROWSER_UA = (
 )
 
 
+MAXIMUM_REDIRECTS = 3
+MAXIMUM_BODY_BYTES = 1024 * 1024
+
 ClientFactory = Callable[..., httpx.AsyncClient]
 
 _EMPTY_ENRICHMENT: dict[str, Any] = {"title": None, "description": None, "image_url": None, "print_settings": None}
@@ -143,12 +146,22 @@ def _find_page_title(metadata: _PageMetadataParser) -> str | None:
     return stripped or None
 
 
+async def _read_limited_text(response: httpx.Response, limit: int = MAXIMUM_BODY_BYTES) -> str:
+    """The start of the body as text: reading stops at the limit."""
+    body = b""
+    async for chunk in response.aiter_bytes():
+        body += chunk[: limit - len(body)]
+        if len(body) >= limit:
+            break
+    return body.decode(response.encoding or "utf-8", errors="replace")
+
+
 async def _fetch_open_graph(url: str, client_factory: ClientFactory) -> dict[str, Any]:
     """Generic OG scraping (Thingiverse, GitHub, any other URL)."""
-    async with client_factory(follow_redirects=True, timeout=10) as client:
-        response = await client.get(url, headers={"User-Agent": _BROWSER_UA})
-        response.raise_for_status()
-        html = response.text
+    async with client_factory(follow_redirects=True, max_redirects=MAXIMUM_REDIRECTS, timeout=10) as client:
+        async with client.stream("GET", url, headers={"User-Agent": _BROWSER_UA}) as response:
+            response.raise_for_status()
+            html = await _read_limited_text(response)
     metadata = _read_page_metadata(html)
     return {
         "title": _find_page_title(metadata),
