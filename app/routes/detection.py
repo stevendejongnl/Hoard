@@ -33,7 +33,7 @@ class SettingsChange(BaseModel):
 
 
 class VerdictChange(BaseModel):
-    ids: list[int] = Field(min_length=1)
+    ids: list[int] = Field(min_length=1, max_length=500)
     verdict: Literal["real", "false_alarm"] | None
 
 
