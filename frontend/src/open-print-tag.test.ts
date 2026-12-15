@@ -78,6 +78,11 @@ describe('the spool that a tag describes', () => {
     expect(createDraftFromOpenPrintTag({ ...tag, consumedWeightGrams: 200 }).currentWeightGrams).toBe(812)
   })
 
+  it('never leaves a negative weight when more was used than the tag weighs', () => {
+    const tag = decodeOpenPrintTag(SAMPLE_PAYLOAD)!
+    expect(createDraftFromOpenPrintTag({ ...tag, consumedWeightGrams: 5000 }).currentWeightGrams).toBe(0)
+  })
+
   it('keeps the whole material name as the color when it does not start with the material type', () => {
     const tag = decodeOpenPrintTag(SAMPLE_PAYLOAD)!
     expect(createDraftFromOpenPrintTag({ ...tag, materialName: 'Galaxy Black' }).color).toBe('Galaxy Black')
