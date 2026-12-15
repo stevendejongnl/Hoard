@@ -185,9 +185,16 @@ async def _command_printer(moonraker: MoonrakerClient, path: str, answer: dict |
     return answer if answer is not None else {"ok": True}
 
 
+async def _restart_printer(moonraker: MoonrakerClient, printer_power: PrinterPowerControl, path: str) -> dict:
+    """A restart that went through makes the loss of Klipper expected for a while."""
+    answer = await _command_printer(moonraker, path)
+    printer_power.note_expected_restart()
+    return answer
+
+
 @router.post("/restart")
-async def restart_klipper(moonraker: Moonraker) -> dict:
-    return await _command_printer(moonraker, "/printer/restart")
+async def restart_klipper(moonraker: Moonraker, printer_power: PrinterPowerControl) -> dict:
+    return await _restart_printer(moonraker, printer_power, "/printer/restart")
 
 
 @router.get("/klipper")
@@ -239,8 +246,8 @@ async def web_clients(moonraker: Moonraker) -> list[dict]:
 
 
 @router.post("/firmware_restart")
-async def firmware_restart(moonraker: Moonraker) -> dict:
-    return await _command_printer(moonraker, "/printer/firmware_restart")
+async def firmware_restart(moonraker: Moonraker, printer_power: PrinterPowerControl) -> dict:
+    return await _restart_printer(moonraker, printer_power, "/printer/firmware_restart")
 
 
 @router.post("/emergency_stop")
