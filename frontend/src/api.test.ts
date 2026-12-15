@@ -8,6 +8,7 @@ import {
   getSpoolByTag,
   HttpError,
   unlinkProjectPrint,
+  uploadFile,
 } from './api'
 
 type Send = (path: string, options?: RequestInit) => Promise<Response>
@@ -58,5 +59,57 @@ describe('reading json', () => {
 
   it('gives the body of an answer', async () => {
     await expect(fetchJson('/api/x', undefined, answering(200, '{"a":1}'))).resolves.toEqual({ a: 1 })
+  })
+})
+
+describe('uploading a file', () => {
+  const MEGABYTE = 1024 * 1024
+
+  function createPrinterServer(chunkMegabytes: number | undefined = 1) {
+    const paths: string[] = []
+    const send: Send = async (path) => {
+      paths.push(path)
+      if (path === '/api/version') {
+        return new Response(JSON.stringify({ version: 'x', upload_chunk_megabytes: chunkMegabytes }))
+      }
+      if (path === '/api/files/upload') return new Response('{"item":{"path":"small.gcode"}}', { status: 201 })
+      return new Response('{"status":"complete","filename":"big.gcode","result":{"item":{"path":"big.gcode"}}}')
+    }
+    return { send, paths }
+  }
+
+  it('keeps one request for a file that is not bigger than one part', async () => {
+    const { send, paths } = createPrinterServer()
+    const result = await uploadFile(new File([new Uint8Array(MEGABYTE)], 'small.gcode'), { send })
+    expect(result).toEqual({ item: { path: 'small.gcode' } })
+    expect(paths).toEqual(['/api/version', '/api/files/upload'])
+  })
+
+  it('sends a file that is bigger than one part in parts, as many as the part size needs', async () => {
+    const { send, paths } = createPrinterServer()
+    const result = await uploadFile(new File([new Uint8Array(MEGABYTE * 2 + 1)], 'big.gcode'), {
+      send,
+      wait: async () => undefined,
+    })
+    expect(result).toEqual({ item: { path: 'big.gcode' } })
+    expect(paths.filter((path) => path === '/api/files/chunks/upload')).toHaveLength(3)
+    expect(paths).not.toContain('/api/files/upload')
+  })
+
+  it('uses one request when the server does not tell the part size', async () => {
+    const { send, paths } = createPrinterServer(undefined)
+    await uploadFile(new File([new Uint8Array(MEGABYTE * 2)], 'big.gcode'), { send })
+    expect(paths).toEqual(['/api/version', '/api/files/upload'])
+  })
+
+  it('reports the progress of the parts', async () => {
+    const { send } = createPrinterServer()
+    const shares: number[] = []
+    await uploadFile(new File([new Uint8Array(MEGABYTE * 2)], 'big.gcode'), {
+      send,
+      wait: async () => undefined,
+      onProgress: (share) => shares.push(share),
+    })
+    expect(shares).toEqual([0.5, 1])
   })
 })

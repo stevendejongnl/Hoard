@@ -116,6 +116,27 @@ describe('file browser', () => {
     expect(loads).toBe(2)
   })
 
+  it('shows the progress of a big upload on the upload button and puts the label back after it', async () => {
+    let report: (share: number) => void = () => undefined
+    let finish: () => void = () => undefined
+    const { browser } = await createBrowser({
+      uploadFile: (_file, onProgress) => {
+        report = onProgress ?? report
+        return new Promise<void>((resolve) => (finish = resolve))
+      },
+    })
+    const input = browser.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'new.gcode')] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle(browser)
+    report(0.4)
+    await settle(browser)
+    expect(browser.querySelector('.upload-button')?.textContent).toContain('Uploading 40%')
+    finish()
+    await settle(browser)
+    expect(browser.querySelector('.upload-button')?.textContent?.trim()).toBe('Upload')
+  })
+
   it('says so when there are no files or loading fails', async () => {
     const { browser } = await createBrowser({ loadFiles: async () => [] })
     expect(browser.querySelector('.state-message')?.textContent).toBe('No files on the printer')
