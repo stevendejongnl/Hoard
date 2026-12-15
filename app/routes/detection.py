@@ -1,27 +1,19 @@
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.detection_backends import is_detection_configured, sends_frames_away
 from app.detection_dataset import build_dataset_archive
 from app.detection_settings import InvalidDetectionSettingsError, build_detection_settings
-from app.routes.dependencies import AppSettings, Database, UploadsDirectory
-from app.server_sent_events import SSEHub, hub
+from app.routes.dependencies import AppSettings, Database, EventHub, UploadsDirectory
 from app.threshold_tuning import suggest_threshold
 
 router = APIRouter(prefix="/api/detection", tags=["detection"])
-
-
-def provide_event_hub() -> SSEHub:
-    return hub
-
-
-EventHub = Annotated[SSEHub, Depends(provide_event_hub)]
 
 
 class SettingsChange(BaseModel):

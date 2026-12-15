@@ -12,7 +12,6 @@ from typing import Any, NamedTuple
 from app.config import settings
 from app.gcode_meta import extract_gcode_meta
 from app.ports import CachePort
-from app.server_sent_events import hub
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +78,7 @@ class PrintRecorder:
         *,
         moonraker_client: Any,
         influx_client: Any,
-        event_hub: Any = hub,
+        event_hub: Any,
         home_assistant: Any,
         database: Any,
         cache_store: CachePort,

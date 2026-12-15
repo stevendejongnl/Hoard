@@ -15,34 +15,37 @@ from app.printer_power import PrinterPower
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.thumbnail_cache import ThumbnailCache
-from app.server_sent_events import PrinterStateTracker
+from app.server_sent_events import PrinterStateTracker, SSEHub
 
 
 def install_services(application: FastAPI, database: Database, cache: CachePort | None = None) -> None:
     cache = cache or RedisCache()
     push_notifier = PushNotifier(database)
+    event_hub = SSEHub()
     moonraker = MoonrakerClient()
     printer_power = PrinterPower(moonraker)
     influx = InfluxClient()
     home_assistant = HomeAssistantClient(influx)
+    application.state.event_hub = event_hub
     application.state.influx = influx
     application.state.moonraker = moonraker
     application.state.home_assistant = home_assistant
     application.state.printer_power = printer_power
-    application.state.power_sequence = build_power_sequence(moonraker, printer_power, home_assistant)
+    application.state.power_sequence = build_power_sequence(moonraker, printer_power, home_assistant, event_hub)
     application.state.database = database
     application.state.cache = cache
     application.state.push_notifier = push_notifier
     application.state.print_recorder = PrintRecorder(
         moonraker_client=moonraker,
         home_assistant=home_assistant,
+        event_hub=event_hub,
         influx_client=influx,
         database=database,
         cache_store=cache,
     )
-    application.state.auto_power_off = build_auto_power_off(database, moonraker, printer_power)
+    application.state.auto_power_off = build_auto_power_off(database, moonraker, printer_power, event_hub)
     application.state.printer_state_tracker = PrinterStateTracker(
-        push_notifier, fetch_file_metadata=moonraker.get_file_metadata
+        push_notifier, event_hub, fetch_file_metadata=moonraker.get_file_metadata
     )
     application.state.thumbnail_cache = ThumbnailCache()
     application.state.frame_rates = FrameRates()

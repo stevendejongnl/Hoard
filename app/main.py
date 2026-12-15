@@ -52,9 +52,8 @@ from app.routes import (
 from app.routes import (
     control_access as control_access_routes,
 )
-from app.routes.dependencies import AppSettings, provide_chunk_directory
+from app.routes.dependencies import AppSettings, EventHub, provide_chunk_directory
 from app.routes.projects import enrich_existing_links
-from app.server_sent_events import hub
 from app.services import install_services
 from app.validation_errors import refuse_empty_file_name, refuse_invalid_request
 
@@ -76,8 +75,11 @@ async def _price_recorder_loop(home_assistant: Any) -> None:
             log.warning("price recorder error: %s", exc)
 
 
-async def _read_printer_switch_state() -> str:
-    return server_sent_events.hub.last_value("power").get("switch", "unknown")
+def _create_switch_state_reader(event_hub: Any) -> Callable[[], Awaitable[str]]:
+    async def read_printer_switch_state() -> str:
+        return event_hub.last_value("power").get("switch", "unknown")
+
+    return read_printer_switch_state
 
 
 def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
@@ -85,26 +87,28 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     database = app.state.database
     moonraker = app.state.moonraker
     printer_power = app.state.printer_power
+    event_hub = app.state.event_hub
     detection_monitor = build_detection_monitor(
         settings,
         database,
-        server_sent_events.hub,
+        event_hub,
         app.state.push_notifier.notify,
         moonraker,
-        lambda: server_sent_events.hub.last_value("printer_state"),
+        lambda: event_hub.last_value("printer_state"),
     )
     cancellable_tasks = [
         asyncio.create_task(moonraker.connect_ws()),
-        asyncio.create_task(server_sent_events._poll_ha(home_assistant=app.state.home_assistant)),
-        asyncio.create_task(server_sent_events._poll_pi_stats(moonraker_client=moonraker)),
+        asyncio.create_task(server_sent_events._poll_ha(home_assistant=app.state.home_assistant, event_hub=event_hub)),
+        asyncio.create_task(server_sent_events._poll_pi_stats(moonraker_client=moonraker, event_hub=event_hub)),
         asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
-        asyncio.create_task(watch_printer_power(_read_printer_switch_state, printer_power)),
+        asyncio.create_task(watch_printer_power(_create_switch_state_reader(event_hub), printer_power)),
         asyncio.create_task(auto_power_off.watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
             system_faults.watch_system_faults(
                 database,
                 moonraker,
                 printer_power.is_expected_off,
+                event_hub=event_hub,
                 read_extra_faults=detection_monitor.faults if detection_monitor else list,
             )
         ),
@@ -196,11 +200,11 @@ _BACKEND_PATH_PREFIXES = {"api", "stream", "mcp"}
 _NO_CACHE_FILES = {"sw.js", "manifest.webmanifest", "index.html"}
 
 
-async def _announce_control_access(snapshot: dict) -> None:
-    await hub.broadcast("control_access", snapshot)
+def _create_access_announcer(event_hub: Any) -> Callable[[dict], Awaitable[None]]:
+    async def announce_control_access(snapshot: dict) -> None:
+        await event_hub.broadcast("control_access", snapshot)
 
-
-control_access.announce = _announce_control_access
+    return announce_control_access
 
 
 def _create_mcp_server_provider(app: FastAPI) -> Callable[[], McpServer]:
@@ -235,7 +239,7 @@ async def version(app_settings: AppSettings):
     return {"version": _APP_VERSION, "upload_chunk_megabytes": app_settings.upload_chunk_megabytes}
 
 
-async def _event_stream(request: Request, event_hub: Any = hub, ping_seconds: float = 15.0):
+async def _event_stream(request: Request, event_hub: Any, ping_seconds: float = 15.0):
     queue = event_hub.subscribe()
     try:
         while not await request.is_disconnected():
@@ -247,9 +251,9 @@ async def _event_stream(request: Request, event_hub: Any = hub, ping_seconds: fl
         event_hub.unsubscribe(queue)
 
 
-async def stream(request: Request):
+async def stream(request: Request, event_hub: EventHub):
     return StreamingResponse(
-        _event_stream(request),
+        _event_stream(request, event_hub),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -281,6 +285,7 @@ def create_app(app_settings: Any = settings) -> FastAPI:
     """The Hoard app: its routes, the MCP endpoint and the built frontend, from the settings it is given."""
     app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings))
     install_services(app, Database(app_settings.database_path))
+    control_access.announce = _create_access_announcer(app.state.event_hub)
     app.add_exception_handler(RequestValidationError, refuse_invalid_request)
     app.add_exception_handler(EmptyFileNameError, refuse_empty_file_name)
     for router in _ROUTERS:

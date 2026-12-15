@@ -26,6 +26,7 @@ from app.power_sequence import PowerSequence
 from app.printer_power import PrinterPower
 from app.push_client import PushNotifier
 from app.routes.thumbnail_cache import ThumbnailCache
+from app.server_sent_events import SSEHub
 from app.upload_limits import UploadLimits
 
 CHUNK_DIRECTORY = Path(tempfile.gettempdir()) / "printer_chunks"
@@ -49,6 +50,10 @@ def provide_home_assistant(request: Request) -> EnergyReadingsPort:
 
 def provide_control_access() -> ControlAccess:
     return control_access
+
+
+def provide_event_hub(request: Request) -> SSEHub:
+    return request.app.state.event_hub
 
 
 def provide_auto_power_off(request: Request) -> AutoPowerOff:
@@ -128,6 +133,7 @@ AutoPowerOffControl = Annotated[AutoPowerOff, Depends(provide_auto_power_off)]
 FrameRatesControl = Annotated[FrameRates, Depends(provide_frame_rates)]
 PrinterPowerControl = Annotated[PrinterPower, Depends(provide_printer_power)]
 PowerSequenceControl = Annotated[PowerSequence, Depends(provide_power_sequence)]
+EventHub = Annotated[SSEHub, Depends(provide_event_hub)]
 Now = Annotated[datetime, Depends(provide_now)]
 Database = Annotated[DatabasePort, Depends(provide_database)]
 PushNotifierControl = Annotated[PushNotifier, Depends(provide_push_notifier)]

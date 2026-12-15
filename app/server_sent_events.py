@@ -53,9 +53,6 @@ class SSEHub:
         return len(self._queues)
 
 
-hub = SSEHub()
-
-
 # ── Background tasks ──────────────────────────────────────────────────────────
 
 
@@ -99,7 +96,7 @@ async def _poll_ha(
     interval: int = 30,
     *,
     home_assistant: Any,
-    event_hub: Any = hub,
+    event_hub: Any,
     read_switch_state: Callable[[], Awaitable[str]] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
@@ -152,7 +149,7 @@ async def _poll_pi_stats(
     interval: int = 30,
     *,
     moonraker_client: Any,
-    event_hub: Any = hub,
+    event_hub: Any,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     while True:
@@ -244,7 +241,7 @@ class PrinterStateTracker:
     def __init__(
         self,
         notifier: Any,
-        event_hub: Any = hub,
+        event_hub: Any,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         start_task: Callable[[Any], Any] = asyncio.create_task,
         standby_delay_seconds: float = 8,

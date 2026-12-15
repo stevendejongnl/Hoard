@@ -8,7 +8,6 @@ import httpx
 
 from app.auto_power_off import AutoPowerOff, AutoPowerOffSettings, build_auto_power_off_settings, read_printer_activity
 from app.config import settings
-from app.server_sent_events import hub
 from app.switches import read_switch_definitions
 
 HA_TIMEOUT_SECONDS = 10
@@ -18,7 +17,7 @@ def build_auto_power_off(
     database: Any,
     klipper: Any,
     power: Any,
-    event_hub: Any = hub,
+    event_hub: Any,
     app_settings: Any = settings,
     http_client_factory: Callable[..., httpx.AsyncClient] = httpx.AsyncClient,
     clock: Callable[[], float] = time.time,

@@ -7,7 +7,6 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.printer_power import without_expected_faults
-from app.server_sent_events import hub
 from app.system_readings import read_host
 
 log = logging.getLogger(__name__)
@@ -157,7 +156,8 @@ async def watch_system_faults(
     moonraker_client: Any,
     is_expected_off: Callable[[], bool],
     interval: int = FAULT_CHECK_SECONDS,
-    event_hub: Any = hub,
+    *,
+    event_hub: Any,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     read_extra_faults: Callable[[], list[Fault]] = list,
 ) -> None:

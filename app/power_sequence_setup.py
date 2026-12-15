@@ -7,7 +7,6 @@ import httpx
 
 from app.config import settings
 from app.power_sequence import PowerSequence
-from app.server_sent_events import hub
 from app.switches import SwitchDefinition, configured_switches
 
 HA_TIMEOUT_SECONDS = 10
@@ -47,7 +46,7 @@ class HomeAssistantSwitches:
             response.raise_for_status()
 
 
-def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any = hub) -> PowerSequence:
+def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any) -> PowerSequence:
     return PowerSequence(
         configured_switches,
         switches=HomeAssistantSwitches(reader),
