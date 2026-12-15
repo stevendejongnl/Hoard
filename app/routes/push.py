@@ -1,8 +1,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, field_validator
 
-from app import push_client
-from app.routes.dependencies import Database
+from app.routes.dependencies import Database, PushNotifierControl
 
 router = APIRouter(prefix="/api/push", tags=["push"])
 
@@ -29,8 +28,8 @@ class PushUnsubscribeIn(BaseModel):
 
 
 @router.get("/vapid-public-key")
-async def vapid_public_key() -> dict[str, str]:
-    return {"key": push_client.vapid_public_key()}
+async def vapid_public_key(notifier: PushNotifierControl) -> dict[str, str]:
+    return {"key": notifier.vapid_public_key()}
 
 
 @router.post("/subscribe")

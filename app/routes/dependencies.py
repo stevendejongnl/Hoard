@@ -28,6 +28,7 @@ from app.moonraker import MoonrakerClient, moonraker
 from app.power_sequence import PowerSequence
 from app.power_sequence_setup import power_sequence
 from app.printer_power import PrinterPower, printer_power
+from app.push_client import PushNotifier, push_notifier
 from app.routes.thumbnail_cache import ThumbnailCache, thumbnail_cache
 
 
@@ -61,6 +62,10 @@ def provide_frame_rates() -> FrameRates:
 
 def provide_printer_power() -> PrinterPower:
     return printer_power
+
+
+def provide_push_notifier() -> PushNotifier:
+    return push_notifier
 
 
 def provide_power_sequence() -> PowerSequence:
@@ -118,6 +123,7 @@ PrinterPowerControl = Annotated[PrinterPower, Depends(provide_printer_power)]
 PowerSequenceControl = Annotated[PowerSequence, Depends(provide_power_sequence)]
 Now = Annotated[datetime, Depends(provide_now)]
 Database = Annotated[SqliteDatabase, Depends(provide_database)]
+PushNotifierControl = Annotated[PushNotifier, Depends(provide_push_notifier)]
 Cache = Annotated[ModuleType, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]
 ThumbnailStore = Annotated[ThumbnailCache, Depends(provide_thumbnail_cache)]
