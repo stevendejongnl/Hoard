@@ -296,3 +296,17 @@ def test_only_the_contracts_and_the_composition_of_spools_are_imported_from_outs
         )
     }
     assert found == set()
+
+
+def test_the_spools_interface_and_infrastructure_do_not_import_each_other():
+    interface = [
+        path.name
+        for path in modules_in(SPOOLS_DIRECTORY / "interface")
+        if imports_any(parse_module(path), ("app.spools.infrastructure", "aiosqlite", "sqlite3"))
+    ]
+    infrastructure = [
+        path.name
+        for path in modules_in(SPOOLS_DIRECTORY / "infrastructure")
+        if imports_any(parse_module(path), ("app.spools.interface", "fastapi"))
+    ]
+    assert (interface, infrastructure) == ([], [])
