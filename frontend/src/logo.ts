@@ -16,8 +16,8 @@ export function markVariant(size: number): MarkVariant {
   return size < FULL_MIN_SIZE ? 'small' : 'full'
 }
 
-/** Layer lines are gaps cut by a mask; each full mark needs its own mask id. */
-let maskSeq = 0
+/** Layer lines are gaps cut by a mask. Every mask is identical, so all marks share one fixed id. */
+const MASK_ID = 'hoard-mark-layers'
 
 const layerGaps = [33.2, 37.4, 41.6, 45.8]
   .map((y) => `<rect x="0" y="${y}" width="64" height="1.7" fill="#000"/>`)
@@ -44,7 +44,7 @@ const SMALL_MARK =
 
 /** Decorative by default; pass a label when the mark is the only thing naming the control. */
 export function hoardMark(size = 24, options: { label?: string } = {}): TemplateResult {
-  const body = markVariant(size) === 'full' ? fullMark(`hoard-mark-${++maskSeq}`) : SMALL_MARK
+  const body = markVariant(size) === 'full' ? fullMark(MASK_ID) : SMALL_MARK
   return options.label
     ? html`<svg
         width=${size}
