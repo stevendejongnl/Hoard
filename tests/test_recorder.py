@@ -114,11 +114,14 @@ class FakeDatabase:
     async def update_print_job(self, job_id, fields):
         self.journal.record("db.update_print_job", job_id, fields)
 
-    async def _list_all_print_spools(self):
+    async def list_print_spools(self):
         return self.print_spools
 
     async def list_spools(self):
         return self.spools
+
+    async def get_spool(self, spool_id):
+        return next((spool for spool in self.spools if spool["id"] == spool_id), None)
 
     async def bulk_set_print_end_times(self, end_times):
         self.journal.record("db.bulk_set_print_end_times", end_times)
