@@ -61,3 +61,28 @@ async def test_an_unknown_api_path_is_a_404_and_not_the_site(tmp_path):
     unknown_stream_path = await request(app, "GET", "/stream/other")
     assert unknown_api.status_code == 404
     assert unknown_stream_path.status_code == 404
+
+
+async def test_the_app_builds_one_database_from_the_settings_it_is_given(tmp_path):
+    path = str(tmp_path / "factory.db")
+    app = create_app(create_settings(database_path=path))
+    assert app.state.database.path == path
+
+
+async def test_the_routes_read_the_database_of_the_app_they_belong_to(tmp_path):
+    app = create_app(create_settings(database_path=str(tmp_path / "routes.db")))
+    await app.state.database.initialise()
+    await app.state.database.create_spool(
+        {
+            "brand": "eSUN",
+            "material": "PLA",
+            "color": "Black",
+            "color_hex": None,
+            "notes": None,
+            "cost_per_gram": 0.012,
+            "initial_weight_g": 1000,
+            "current_weight_g": 612,
+        }
+    )
+    response = await request(app, "GET", "/api/spools")
+    assert [spool["brand"] for spool in response.json()] == ["eSUN"]
