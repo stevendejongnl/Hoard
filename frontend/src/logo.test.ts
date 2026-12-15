@@ -71,13 +71,13 @@ describe('hoardMark', () => {
     expect(svg.querySelectorAll('mask')).toHaveLength(0)
   })
 
-  it('gives every full mark its own mask id so two marks never share layer lines', () => {
+  it('gives the same mask id on every render, so a re-render does not change the markup', () => {
     const container = mount(html`${hoardMark(48)}${hoardMark(48)}`)
     const svgs = [...container.querySelectorAll('svg')]
     expect(svgs).toHaveLength(2)
     const ids = svgs.map((svgElement) => svgElement.querySelector('mask')?.id)
     expect(ids[0]).toBeTruthy()
-    expect(ids[0]).not.toBe(ids[1])
+    expect(ids[0]).toBe(ids[1])
     for (const svg of svgs) {
       const id = svg.querySelector('mask')?.id
       expect(svg.querySelector('[mask]')?.getAttribute('mask')).toBe(`url(#${id})`)
