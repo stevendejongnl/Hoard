@@ -74,6 +74,7 @@ async def proxy_snapshot(index: int, moonraker: Moonraker, create_client: Printe
         url = await _find_webcam_url(moonraker, index, "snapshot_url", "No snapshot URL configured for this webcam")
         async with create_client() as client:
             response = await client.get(url, timeout=10)
+            response.raise_for_status()
         return Response(
             content=response.content,
             media_type=response.headers.get("content-type", "image/jpeg"),
@@ -96,6 +97,19 @@ async def _relay_stream(
         await client.aclose()
 
 
+async def _open_upstream(client: httpx.AsyncClient, url: str) -> httpx.Response:
+    """The open stream of the camera; the client is closed again when that fails."""
+    try:
+        upstream = await client.send(client.build_request("GET", url), stream=True)
+        if upstream.is_error:
+            await upstream.aclose()
+            upstream.raise_for_status()
+    except BaseException:
+        await client.aclose()
+        raise
+    return upstream
+
+
 @router.get("/{index}/stream")
 async def proxy_stream(
     index: int,
@@ -107,6 +121,6 @@ async def proxy_stream(
     with _translate_webcam_errors():
         url = await _find_webcam_url(moonraker, index, "stream_url", "No stream URL configured for this webcam")
         client = create_client(timeout=httpx.Timeout(None, connect=CONNECT_TIMEOUT_SECONDS))
-        upstream = await client.send(client.build_request("GET", url), stream=True)
+        upstream = await _open_upstream(client, url)
         on_frame = partial(frame_rates.note_frame, index)
         return StreamingResponse(_relay_stream(client, upstream, request, on_frame), media_type=RELAY_CONTENT_TYPE)
