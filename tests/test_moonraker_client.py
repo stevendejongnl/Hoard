@@ -125,3 +125,13 @@ async def test_a_failing_handler_and_invalid_json_do_not_stop_the_dispatch() -> 
     await client._dispatch("not json")
     await client._dispatch(json.dumps({"method": "notify_history_changed", "params": [1]}))
     assert following.calls == [[1]]
+
+
+async def test_a_get_returns_a_list_answer_whole() -> None:
+    client, _http_client = build_client(FakeResponse([1, 2]))
+    assert await client.get("/server/info") == [1, 2]
+
+
+async def test_a_post_returns_a_list_answer_whole() -> None:
+    client, _http_client = build_client(FakeResponse(["a"]))
+    assert await client.post("/printer/print/start", filename="a.gcode") == ["a"]
