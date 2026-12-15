@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app import push_client
 from app.routes.dependencies import Database
@@ -7,9 +7,21 @@ from app.routes.dependencies import Database
 router = APIRouter(prefix="/api/push", tags=["push"])
 
 
+class PushSubscriptionKeys(BaseModel):
+    p256dh: str
+    auth: str
+
+
 class PushSubscriptionIn(BaseModel):
     endpoint: str
-    keys: dict[str, str]
+    keys: PushSubscriptionKeys
+
+    @field_validator("endpoint")
+    @classmethod
+    def require_https_endpoint(cls, endpoint: str) -> str:
+        if not endpoint.startswith("https://"):
+            raise ValueError("The endpoint must be an https URL")
+        return endpoint
 
 
 class PushUnsubscribeIn(BaseModel):
@@ -23,7 +35,7 @@ async def vapid_public_key() -> dict[str, str]:
 
 @router.post("/subscribe")
 async def subscribe(sub: PushSubscriptionIn, database: Database) -> dict[str, str]:
-    await database.add_push_subscription(sub.endpoint, sub.keys["p256dh"], sub.keys["auth"])
+    await database.add_push_subscription(sub.endpoint, sub.keys.p256dh, sub.keys.auth)
     return {"status": "ok"}
 
 
