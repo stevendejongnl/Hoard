@@ -48,3 +48,32 @@ async def test_get_project_combines_totals_files_links_and_prints(tmp_path):
     assert [link["meta"] for link in result["links"]] == [{"title": "A"}, None, None]
     assert [print_row["job_id"] for print_row in result["prints"]] == ["job1", "job2", "job3"]
     assert set(result) >= {"cover_url", "cover_link_id", "notes", "created_at", "files", "links", "prints"}
+
+
+async def test_update_project_without_changes_returns_the_project_unchanged(tmp_path):
+    await db.init_db(str(tmp_path / "empty-update.db"))
+    project = await db.create_project("Benchy")
+
+    result = await db.update_project(project["id"], {})
+
+    assert result is not None
+    assert result["name"] == "Benchy"
+
+
+async def test_update_spool_without_changes_returns_the_spool_unchanged(tmp_path):
+    await db.init_db(str(tmp_path / "empty-spool-update.db"))
+    spool = await db.create_spool(
+        {
+            "brand": "Prusa",
+            "material": "PLA",
+            "color": "Red",
+            "cost_per_gram": 0.025,
+            "initial_weight_g": 1000.0,
+            "current_weight_g": 1000.0,
+        }
+    )
+
+    result = await db.update_spool(spool["id"], {})
+
+    assert result is not None
+    assert result["brand"] == "Prusa"

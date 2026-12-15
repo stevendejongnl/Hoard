@@ -216,3 +216,9 @@ async def test_adding_a_file_by_path_only_accepts_gcode(client: AsyncClient, tmp
     assert response.status_code == 422
     assert (await client.get(f"/api/projects/{project_id}")).json()["files"] == []
     assert secret.exists()
+
+
+async def test_patching_a_project_without_fields_is_a_422(client: AsyncClient):
+    project_id = await create_project(client)
+    response = await client.patch(f"/api/projects/{project_id}", json={})
+    assert (response.status_code, response.json()["detail"]) == (422, "No fields to update")
