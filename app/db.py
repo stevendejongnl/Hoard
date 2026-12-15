@@ -678,8 +678,10 @@ class Database:
         """Take the filament of a print off its spool. Only the first call for a started print does that."""
         async with self.open_connection() as connection:
             cursor = await connection.execute(
-                "UPDATE print_spools SET awaiting_charge = 0, charged_g = ? WHERE job_id = ? AND awaiting_charge = 1",
-                (grams, job_id),
+                """UPDATE print_spools SET awaiting_charge = 0,
+                   charged_g = COALESCE(MIN(?, (SELECT current_weight_g FROM spools WHERE id = print_spools.spool_id)), ?)
+                   WHERE job_id = ? AND awaiting_charge = 1""",
+                (grams, grams, job_id),
             )
             if cursor.rowcount == 0:
                 return False
