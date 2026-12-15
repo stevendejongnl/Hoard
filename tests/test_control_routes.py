@@ -208,3 +208,23 @@ async def test_a_print_started_while_the_printer_is_on_does_not_touch_the_power(
     assert requests == []
     assert printer_power.calls == []
     assert len(moonraker.posted) == 1
+
+
+@pytest.mark.parametrize("route", ["/api/control/restart", "/api/control/firmware_restart"])
+async def test_a_restart_that_hoard_starts_is_noted_as_expected(
+    client: AsyncClient, provider_overrides, printer_power, route
+):
+    install_fakes(provider_overrides, moonraker=FakeMoonraker())
+    await client.post(route)
+    assert printer_power.calls == ["note_expected_restart"]
+
+
+@pytest.mark.parametrize("route", ["/api/control/restart", "/api/control/firmware_restart"])
+async def test_a_restart_the_printer_refuses_is_not_noted(
+    client: AsyncClient, provider_overrides, printer_power, route
+):
+    moonraker = FakeMoonraker()
+    moonraker.failure = RuntimeError("klipper is not ready")
+    install_fakes(provider_overrides, moonraker=moonraker)
+    await client.post(route)
+    assert printer_power.calls == []
