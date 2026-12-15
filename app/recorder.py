@@ -149,7 +149,7 @@ class PrintRecorder:
         link = await self.database.get_print_spool(job_id)
         if link is None:
             return await self.database.get_active_spool()
-        return next((spool for spool in await self.database.list_spools() if spool["id"] == link["spool_id"]), None)
+        return await self.database.get_spool(link["spool_id"])
 
     # ── One print ─────────────────────────────────────────────────────────────
 
@@ -395,7 +395,7 @@ class PrintRecorder:
 
     async def _jobs_missing_cost_data(self, jobs: list[dict], influx_index: dict[tuple[str, int], dict]) -> list[dict]:
         # Spool assignments let us detect zero-filament-cost issues
-        print_spools = {entry["job_id"]: entry for entry in await self.database._list_all_print_spools()}
+        print_spools = {entry["job_id"]: entry for entry in await self.database.list_print_spools()}
         spools_by_id = {spool["id"]: spool for spool in await self.database.list_spools()}
         return [job for job in jobs if self._lacks_cost_data(job, influx_index, print_spools, spools_by_id)]
 
@@ -452,7 +452,7 @@ class PrintRecorder:
         Triggered when a spool's cost_per_gram is updated.
         """
         try:
-            print_spools = await self.database._list_all_print_spools()
+            print_spools = await self.database.list_print_spools()
             job_ids = [entry["job_id"] for entry in print_spools if entry.get("spool_id") == spool_id]
             if not job_ids:
                 return

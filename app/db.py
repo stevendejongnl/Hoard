@@ -612,6 +612,11 @@ class Database:
             async with connection.execute("SELECT * FROM spools ORDER BY active DESC, created_at DESC") as cursor:
                 return [dict(row) for row in await cursor.fetchall()]
 
+    async def get_spool(self, spool_id: int) -> dict[str, Any] | None:
+        async with self.open_connection() as connection:
+            connection.row_factory = aiosqlite.Row
+            return await self.read_spool_row(connection, spool_id)
+
     async def create_spool(self, data: dict[str, Any]) -> dict[str, Any]:
         try:
             return await self._insert_spool(data)
@@ -734,7 +739,7 @@ class Database:
             )
             await connection.commit()
 
-    async def _list_all_print_spools(self) -> list[dict[str, Any]]:
+    async def list_print_spools(self) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
             connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT job_id, spool_id, filament_used_g FROM print_spools") as cursor:
