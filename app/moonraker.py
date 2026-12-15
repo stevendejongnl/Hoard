@@ -31,6 +31,12 @@ def build_file_url(moonraker_url: str, root: str, name: str) -> str:
     return f"{moonraker_url}/server/files/{root}/{encoded}"
 
 
+def unwrap_result(response: httpx.Response) -> Any:
+    """The answer once, without Moonraker's result wrapper when it has one."""
+    body = response.json()
+    return body.get("result", body) if isinstance(body, dict) else body
+
+
 class MoonrakerClient:
     def __init__(
         self,
@@ -71,7 +77,7 @@ class MoonrakerClient:
                 timeout=REQUEST_TIMEOUT,
             )
             r.raise_for_status()
-            return r.json().get("result", r.json())
+            return unwrap_result(r)
 
     async def post(self, path: str, **data: Any) -> Any:
         async with self._http_client_factory() as client:
@@ -81,7 +87,7 @@ class MoonrakerClient:
                 timeout=REQUEST_TIMEOUT,
             )
             r.raise_for_status()
-            return r.json().get("result", r.json())
+            return unwrap_result(r)
 
     async def upload_file(self, filename: str, content: bytes) -> Any:
         async with self._http_client_factory() as client:
