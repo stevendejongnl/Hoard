@@ -1,3 +1,32 @@
+## [1.81.0](https://github.com/stevendejongnl/Hoard/compare/v1.80.0...v1.81.0) (2026-12-15)
+
+### Features
+
+* **chunks:** accept .g files in the chunk route like the file browser does ([ff929f1](https://github.com/stevendejongnl/Hoard/commit/ff929f12421433b6ed4a3d2a24415455e7098267))
+
+### Bug Fixes
+
+* **detection:** quote the file name in the evaluation address and refuse a file that is not text ([cb11baa](https://github.com/stevendejongnl/Hoard/commit/cb11baa93144e49da35c5a2e7237f242b7fbbf43))
+* **mcp:** a bad client setting refuses the request with a 503 and a log line ([ce871dd](https://github.com/stevendejongnl/Hoard/commit/ce871dde35464cc504e27b34afdde739ed040f77))
+* **upload:** show the message of the server when an upload part fails ([44229c7](https://github.com/stevendejongnl/Hoard/commit/44229c7b168bf0e9adaef3adea334cc0b8e744cf))
+
+### Code Refactoring
+
+* **cache:** the cache is a class built in install_services, kept on the app state and handed out as an instance ([95a959a](https://github.com/stevendejongnl/Hoard/commit/95a959aa9d7468c9434f709d5369728f3c8d1cb5))
+* **camera:** the frame sample takes the probe and the last-frame canvas as arguments ([8870da2](https://github.com/stevendejongnl/Hoard/commit/8870da26a5bae8e8324e57eb75fe2c8803bb7055))
+* **db:** spool tags and project print stats move behind Database methods ([b47c76e](https://github.com/stevendejongnl/Hoard/commit/b47c76efa1e201e1e0b367e821fc0af48abbf931))
+* **db:** the database is injected into the services, with no module singleton ([bb91c3f](https://github.com/stevendejongnl/Hoard/commit/bb91c3f51ad529734eb41506da8e7bec96dcbf36))
+* **detection:** build only the detectors the chosen backend uses ([31522f4](https://github.com/stevendejongnl/Hoard/commit/31522f450840957c479ed9aaf12074dd59254a36))
+* **detection:** the suggestion reads only the labelled scores and the dataset is built off the event loop ([0461b2a](https://github.com/stevendejongnl/Hoard/commit/0461b2a3d3e836eb63fd3f8b555299a38dd42026))
+* **persistence:** detection verdicts go in groups and pruning deletes with a subquery ([c591b95](https://github.com/stevendejongnl/Hoard/commit/c591b95e7350db14f73418892d574dd419ab11ca))
+* **recorder:** look up one spool by id and list the print-to-spool links through public database methods ([d934e72](https://github.com/stevendejongnl/Hoard/commit/d934e72183b4290154dec2649d2de5b04b7ea0f1))
+* **routes:** routes name the database by its port, not by the SQLite class ([8cea283](https://github.com/stevendejongnl/Hoard/commit/8cea283d1bb5e9d03322e12ccb930f20ef527b71))
+* **services:** build the thumbnail cache and the frame rates in the composition root ([1f25de7](https://github.com/stevendejongnl/Hoard/commit/1f25de7e28f97a2eec2ee3b002aa364ce2c07309))
+
+### Documentation
+
+* **readme:** the composition root and the injected services ([15a9b75](https://github.com/stevendejongnl/Hoard/commit/15a9b755fd49ecab964f1e2687b51c0820e01738))
+
 ## [1.80.0](https://github.com/stevendejongnl/Hoard/compare/v1.79.0...v1.80.0) (2026-12-15)
 
 ### Features
