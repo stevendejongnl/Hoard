@@ -7,6 +7,19 @@ const BLANK_BRIGHTNESS = 3
 const HASH_OFFSET = 2166136261
 const HASH_PRIME = 16777619
 
+/** What the sampler needs of the small probe canvas, so a test can hand it a fake one. */
+export interface ProbeContext {
+  drawImage(image: CanvasImageSource, x: number, y: number, width: number, height: number): void
+  getImageData(x: number, y: number, width: number, height: number): ImageData
+}
+
+/** What the capture needs of the canvas that keeps the last frame. */
+export interface FrameCanvas {
+  width: number
+  height: number
+  getContext(kind: '2d'): { drawImage(image: CanvasImageSource, x: number, y: number): void } | null
+}
+
 let probeContext: CanvasRenderingContext2D | null = null
 
 function findProbeContext(): CanvasRenderingContext2D | null {
@@ -32,8 +45,7 @@ function describePixels(pixels: Uint8ClampedArray): FrameSample {
   return { signature: String(hash >>> 0), isBlank: brightest <= BLANK_BRIGHTNESS }
 }
 
-function sampleFrame(image: HTMLImageElement): FrameSample | null {
-  const context = findProbeContext()
+function sampleFrame(image: HTMLImageElement, context: ProbeContext | null): FrameSample | null {
   if (!context) return null
   try {
     context.drawImage(image, 0, 0, PROBE_COLUMNS, PROBE_ROWS)
@@ -43,16 +55,20 @@ function sampleFrame(image: HTMLImageElement): FrameSample | null {
   }
 }
 
-function drawFrame(image: HTMLImageElement, canvas: HTMLCanvasElement): void {
+function drawFrame(image: HTMLImageElement, canvas: FrameCanvas): void {
   if (canvas.width !== image.naturalWidth) canvas.width = image.naturalWidth
   if (canvas.height !== image.naturalHeight) canvas.height = image.naturalHeight
   canvas.getContext('2d')?.drawImage(image, 0, 0)
 }
 
 /** Looks at the picture the stream shows now, and keeps it in the canvas as the last frame unless it is black. */
-export function captureFrame(image: HTMLImageElement, canvas: HTMLCanvasElement): FrameSample | null {
+export function captureFrame(
+  image: HTMLImageElement,
+  canvas: FrameCanvas,
+  probe: ProbeContext | null = findProbeContext(),
+): FrameSample | null {
   if (image.naturalWidth === 0) return null
-  const sample = sampleFrame(image)
+  const sample = sampleFrame(image, probe)
   if (sample && !sample.isBlank) drawFrame(image, canvas)
   return sample
 }
