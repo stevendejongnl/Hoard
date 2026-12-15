@@ -72,6 +72,14 @@ describe('the project and the print of the path', () => {
     expect(createRouter(new FakeEnvironment('/history')).printJobId).toBeNull()
     expect(createRouter(new FakeEnvironment('/prints/')).printJobId).toBeNull()
   })
+
+  it('returns null for a print path with a malformed percent escape', () => {
+    expect(createRouter(new FakeEnvironment('/prints/%E0%A4%A')).printJobId).toBeNull()
+  })
+
+  it('returns null for a project id with trailing characters', () => {
+    expect(createRouter(new FakeEnvironment('/projects/12abc')).projectId).toBeNull()
+  })
 })
 
 describe('going to a route', () => {
