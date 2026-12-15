@@ -2,6 +2,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.auto_power_off import AutoPowerOff, AutoPowerOffSettings, PrinterActivity
+from app.main import app
 from app.routes.dependencies import provide_auto_power_off
 from tests.route_fakes import override_provider
 
@@ -57,7 +58,7 @@ async def test_the_idle_time_and_the_switch_are_changed_and_kept(client: AsyncCl
 async def test_an_idle_time_that_makes_no_sense_is_a_422_with_the_reason(client: AsyncClient, auto_power_off):
     response = await client.put("/api/control/auto-power-off", json={"idle_minutes": 0})
     assert response.status_code == 422
-    assert "between 1 minute and 24 hours" in str(response.json())
+    assert "greater than or equal to 1" in str(response.json())
 
 
 async def test_postponing_moves_the_time_of_the_power_off_by_the_given_minutes(
@@ -88,3 +89,21 @@ async def test_canceling_keeps_the_power_on_until_the_printer_has_been_busy(
     printer.now = STARTED_AT + 31 * 60
     await auto_power_off.check()
     assert printer.power_offs == 0
+
+
+async def test_an_idle_time_of_more_than_a_day_is_a_422(client: AsyncClient, auto_power_off):
+    response = await client.put("/api/control/auto-power-off", json={"idle_minutes": 1441})
+    assert response.status_code == 422
+
+
+def test_the_schema_of_the_change_carries_the_limits_of_the_idle_time():
+    schema = app.openapi()["components"]["schemas"]["SettingsChange"]["properties"]["idle_minutes"]
+    limits = {(option.get("minimum"), option.get("maximum")) for option in schema["anyOf"]}
+    assert (1, 1440) in limits
+
+
+async def test_a_stored_idle_time_that_makes_no_sense_shows_the_defaults(client: AsyncClient, auto_power_off, database):
+    await database.save_auto_power_off_settings({"idle_minutes": 99999})
+    response = await client.get("/api/control/auto-power-off")
+    body = response.json()
+    assert (response.status_code, body["enabled"], body["idle_minutes"]) == (200, True, 30)
