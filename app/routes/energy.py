@@ -1,5 +1,6 @@
 """How much energy the printer used today and in the running print, and what that cost."""
 
+import logging
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter
@@ -7,6 +8,8 @@ from pydantic import AwareDatetime
 
 from app.auto_power_off import BUSY_PRINT_STATES
 from app.routes.dependencies import HomeAssistant, Moonraker, Now
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/control/energy", tags=["control"])
 
@@ -25,6 +28,7 @@ async def _energy_between(home_assistant: HomeAssistant, start: datetime, end: d
             return None
         price = await _price_between(home_assistant, start, end)
     except Exception:
+        log.warning("The energy between %s and %s could not be read", start, end, exc_info=True)
         return None
     return {"kwh": round(kwh, 2), "eur": round(kwh * price, 2)}
 
@@ -37,6 +41,7 @@ async def _running_print_start(moonraker: Moonraker, now: datetime) -> datetime 
             return None
         return now - timedelta(seconds=print_stats["total_duration"])
     except Exception:
+        log.warning("The start of the running print could not be read", exc_info=True)
         return None
 
 
