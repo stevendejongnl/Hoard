@@ -167,7 +167,7 @@ export class HoardApp extends LitElement {
         @touchend=${this.finishPull}
         @touchcancel=${this.cancelPull}
       >
-        ${keyed(this.pageGeneration, this.renderPage(this.route))}
+        ${keyed(`${this.pageGeneration}:${this.route}`, this.renderPage(this.route))}
       </main>
       <status-bar printerstate=${this.printerState}></status-bar>
       <bottom-tabs route=${this.route} .faultCount=${this.faultCount}></bottom-tabs>
