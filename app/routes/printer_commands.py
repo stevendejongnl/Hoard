@@ -32,13 +32,20 @@ OBJECTS_QUERY = "/printer/objects/query"
 GCODE_SCRIPT = "/printer/gcode/script"
 
 
+def missing_object_failure(missing: KeyError) -> HTTPException:
+    return HTTPException(502, f"The printer did not report {missing.args[0]}.")
+
+
 async def read_print_state(moonraker: MoonrakerClient) -> str:
     """The printer's print state; a printer that cannot say is a 502, so nothing moves on a guess."""
     try:
         answer = await moonraker.get(OBJECTS_QUERY, print_stats="")
     except Exception as exc:
         raise await explain_failure(moonraker, exc) from exc
-    return answer["status"]["print_stats"]["state"]
+    try:
+        return answer["status"]["print_stats"]["state"]
+    except KeyError as missing:
+        raise missing_object_failure(missing) from missing
 
 
 async def require_idle_printer(moonraker: Moonraker) -> None:
@@ -74,7 +81,10 @@ async def status(moonraker: Moonraker) -> dict:
         answer = await moonraker.get(OBJECTS_QUERY, **queried)
     except Exception as exc:
         raise await explain_failure(moonraker, exc) from exc
-    return describe_status(answer["status"], fan_objects)
+    try:
+        return describe_status(answer["status"], fan_objects)
+    except KeyError as missing:
+        raise missing_object_failure(missing) from missing
 
 
 @router.post("/move", dependencies=[Idle])
