@@ -129,7 +129,12 @@ def history_of(*names: str) -> FakeMoonraker:
 
 
 async def test_an_empty_search_finds_nothing(client: AsyncClient):
-    assert (await client.get("/api/search?q=%20")).json() == {"history": [], "spools": [], "projects": []}
+    assert (await client.get("/api/search?q=%20")).json() == {
+        "history": [],
+        "spools": [],
+        "projects": [],
+        "history_unavailable": False,
+    }
 
 
 async def test_the_search_finds_completed_prints_spools_and_projects(client: AsyncClient, database, provider_overrides):
@@ -168,7 +173,7 @@ async def test_a_search_still_answers_when_the_printer_fails(client: AsyncClient
     install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": RuntimeError("down")}))
     await database.create_project("Bracket")
     body = (await client.get("/api/search?q=bracket")).json()
-    assert (body["history"], len(body["projects"])) == ([], 1)
+    assert (body["history"], len(body["projects"]), body["history_unavailable"]) == ([], 1, True)
 
 
 @pytest.mark.parametrize("scope", ["h,s", " s , p "])
@@ -187,3 +192,39 @@ async def test_a_job_without_an_id_does_not_hide_the_other_matches(client: Async
     install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": {"jobs": jobs}}))
     body = (await client.get("/api/search?q=bracket&scope=h")).json()
     assert [found["job_id"] for found in body["history"]] == ["7"]
+
+
+async def test_a_search_that_reads_the_history_says_it_is_available(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=history_of("Bracket.gcode"))
+    assert (await client.get("/api/search?q=bracket")).json()["history_unavailable"] is False
+
+
+async def test_a_search_that_skips_the_history_does_not_call_it_unavailable(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": RuntimeError("down")}))
+    assert (await client.get("/api/search?q=bracket&scope=p")).json()["history_unavailable"] is False
+
+
+async def test_a_job_without_a_file_name_does_not_stop_the_search(client: AsyncClient, provider_overrides):
+    jobs = [
+        {"job_id": "3", "status": "completed"},
+        {"job_id": "7", "filename": "Bracket.gcode", "status": "completed", "end_time": 9, "print_duration": 3},
+    ]
+    install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": {"jobs": jobs}}))
+    body = (await client.get("/api/search?q=bracket&scope=h")).json()
+    assert [found["job_id"] for found in body["history"]] == ["7"]
+
+
+async def test_a_percent_sign_in_the_query_is_text_and_not_a_wildcard(client: AsyncClient, database):
+    await database.create_project("Bracket")
+    await database.create_project("100% infill test")
+    names = [found["name"] for found in (await client.get("/api/search?q=%25&scope=p")).json()["projects"]]
+    assert names == ["100% infill test"]
+
+
+async def test_the_database_finds_spools_and_projects_with_a_limit(database):
+    for number in range(12):
+        await database.create_project(f"Part {number}")
+    await database.create_spool(SPOOL)
+    assert len(await database.search_projects("part", 10)) == 10
+    assert [spool["brand"] for spool in await database.search_spools("orange", 10)] == ["Prusament"]
+    assert await database.search_spools("blue", 10) == []
