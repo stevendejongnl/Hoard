@@ -373,6 +373,25 @@ async def link_print(
     return result
 
 
+async def _read_job_stats(moonraker: MoonrakerClient, influx: InfluxClient, job_id: str) -> PrintStats:
+    """Duration, filament and cost of a job; any failure of the printer or the cost store is raised."""
+    job = (await moonraker.get("/server/history/job", uid=job_id)).get("job", {})
+    return PrintStats(
+        duration_s=job.get("print_duration"),
+        filament_g=round((job.get("filament_used") or 0.0) * _MM_TO_GRAMS, 2),
+        cost_total=await _find_cost(influx, job.get("filename", ""), job.get("end_time")),
+    )
+
+
+async def _require_linked_print(database: SqliteDatabase, project_id: int, job_id: str) -> None:
+    async with database.open_connection() as connection:
+        cursor = await connection.execute(
+            "SELECT 1 FROM project_prints WHERE project_id = ? AND job_id = ?", (project_id, job_id)
+        )
+        if await cursor.fetchone() is None:
+            raise HTTPException(404, "Print not linked to this project")
+
+
 async def _store_print_stats(database: SqliteDatabase, project_id: int, job_id: str, stats: PrintStats) -> None:
     async with database.open_connection() as connection:
         await connection.execute(
@@ -389,7 +408,12 @@ async def refresh_print_stats(
     project_id: int, job_id: str, moonraker: Moonraker, influx: Influx, database: Database, cache: Cache
 ) -> dict[str, Any]:
     """Re-fetch duration/filament/cost from Moonraker+InfluxDB for an already-linked print."""
-    stats = await _read_print_stats(moonraker, influx, job_id)
+    await _require_linked_print(database, project_id, job_id)
+    try:
+        stats = await _read_job_stats(moonraker, influx, job_id)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("print stats refresh failed for %s: %s", job_id, exc)
+        raise HTTPException(502, f"Could not read the print from the printer: {exc}") from exc
     await _store_print_stats(database, project_id, job_id, stats)
     await _invalidate_project(cache, project_id)
     return {
