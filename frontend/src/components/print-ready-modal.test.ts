@@ -231,6 +231,18 @@ describe('getting the printer ready', () => {
     expect(modal.querySelector('.ready-dialog')).toBeNull()
   })
 
+  it('does not start a print that was dismissed while waiting for Klipper', async () => {
+    const { modal, calls, send } = await openAfterFailedStart()
+    send({ type: 'power', data: { watts: 5, eur_per_kwh: 0.16, switch: 'on' } as Power })
+    await settle(modal)
+    await click(modal, 'button.restart-button')
+    await click(modal, 'button.cancel-button')
+    send({ type: 'printer_state', data: { state: 'standby' } as PrinterState })
+    await settle(modal)
+    expect(calls.started).toEqual(['blade.gcode'])
+    expect(calls.events).toBe(0)
+  })
+
   it('says so when the printer cannot be reached', async () => {
     const { modal } = await openAfterFailedStart({ powerOn: true })
     await click(modal, 'button.power-on-button')
