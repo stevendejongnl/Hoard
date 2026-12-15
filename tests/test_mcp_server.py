@@ -180,3 +180,19 @@ async def test_every_call_is_written_to_the_audit_log_without_its_arguments() ->
         ("laptop", "pause_print", "forbidden"),
         ("laptop", "list_spools", "invalid"),
     ]
+
+
+async def test_params_that_are_not_an_object_are_invalid_params() -> None:
+    message = {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": [1]}
+    reply = await create_server().handle(message, READER)
+    assert reply["error"]["code"] == -32602
+
+
+async def test_a_tool_name_that_is_not_a_string_is_invalid_params() -> None:
+    reply = await create_server().handle(request("tools/call", {"name": ["x"]}), READER)
+    assert reply["error"]["code"] == -32602
+
+
+async def test_arguments_that_are_not_an_object_are_invalid_params() -> None:
+    reply = await create_server().handle(request("tools/call", {"name": "list_spools", "arguments": [1]}), READER)
+    assert reply["error"]["code"] == -32602
