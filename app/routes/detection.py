@@ -1,4 +1,6 @@
 import asyncio
+import os
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -6,9 +8,10 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from app.detection_backends import is_detection_configured, sends_frames_away
-from app.detection_dataset import build_dataset_archive
+from app.detection_dataset import write_dataset_archive
 from app.detection_settings import InvalidDetectionSettingsError, build_detection_settings
 from app.routes.dependencies import AppSettings, Database, EventHub, UploadsDirectory
 from app.threshold_tuning import suggest_threshold
@@ -105,13 +108,20 @@ def _frame_reader(uploads_dir: Path) -> Callable[[int], bytes | None]:
     return read_frame
 
 
+def _write_dataset_file(alerts: list[dict[str, Any]], uploads_dir: Path) -> str:
+    with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as destination:
+        write_dataset_archive(alerts, _frame_reader(uploads_dir), destination)
+        return destination.name
+
+
 @router.get("/dataset")
 async def download_dataset(database: Database, uploads_dir: UploadsDirectory) -> Response:
     """The labelled alerts with their frames, for training a detector of the owner's own."""
-    alerts = await database.list_detection_alerts(limit=100_000)
-    archive = await asyncio.to_thread(build_dataset_archive, alerts, _frame_reader(uploads_dir))
-    return Response(
-        archive,
+    alerts = await database.list_dataset_alerts()
+    path = await asyncio.to_thread(_write_dataset_file, alerts, uploads_dir)
+    return FileResponse(
+        path,
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="hoard-detection-dataset.zip"'},
+        background=BackgroundTask(os.unlink, path),
     )

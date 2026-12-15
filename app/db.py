@@ -542,6 +542,16 @@ class Database:
             ) as cursor:
                 return [_read_detection_alert(row) for row in await cursor.fetchall()]
 
+    async def list_dataset_alerts(self) -> list[dict[str, Any]]:
+        """The labelled alerts that kept a frame, newest first: what a training dataset is made of."""
+        async with self.open_connection() as connection:
+            connection.row_factory = aiosqlite.Row
+            async with connection.execute(
+                "SELECT * FROM detection_alerts WHERE verdict IS NOT NULL AND has_frame = 1 "
+                "ORDER BY created_at DESC, id DESC"
+            ) as cursor:
+                return [_read_detection_alert(row) for row in await cursor.fetchall()]
+
     async def list_labelled_detection_scores(self, limit: int = 500) -> list[dict[str, Any]]:
         """The verdict and the score of the newest labelled alerts, newest first, without reading the detections."""
         async with self.open_connection() as connection:

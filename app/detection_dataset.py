@@ -4,7 +4,7 @@ import csv
 import io
 import zipfile
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import IO, Any
 
 HEADER = ["id", "file", "label", "score", "print", "created_at"]
 # What the frame shows: a real alert shows a failure, a false alarm shows a print that is fine.
@@ -15,11 +15,13 @@ def _frame_file(alert_id: int) -> str:
     return f"frames/{alert_id}.jpg"
 
 
-def build_dataset_archive(alerts: Sequence[dict[str, Any]], read_frame: Callable[[int], bytes | None]) -> bytes:
-    """A zip with labels.csv and a folder of frames. Alerts without a verdict or without a frame are left out."""
+def write_dataset_archive(
+    alerts: Sequence[dict[str, Any]], read_frame: Callable[[int], bytes | None], destination: IO[bytes]
+) -> None:
+    """Writes a zip with labels.csv and a folder of frames. Alerts without a verdict or a frame are left out.
+    Only one frame is held in memory at a time."""
     rows: list[list[Any]] = []
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_STORED) as archive:
         for alert in alerts:
             frame = read_frame(alert["id"]) if alert["has_frame"] and alert["verdict"] else None
             if frame is None:
@@ -38,4 +40,9 @@ def build_dataset_archive(alerts: Sequence[dict[str, Any]], read_frame: Callable
         labels = io.StringIO()
         csv.writer(labels, lineterminator="\n").writerows([HEADER, *rows])
         archive.writestr("labels.csv", labels.getvalue())
+
+
+def build_dataset_archive(alerts: Sequence[dict[str, Any]], read_frame: Callable[[int], bytes | None]) -> bytes:
+    buffer = io.BytesIO()
+    write_dataset_archive(alerts, read_frame, buffer)
     return buffer.getvalue()
