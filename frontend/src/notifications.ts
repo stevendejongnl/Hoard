@@ -26,12 +26,22 @@ function postJson(environment: PushEnvironment, url: string, body: unknown): Pro
   return environment.requestJson(url, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
 }
 
+type Send = (url: string, requestOptions?: RequestInit) => Promise<Response>
+
+export function requestJsonFromServer(
+  url: string,
+  requestOptions?: RequestInit,
+  send: Send = fetch,
+): Promise<{ key?: string }> {
+  return send(url, requestOptions).then((reply) => reply.json())
+}
+
 export const browserPushEnvironment: PushEnvironment = {
   supportsPush: () => 'serviceWorker' in navigator && 'PushManager' in window,
   supportsServiceWorker: () => 'serviceWorker' in navigator,
   requestPermission: () => Notification.requestPermission(),
   readRegistration: () => navigator.serviceWorker.ready,
-  requestJson: (url, requestOptions) => fetch(url, requestOptions).then((reply) => reply.json()),
+  requestJson: (url, requestOptions) => requestJsonFromServer(url, requestOptions),
   registerWorker: (path) => navigator.serviceWorker.register(path),
 }
 
