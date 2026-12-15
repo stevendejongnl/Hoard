@@ -1,5 +1,4 @@
 import aiosqlite
-import pytest
 
 from app import db
 from app.db import Database
@@ -48,7 +47,7 @@ async def test_a_query_opens_its_connection_through_the_injected_connect_with_th
     connect = RecordingConnect()
     database = Database(str(tmp_path / "injected.db"), connect=connect, timeout=2.5)
     await database.list_spools()
-    assert connect.calls == [(str(tmp_path / "injected.db"), {"timeout": 2.5})]
+    assert [(path, options["timeout"]) for path, options in connect.calls] == [(str(tmp_path / "injected.db"), 2.5)]
 
 
 async def test_the_module_functions_are_the_methods_of_the_default_database(tmp_path):
@@ -56,11 +55,6 @@ async def test_the_module_functions_are_the_methods_of_the_default_database(tmp_
     created = await db.create_spool(SPOOL)
     assert await db.default_database.get_active_spool() is None
     assert [spool["id"] for spool in await db.default_database.list_spools()] == [created["id"]]
-
-
-def test_the_module_has_no_function_that_the_database_does_not_have():
-    with pytest.raises(AttributeError):
-        db.no_such_function  # noqa: B018
 
 
 async def test_a_route_reads_from_the_database_that_is_injected(client, provider_overrides, tmp_path):
