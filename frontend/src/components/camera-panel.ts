@@ -31,6 +31,7 @@ const RATE_REFRESH_MILLISECONDS = 5000
 /** a measured rate below this part of the target is shown as a problem */
 const LOW_RATE_RATIO = 0.7
 const JPEG_QUALITY = 0.92
+const REVOKE_DELAY_MILLISECONDS = 1000
 const LOW_RATE_TEXT = 'The camera sends fewer frames than its target'
 /** a press on these is not the start of a drag of the picture */
 const CAMERA_CONTROLS = 'button, .camera-view-menu'
@@ -56,15 +57,7 @@ function formatSnapshotTime(time: Date): string {
   return `${date}-${pad(time.getHours())}-${pad(time.getMinutes())}-${pad(time.getSeconds())}`
 }
 
-/** Saves the picture of the camera turned and flipped as it is shown, as a JPEG named after the camera and the time. */
-export async function downloadSnapshot(
-  webcam: Webcam,
-  orientation: EffectiveOrientation,
-  fetchPicture: (address: string) => Promise<Response> = (address) => fetch(address),
-  createBitmap: (blob: Blob) => Promise<ImageBitmap> = (blob) => createImageBitmap(blob),
-): Promise<void> {
-  const response = await fetchPicture(webcam.snapshot_url)
-  const picture = await createBitmap(await response.blob())
+function drawPicture(picture: ImageBitmap, orientation: EffectiveOrientation): HTMLCanvasElement {
   const plan = createSnapshotPlan(picture.width, picture.height, orientation)
   const canvas = document.createElement('canvas')
   canvas.width = plan.width
@@ -75,13 +68,36 @@ export async function downloadSnapshot(
   context.scale(plan.scaleX, plan.scaleY)
   context.rotate(plan.radians)
   context.drawImage(picture, -picture.width / 2, -picture.height / 2)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY))
-  if (!blob) throw new Error('The picture cannot be saved in this browser')
+  return canvas
+}
+
+/** Saves the picture of the camera turned and flipped as it is shown, as a JPEG named after the camera and the time. */
+export async function downloadSnapshot(
+  webcam: Webcam,
+  orientation: EffectiveOrientation,
+  fetchPicture: (address: string) => Promise<Response> = (address) => fetch(address),
+  createBitmap: (blob: Blob) => Promise<ImageBitmap> = (blob) => createImageBitmap(blob),
+): Promise<void> {
+  const response = await fetchPicture(webcam.snapshot_url)
+  if (!response.ok) throw new Error('The camera did not give a picture')
+  const picture = await createBitmap(await response.blob())
+  try {
+    const canvas = drawPicture(picture, orientation)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY))
+    if (!blob) throw new Error('The picture cannot be saved in this browser')
+    saveBlob(blob, `${webcam.name}-${formatSnapshotTime(new Date())}.jpg`)
+  } finally {
+    picture.close()
+  }
+}
+
+/** Starts the download, and frees the address in a later task so the browser can still read it. */
+function saveBlob(blob: Blob, fileName: string): void {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
-  link.download = `${webcam.name}-${formatSnapshotTime(new Date())}.jpg`
+  link.download = fileName
   link.click()
-  URL.revokeObjectURL(link.href)
+  setTimeout(() => URL.revokeObjectURL(link.href), REVOKE_DELAY_MILLISECONDS)
 }
 
 /** The storage of this browser, or one that forgets when the browser blocks it. */
@@ -250,6 +266,7 @@ export class CameraPanel extends LitElement {
   private failStream(): void {
     this.hasStreamFailed = true
     this.isShowingLastFrame = this.hasLastFrame
+    this.cancelRetry?.()
     this.cancelRetry = this.waitBeforeRetry(() => this.reconnect(), reconnectDelayMilliseconds(this.failureCount))
     this.failureCount += 1
   }
@@ -266,6 +283,7 @@ export class CameraPanel extends LitElement {
   private async refreshWebcams(): Promise<void> {
     try {
       this.webcams = (await this.loadWebcams()).filter((webcam) => webcam.enabled !== false)
+      if (this.activeIndex >= this.webcams.length) this.activeIndex = 0
     } catch {
       // the cameras stay as they are: a failed refresh is not a reason to hide the picture
     }
