@@ -218,7 +218,9 @@ async def test_assigning_a_spool_uses_the_average_power_when_there_is_no_energy_
     assert (written["avg_watts"], written["cost_electricity"]) == (100.0, 0.025)
 
 
-async def test_assigning_a_spool_still_succeeds_when_the_cost_recalculation_fails(client: AsyncClient, monkeypatch):
+async def test_assigning_a_spool_keeps_the_link_and_flags_the_costs_as_pending_when_the_recalculation_fails(
+    client: AsyncClient, monkeypatch
+):
     spool = await db.create_spool(SPOOL)
     influx = FakeInflux()
     install_fakes(
@@ -228,9 +230,21 @@ async def test_assigning_a_spool_still_succeeds_when_the_cost_recalculation_fail
         home_assistant=FakeHomeAssistant(),
     )
     response = await client.patch("/api/history/a/spool", json={"spool_id": spool["id"]})
-    assert response.json() == {"job_id": "a", "spool_id": spool["id"]}
+    assert response.json() == {"job_id": "a", "spool_id": spool["id"], "costs_pending": True}
     assert influx.written == []
     assert (await db.get_print_spool("a"))["spool_id"] == spool["id"]
+
+
+async def test_recalculating_is_a_502_when_the_cost_recalculation_fails(client: AsyncClient, monkeypatch):
+    spool = await db.create_spool(SPOOL)
+    await db.link_print_spool("a", spool["id"], 10.0)
+    install_fakes(
+        monkeypatch,
+        moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}),
+        influx=FakeInflux(),
+        home_assistant=FakeHomeAssistant(),
+    )
+    assert (await client.post("/api/history/a/recalculate")).status_code == 502
 
 
 async def test_recalculating_without_a_spool_is_a_400(client: AsyncClient, monkeypatch):
