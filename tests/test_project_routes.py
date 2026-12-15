@@ -98,13 +98,24 @@ async def test_refreshing_a_print_only_touches_the_given_project(client: AsyncCl
     assert (await client.get(f"/api/projects/{second}")).json()["total_duration_s"] == 3600.0
 
 
-async def test_refreshing_without_a_printer_stores_empty_stats(client: AsyncClient, monkeypatch):
+async def test_refreshing_without_a_printer_is_a_502_and_keeps_the_stored_stats(client: AsyncClient, monkeypatch):
+    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+    project_id = await create_project(client)
+    await client.post(f"/api/projects/{project_id}/prints", json={"job_id": "a"})
     install_fakes(
         monkeypatch, moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}), influx=FakeInflux()
     )
+    response = await client.patch(f"/api/projects/{project_id}/prints/a/refresh")
+    assert response.status_code == 502
+    detail = (await client.get(f"/api/projects/{project_id}")).json()
+    assert detail["total_duration_s"] == 3600.0
+
+
+async def test_refreshing_a_print_that_is_not_linked_is_a_404(client: AsyncClient, monkeypatch):
+    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
     project_id = await create_project(client)
-    body = (await client.patch(f"/api/projects/{project_id}/prints/a/refresh")).json()
-    assert body == {"job_id": "a", "duration_s": None, "filament_g": None, "cost_total": None}
+    response = await client.patch(f"/api/projects/{project_id}/prints/unknown/refresh")
+    assert response.status_code == 404
 
 
 async def test_a_missing_project_is_a_404_for_get_update_and_delete(client: AsyncClient):
