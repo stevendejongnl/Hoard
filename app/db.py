@@ -301,28 +301,22 @@ async def _fetch_project_totals(connection: aiosqlite.Connection, project_id: in
     return dict(row) if row else None
 
 
-async def _fetch_file_with_stats(connection: aiosqlite.Connection, file_row: dict[str, Any]) -> dict[str, Any]:
-    async with connection.execute(
-        """SELECT COALESCE(COUNT(id), 0) AS print_count,
-                  SUM(duration_s)         AS total_duration_s,
-                  SUM(cost_total)          AS total_cost,
-                  SUM(filament_g)          AS total_filament_g
-           FROM project_prints WHERE project_file_id = ?""",
-        (file_row["id"],),
-    ) as cursor:
-        stats = await cursor.fetchone()
-    if stats is None:
-        return file_row
-    return {**file_row, **dict(stats)}
-
-
 async def _fetch_project_files(connection: aiosqlite.Connection, project_id: int) -> list[dict[str, Any]]:
+    """The files of a project, each with the totals of the prints made from it, in one query."""
     async with connection.execute(
-        "SELECT * FROM project_files WHERE project_id = ? ORDER BY id",
+        """SELECT f.*,
+                  COALESCE(COUNT(pp.id), 0) AS print_count,
+                  SUM(pp.duration_s)         AS total_duration_s,
+                  SUM(pp.cost_total)          AS total_cost,
+                  SUM(pp.filament_g)          AS total_filament_g
+           FROM project_files f
+           LEFT JOIN project_prints pp ON pp.project_file_id = f.id
+           WHERE f.project_id = ?
+           GROUP BY f.id
+           ORDER BY f.id""",
         (project_id,),
     ) as cursor:
-        file_rows = [dict(row) for row in await cursor.fetchall()]
-    return [await _fetch_file_with_stats(connection, file_row) for file_row in file_rows]
+        return [dict(row) for row in await cursor.fetchall()]
 
 
 def _parse_link_meta(link: dict[str, Any]) -> dict[str, Any]:
