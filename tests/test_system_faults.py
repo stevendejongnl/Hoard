@@ -1,6 +1,9 @@
+import asyncio
 from typing import Any
 
-from app.system_faults import check_system_faults, detect_faults
+import pytest
+
+from app.system_faults import check_system_faults, detect_faults, watch_system_faults
 
 HEALTHY: dict[str, Any] = {
     "reachable": True,
@@ -84,47 +87,105 @@ def test_a_stepper_driver_fault_flag_is_a_fault_but_ordinary_status_is_not():
     assert keys == ["driver.tmc2209 stepper_x.ot", "driver.tmc2209 stepper_x.s2ga"]
 
 
-async def test_the_watcher_stores_the_faults_and_announces_how_many_are_active():
-    stored: list[tuple[list[dict[str, Any]], int]] = []
-    announced: list[tuple[str, Any]] = []
+class RecordingDatabase:
+    def __init__(self, failures: int = 0) -> None:
+        self.failures = failures
+        self.stored: list[tuple[list[dict[str, Any]], int]] = []
+        self.pruned = 0
 
-    class FakeDatabase:
-        async def record_system_faults(self, faults: list[dict[str, Any]], now: int) -> None:
-            stored.append((faults, now))
+    async def record_system_faults(self, faults: list[dict[str, Any]], now: int) -> None:
+        if self.failures:
+            self.failures -= 1
+            raise RuntimeError("database locked")
+        self.stored.append((faults, now))
 
-        async def prune_system_faults(self) -> None:
-            return None
+    async def prune_system_faults(self) -> None:
+        self.pruned += 1
 
-    class FakeHub:
-        async def broadcast(self, kind: str, data: Any) -> None:
-            announced.append((kind, data))
 
+class RecordingHub:
+    def __init__(self) -> None:
+        self.announced: list[tuple[str, Any]] = []
+
+    async def broadcast(self, kind: str, data: Any) -> None:
+        self.announced.append((kind, data))
+
+
+class UnreachableMoonraker:
+    async def get(self, path: str, **params: Any) -> Any:
+        raise ConnectionError("printer is off")
+
+
+class StopAfter:
+    """A sleep that records the waits and cancels the watcher after a number of rounds."""
+
+    def __init__(self, rounds: int) -> None:
+        self.rounds = rounds
+        self.waits: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        if len(self.waits) >= self.rounds:
+            raise asyncio.CancelledError
+
+
+def readings_of(readings: dict[str, Any]):
     async def read_readings() -> dict[str, Any]:
-        return {"reachable": False}
+        return readings
 
-    await check_system_faults(read_readings, FakeDatabase(), FakeHub(), clock=lambda: 500.0)
-    assert [fault["key"] for fault in stored[0][0]] == ["host.unreachable"]
-    assert stored[0][1] == 500
-    assert announced == [("system_faults", {"active_count": 1})]
+    return read_readings
+
+
+async def test_the_watcher_stores_the_faults_and_announces_how_many_are_active():
+    database, hub = RecordingDatabase(), RecordingHub()
+    await check_system_faults(readings_of({"reachable": False}), database, hub, clock=lambda: 500.0)
+    assert [fault["key"] for fault in database.stored[0][0]] == ["host.unreachable"]
+    assert database.stored[0][1] == 500
+    assert database.pruned == 1
+    assert hub.announced == [("system_faults", {"active_count": 1})]
+
+
+async def test_the_faults_from_other_sources_are_stored_and_counted_with_the_detected_ones():
+    database, hub = RecordingDatabase(), RecordingHub()
+    extra = [{"key": "detector.stale", "severity": "warning", "source": "Detector", "title": "Stale", "detail": ""}]
+    await check_system_faults(readings_of(HEALTHY), database, hub, read_extra_faults=lambda: extra)
+    assert [fault["key"] for fault in database.stored[0][0]] == ["detector.stale"]
+    assert hub.announced == [("system_faults", {"active_count": 1})]
 
 
 async def test_the_watcher_leaves_out_the_klipper_faults_while_the_power_off_is_expected():
-    stored: list[list[dict[str, Any]]] = []
+    database, hub = RecordingDatabase(), RecordingHub()
+    shutdown = {**HEALTHY, "printer_info": {"state": "shutdown", "state_message": "Lost communication with MCU"}}
+    await check_system_faults(readings_of(shutdown), database, hub, is_expected_off=lambda: True)
+    await check_system_faults(readings_of(shutdown), database, hub, is_expected_off=lambda: False)
+    assert [[fault["key"] for fault in faults] for faults, _now in database.stored] == [[], ["klipper.shutdown"]]
 
-    class FakeDatabase:
-        async def record_system_faults(self, faults: list[dict[str, Any]], now: int) -> None:
-            stored.append(faults)
 
-        async def prune_system_faults(self) -> None:
-            return None
+async def test_the_loop_checks_the_host_again_after_every_interval():
+    database, hub, sleep = RecordingDatabase(), RecordingHub(), StopAfter(rounds=2)
+    with pytest.raises(asyncio.CancelledError):
+        await watch_system_faults(
+            interval=60,
+            moonraker_client=UnreachableMoonraker(),
+            database=database,
+            event_hub=hub,
+            sleep=sleep,
+            is_expected_off=lambda: False,
+        )
+    assert sleep.waits == [60, 60]
+    assert [[fault["key"] for fault in faults] for faults, _now in database.stored] == [["host.unreachable"]] * 2
 
-    class FakeHub:
-        async def broadcast(self, kind: str, data: Any) -> None:
-            return None
 
-    async def read_readings() -> dict[str, Any]:
-        return {**HEALTHY, "printer_info": {"state": "shutdown", "state_message": "Lost communication with MCU"}}
-
-    await check_system_faults(read_readings, FakeDatabase(), FakeHub(), is_expected_off=lambda: True)
-    await check_system_faults(read_readings, FakeDatabase(), FakeHub(), is_expected_off=lambda: False)
-    assert [[fault["key"] for fault in faults] for faults in stored] == [[], ["klipper.shutdown"]]
+async def test_a_failing_check_is_logged_and_the_loop_goes_on_with_the_next_round():
+    database, hub, sleep = RecordingDatabase(failures=1), RecordingHub(), StopAfter(rounds=2)
+    with pytest.raises(asyncio.CancelledError):
+        await watch_system_faults(
+            interval=60,
+            moonraker_client=UnreachableMoonraker(),
+            database=database,
+            event_hub=hub,
+            sleep=sleep,
+            is_expected_off=lambda: False,
+        )
+    assert len(database.stored) == 1
+    assert hub.announced == [("system_faults", {"active_count": 1})]
