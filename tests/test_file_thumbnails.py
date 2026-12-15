@@ -79,3 +79,19 @@ async def test_a_thumbnail_download_that_cannot_connect_is_not_cached_as_missing
     override_provider(monkeypatch, provide_printer_client_factory, refusing_client_factory())
     await client.get("/api/files/thumbnail?filename=a.gcode")
     assert cache.find("a.gcode") is None
+
+
+async def test_a_thumbnail_cache_keeps_at_most_the_given_number_of_entries():
+    cache = ThumbnailCache(clock=lambda: 0.0, max_entries=2)
+    for name in ("a.gcode", "b.gcode", "c.gcode"):
+        cache.store(name, PNG)
+    assert [cache.find(name) is not None for name in ("a.gcode", "b.gcode", "c.gcode")] == [False, True, True]
+
+
+async def test_a_thumbnail_cache_drops_expired_entries_when_it_stores():
+    now = [0.0]
+    cache = ThumbnailCache(clock=lambda: now[0], max_entries=10)
+    cache.store("old.gcode", PNG)
+    now[0] = 3601.0
+    cache.store("new.gcode", PNG)
+    assert cache.size() == 1
