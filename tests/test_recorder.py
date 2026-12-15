@@ -29,8 +29,10 @@ class FakeMoonraker:
         self.journal = journal
         self.metadata: dict[str, Any] | Exception = {"filament_weight_total": 10.0}
         self.history_jobs: list[dict[str, Any]] | Exception = []
+        self.metadata_requests = 0
 
     async def get_file_metadata(self, filename: str) -> dict[str, Any]:
+        self.metadata_requests += 1
         if isinstance(self.metadata, Exception):
             raise self.metadata
         return self.metadata

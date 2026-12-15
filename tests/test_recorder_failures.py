@@ -40,3 +40,26 @@ async def test_a_failing_history_handler_is_logged_and_does_not_break_the_drain(
         )
         await recorder.drain_history_tasks()
     assert "finish exploded" in caplog.text
+
+
+class DatabaseThatCharges(FakeDatabase):
+    async def note_print_start(self, job_id, spool_id):
+        self.journal.record("db.note_print_start", job_id, spool_id)
+
+    async def charge_print(self, job_id, grams):
+        self.journal.record("db.charge_print", job_id, grams)
+        return False
+
+
+async def test_a_completed_print_asks_for_the_metadata_of_its_file_once() -> None:
+    world = World()
+    world.database = DatabaseThatCharges(world.journal)
+    await build_recorder(world).finish_print(completed_job())
+    assert world.moonraker.metadata_requests == 1
+
+
+async def test_a_print_that_was_cancelled_asks_for_no_metadata() -> None:
+    world = World()
+    world.database = DatabaseThatCharges(world.journal)
+    await build_recorder(world).finish_print(completed_job(status="cancelled"))
+    assert world.moonraker.metadata_requests == 0
