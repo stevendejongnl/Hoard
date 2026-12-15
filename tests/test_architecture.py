@@ -221,3 +221,10 @@ def test_no_module_outside_the_root_creates_or_imports_a_home_assistant_instance
     imported = modules_outside_the_root_that(lambda tree: imports_a_module_from_the_app_package(tree, "home_assistant"))
     assert created == set()
     assert imported == set()
+
+
+def test_no_module_outside_the_root_creates_or_imports_an_influx_instance():
+    created = modules_outside_the_root_that(lambda tree: module_level_instances(tree, ("InfluxClient",)))
+    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.influx.influx",)))
+    assert created == set()
+    assert imported == set()
