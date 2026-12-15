@@ -110,3 +110,38 @@ async def test_init_disables_caching_when_the_connection_fails():
 async def test_init_needs_the_url_and_does_not_read_it_from_the_settings():
     with pytest.raises(TypeError):
         await cache.init(connect=lambda url, **options: FakeRedis())
+
+
+class PingFailingRedis(FakeRedis):
+    def __init__(self):
+        super().__init__()
+        self.closed = False
+
+    async def ping(self):
+        raise ConnectionError("down")
+
+    async def aclose(self):
+        self.closed = True
+
+
+class PatternRecordingRedis(FakeRedis):
+    def __init__(self):
+        super().__init__()
+        self.patterns: list[str] = []
+
+    async def scan_iter(self, pattern):
+        self.patterns.append(pattern)
+        return
+        yield
+
+
+async def test_init_closes_the_client_when_the_ping_fails():
+    fake = PingFailingRedis()
+    await cache.init(url="redis://example:1", connect=lambda url, **options: fake)
+    assert fake.closed
+
+
+async def test_invalidate_prefix_escapes_glob_characters_of_the_prefix():
+    fake = PatternRecordingRedis()
+    await cache.invalidate_prefix("a*b?c[d]", client=fake)
+    assert fake.patterns == ["a\\*b\\?c\\[d\\]*"]
