@@ -35,7 +35,7 @@ function formatLocalClockTime(date: Date): string {
 }
 
 /** The page element for a route; unknown routes show the dashboard. */
-function renderPageForRoute(route: string): TemplateResult {
+export function renderPageForRoute(route: string): TemplateResult {
   if (route === '/history') return html`<history-page></history-page>`
   if (route === '/spools') return html`<spools-page></spools-page>`
   if (route === '/control') return html`<control-page></control-page>`

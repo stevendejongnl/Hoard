@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { html } from 'lit'
 import './hoard-app'
+import { renderPageForRoute } from './hoard-app'
 import type { HoardApp } from './hoard-app'
 import type { ServerSentEventPayload } from '../server-sent-events-client'
 
@@ -180,5 +181,24 @@ describe('the links to the web clients of the printer host', () => {
   it('has the Klipper banner under the top bar', async () => {
     const element = await createHoardApp(new FakeEnvironment())
     expect(element.querySelector('klipper-banner')).not.toBeNull()
+  })
+})
+
+describe('the route table', () => {
+  const cases: [string, string][] = [
+    ['/', 'dashboard-page'],
+    ['/history', 'history-page'],
+    ['/spools', 'spools-page'],
+    ['/control', 'control-page'],
+    ['/system', 'system-page'],
+    ['/detections', 'detections-page'],
+    ['/projects', 'projects-page'],
+    ['/projects/12', 'project-detail-page'],
+    ['/prints/7', 'print-detail-page'],
+    ['/nowhere', 'dashboard-page'],
+  ]
+
+  it.each(cases)('shows %s as %s', (route, tag) => {
+    expect(renderPageForRoute(route).strings.join('')).toBe(`<${tag}></${tag}>`)
   })
 })
