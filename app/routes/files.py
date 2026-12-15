@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from app.config import settings
+from app.file_names import EmptyFileNameError
 from app.gcode_thumbnail import extract_thumbnail_png, inject_thumbnails
 from app.gcode_upload import GcodeUploadRequest, fingerprint
 from app.moonraker import MoonrakerClient
@@ -175,6 +176,8 @@ async def _read_embedded_thumbnail(moonraker: MoonrakerClient, filename: str) ->
         if exc.response.status_code == 404:
             raise HTTPException(404, "File not found on printer") from exc
         raise HTTPException(502, f"Moonraker error {exc.response.status_code}") from exc
+    except EmptyFileNameError:
+        raise
     except Exception as exc:
         log.warning("Gcode fallback failed for %s: %s", filename, exc)
         raise ThumbnailReadFailedError(str(exc)) from exc

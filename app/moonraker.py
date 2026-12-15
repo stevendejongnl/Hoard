@@ -11,6 +11,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.protocol import State
 
 from app.config import settings
+from app.file_names import convert_file_name
 from app.moonraker_connection import CONNECT_TIMEOUT_SECONDS, ConnectionBreaker, GuardedTransport
 
 log = logging.getLogger(__name__)
@@ -23,10 +24,8 @@ TRANSFER_TIMEOUT = httpx.Timeout(300, connect=CONNECT_TIMEOUT_SECONDS)
 
 
 def build_file_url(moonraker_url: str, root: str, name: str) -> str:
-    """The URL of a file under a printer root, with every path segment encoded and no way out of the root."""
-    segments = name.split("/")
-    if ".." in segments:
-        raise ValueError(f"File name leaves the {root} folder: {name!r}")
+    """The URL of a file under a printer root: the name is converted to stay inside it, every segment is encoded."""
+    segments = convert_file_name(name).split("/")
     encoded = "/".join(quote(segment, safe="") for segment in segments)
     return f"{moonraker_url}/server/files/{root}/{encoded}"
 

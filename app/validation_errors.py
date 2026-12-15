@@ -9,6 +9,8 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.file_names import EmptyFileNameError
+
 VALUE_ERROR_PREFIX = "Value error, "
 LOCATION_PREFIXES = ("body", "query", "path")
 RANGE_CHECKS = {
@@ -65,3 +67,9 @@ async def refuse_invalid_request(_request: Request, failure: Exception) -> JSONR
     if not isinstance(failure, RequestValidationError):
         raise failure
     return JSONResponse({"detail": explain_validation_errors(failure.errors())}, status_code=422)
+
+
+async def refuse_empty_file_name(_request: Request, failure: Exception) -> JSONResponse:
+    if not isinstance(failure, EmptyFileNameError):
+        raise failure
+    return JSONResponse({"detail": str(failure)}, status_code=400)

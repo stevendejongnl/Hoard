@@ -11,6 +11,7 @@ APP_DIRECTORY = Path(__file__).resolve().parent.parent / "app"
 
 # Modules with the rules of the domain only: no web framework, no HTTP client, no database driver, no routes.
 PURE_MODULES = (
+    "file_names",
     "frame_rate",
     "gcode_meta",
     "power_sequence",

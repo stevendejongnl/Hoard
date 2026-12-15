@@ -19,6 +19,7 @@ from app.config import settings
 from app.control_access import control_access
 from app.db import Database, default_database
 from app.detection_setup import build_detection_monitor
+from app.file_names import EmptyFileNameError
 from app.influx import influx
 from app.mcp.api_request import InProcessApi
 from app.mcp.catalog import build_tool_definitions
@@ -55,7 +56,7 @@ from app.routes import (
 )
 from app.routes.projects import enrich_existing_links
 from app.server_sent_events import hub
-from app.validation_errors import refuse_invalid_request
+from app.validation_errors import refuse_empty_file_name, refuse_invalid_request
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
@@ -274,6 +275,7 @@ def create_app(app_settings: Any = settings) -> FastAPI:
     app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings, database))
     app.state.database = database
     app.add_exception_handler(RequestValidationError, refuse_invalid_request)
+    app.add_exception_handler(EmptyFileNameError, refuse_empty_file_name)
     for router in _ROUTERS:
         app.include_router(router)
     app.include_router(create_mcp_router(_create_mcp_server_provider(app), _create_client_reader(app_settings)))
