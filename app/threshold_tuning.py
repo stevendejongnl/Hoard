@@ -37,5 +37,7 @@ def suggest_threshold(alerts: list[dict[str, Any]], current: float) -> Threshold
         return None
     if real and max(false_alarms) >= min(real):
         return None
+    if not real and max(false_alarms) >= CAP:
+        return None
     suggestion = _between(max(false_alarms), min(real)) if real else _above(max(false_alarms))
     return None if abs(suggestion.threshold - current) < MARGIN else suggestion
