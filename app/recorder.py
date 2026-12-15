@@ -335,11 +335,18 @@ class PrintRecorder:
             return response.content
 
     def _save_snapshot(self, job_id: str, image_bytes: bytes) -> str:
-        filename = f"webcam_{int(self._epoch_seconds())}.jpg"
+        if job_id in ("", ".", "..") or Path(job_id).name != job_id:
+            raise ValueError(f"not a job id for a photo directory: {job_id!r}")
         photo_directory = Path(self._settings.database_path).parent / "photos" / job_id
         photo_directory.mkdir(parents=True, exist_ok=True)
+        filename = self._free_snapshot_name(photo_directory)
         (photo_directory / filename).write_bytes(image_bytes)
         return filename
+
+    def _free_snapshot_name(self, photo_directory: Path) -> str:
+        stem = f"webcam_{int(self._epoch_seconds())}"
+        candidates = [f"{stem}.jpg"] + [f"{stem}_{counter}.jpg" for counter in range(2, 1000)]
+        return next(name for name in candidates if not (photo_directory / name).exists())
 
     # ── Reconcile ─────────────────────────────────────────────────────────────
 
