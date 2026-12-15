@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCENT_COLOR_STORAGE_KEY, createAccentTheme, isValidAccentColor } from './accent-theme'
+import { ACCENT_COLOR_STORAGE_KEY, createAccentTheme, findAccentStorage, isValidAccentColor } from './accent-theme'
 import type { AccentStorage } from './accent-theme'
 import { DEFAULT_ACCENT_COLOR } from './theme'
 
@@ -132,5 +132,22 @@ describe('restoreAccentColor', () => {
     const { theme, rootElement } = createTheme()
     theme.restoreAccentColor()
     expect(rootElement.style.getPropertyValue('--accent')).toBe(DEFAULT_ACCENT_COLOR)
+  })
+})
+
+describe('findAccentStorage', () => {
+  it('gives the storage of the browser when it can be read', () => {
+    const storage = { getItem: () => 'x', setItem: () => undefined, removeItem: () => undefined }
+    expect(findAccentStorage(() => storage)).toBe(storage)
+  })
+
+  it('gives a storage that remembers for this session when the browser blocks it', () => {
+    const storage = findAccentStorage(() => {
+      throw new Error('blocked')
+    })
+    storage.setItem('accent', '#ff0000')
+    expect(storage.getItem('accent')).toBe('#ff0000')
+    storage.removeItem('accent')
+    expect(storage.getItem('accent')).toBeNull()
   })
 })

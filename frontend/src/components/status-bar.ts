@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { createAccentTheme, isValidAccentColor } from '../accent-theme'
+import { createAccentTheme, findAccentStorage, isValidAccentColor } from '../accent-theme'
 import type { ConnectionStatus } from '../server-sent-events-client'
 import { sseClient } from '../sse'
 import { DEFAULT_ACCENT_COLOR, normalizeHexadecimalColor } from '../theme'
@@ -58,7 +58,7 @@ export class StatusBar extends LitElement {
 
   /** where the accent color is applied and stored; tests pass a fake */
   @property({ attribute: false }) accentTheme: AccentColorSettings = createAccentTheme({
-    storage: window.localStorage,
+    storage: findAccentStorage(),
     rootElement: document.documentElement,
   })
 

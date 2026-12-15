@@ -9,6 +9,20 @@ export interface AccentStorage {
   removeItem(key: string): void
 }
 
+/** The storage of this browser, or one that forgets when the browser blocks it. */
+export function findAccentStorage(readStorage: () => AccentStorage = () => window.localStorage): AccentStorage {
+  try {
+    return readStorage()
+  } catch {
+    const values = new Map<string, string>()
+    return {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => void values.set(key, value),
+      removeItem: (key) => void values.delete(key),
+    }
+  }
+}
+
 export interface AccentThemeDependencies {
   storage: AccentStorage
   rootElement: HTMLElement
