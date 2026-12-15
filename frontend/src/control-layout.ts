@@ -126,7 +126,9 @@ export function shiftCard(
   filter: CardFilter = 'all',
 ): ControlLayout {
   const neighbours = listVisibleCards(layout, filter)
-  const neighbour = neighbours[neighbours.indexOf(key) + direction]
+  const position = neighbours.indexOf(key)
+  if (position === -1) return layout
+  const neighbour = neighbours[position + direction]
   if (neighbour === undefined) return layout
   const without = layout.order.filter((item) => item !== key)
   const at = without.indexOf(neighbour) + (direction === 1 ? 1 : 0)
