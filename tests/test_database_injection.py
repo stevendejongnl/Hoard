@@ -69,3 +69,15 @@ async def test_a_route_reads_from_the_database_that_is_injected(client, monkeypa
     override_provider(monkeypatch, provide_database, other)
     response = await client.get("/api/spools")
     assert [spool["brand"] for spool in response.json()] == ["eSUN"]
+
+
+async def test_init_db_gives_the_default_database_the_injected_connect(tmp_path):
+    path = str(tmp_path / "default-connect.db")
+    connect = RecordingConnect()
+    try:
+        await db.init_db(path, connect)
+        calls_after_init = len(connect.calls)
+        await db.list_spools()
+        assert len(connect.calls) == calls_after_init + 1
+    finally:
+        await db.init_db(path)
