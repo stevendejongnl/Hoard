@@ -247,3 +247,52 @@ def test_no_module_imports_the_settings_instance_of_the_config_module():
 def test_the_config_module_has_no_module_level_settings_instance():
     tree = parse_module(APP_DIRECTORY / "config.py")
     assert module_level_instances(tree, ("Settings",)) == []
+
+
+# The spools context: its domain is pure, and the rest of the app reaches it only through its contracts.
+SPOOLS_DIRECTORY = APP_DIRECTORY / "spools"
+FORBIDDEN_FOR_A_DOMAIN = ("fastapi", "starlette", "pydantic", "httpx", "aiosqlite", "sqlite3", "app.routes")
+
+
+def modules_in(directory: Path) -> list[Path]:
+    return sorted(path for path in directory.rglob("*.py") if path.name != "__init__.py")
+
+
+def test_the_rules_see_a_module_of_another_context_in_source_text():
+    assert imports_any(ast.parse("from app.spools.domain.filament import MM_TO_GRAMS\n"), ("app.spools",))
+    assert not imports_any(ast.parse("from app.spools_other import x\n"), ("app.spools",))
+
+
+def test_the_spools_domain_has_modules():
+    assert modules_in(SPOOLS_DIRECTORY / "domain")
+
+
+def test_the_spools_domain_imports_no_framework_client_driver_or_route():
+    found = [
+        path.name
+        for path in modules_in(SPOOLS_DIRECTORY / "domain")
+        if imports_any(parse_module(path), FORBIDDEN_FOR_A_DOMAIN)
+    ]
+    assert found == []
+
+
+def test_the_spools_application_imports_no_framework_client_driver_or_infrastructure():
+    forbidden = (*FORBIDDEN_FOR_A_DOMAIN, "app.spools.infrastructure", "app.spools.interface")
+    found = [
+        path.name for path in modules_in(SPOOLS_DIRECTORY / "application") if imports_any(parse_module(path), forbidden)
+    ]
+    assert found == []
+
+
+def test_only_the_contracts_and_the_composition_of_spools_are_imported_from_outside_the_context():
+    allowed = ("app.spools.contracts", "app.spools.composition")
+    found = {
+        str(path.relative_to(APP_DIRECTORY))
+        for path in app_module_paths()
+        if SPOOLS_DIRECTORY not in path.parents
+        and any(
+            is_inside(name, "app.spools") and not any(is_inside(name, ok) for ok in allowed)
+            for name in imported_names(parse_module(path))
+        )
+    }
+    assert found == set()
