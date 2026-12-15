@@ -106,6 +106,7 @@ class PrintRecorder:
         self._epoch_seconds = epoch_seconds
         self._settings = app_settings
         self._http_client_factory = http_client_factory
+        self._recording: set[str] = set()
 
     # ── Spool ─────────────────────────────────────────────────────────────────
 
@@ -157,7 +158,17 @@ class PrintRecorder:
         if not job_id or not filename:
             log.warning("recorder: missing job_id or filename, skipping")
             return
+        if job_id in self._recording:
+            log.info("recorder: %s is being recorded already, skipping", job_id)
+            return
+        self._recording.add(job_id)
+        try:
+            await self._record_checked_print(job, skip_settle)
+        finally:
+            self._recording.discard(job_id)
 
+    async def _record_checked_print(self, job: dict[str, Any], skip_settle: bool) -> None:
+        job_id, filename = job["job_id"], job["filename"]
         await self._wait_for_sensors(filename, skip_settle)
         start_dt, end_dt = self._print_window(job)
         costs = await self._calculate_costs(job_id, filename, start_dt, end_dt)
