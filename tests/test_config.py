@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from app.config import Settings
 
 
@@ -59,3 +62,15 @@ def test_the_vision_key_never_shows_when_the_settings_are_printed() -> None:
 def test_a_borderline_band_sits_between_the_two_ends_by_default() -> None:
     settings = Settings(_env_file=None)
     assert 0 < settings.chained_low < settings.chained_high < 1
+
+
+def test_an_unknown_detector_backend_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, detector_backend="obiko")
+
+
+def test_a_chained_band_that_is_empty_or_reversed_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, chained_low=0.8, chained_high=0.2)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, chained_low=0.5, chained_high=0.5)
