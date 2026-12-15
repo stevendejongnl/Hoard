@@ -61,10 +61,17 @@ function describeReading(event: NdefReadingEvent): TagReading {
 class TagScan {
   private readonly scanning = new AbortController()
 
+  private onFinish: () => void = () => {}
+
   constructor(
     private readonly resolve: (reading: TagReading) => void,
     private readonly reject: (error: Error) => void,
   ) {}
+
+  /** Runs once when the scan ends, to release what the scan listened to. */
+  whenFinished(callback: () => void): void {
+    this.onFinish = callback
+  }
 
   get signal(): AbortSignal {
     return this.scanning.signal
@@ -72,13 +79,22 @@ class TagScan {
 
   succeed(reading: TagReading): void {
     this.scanning.abort()
+    this.onFinish()
     this.resolve(reading)
   }
 
   fail(error: Error): void {
     this.scanning.abort()
+    this.onFinish()
     this.reject(error)
   }
+}
+
+function followStopSignal(scan: TagScan, stopSignal: AbortSignal): void {
+  const stop = () => scan.fail(new Error('Scanning stopped'))
+  stopSignal.addEventListener('abort', stop, { once: true })
+  scan.whenFinished(() => stopSignal.removeEventListener('abort', stop))
+  if (stopSignal.aborted) stop()
 }
 
 function startScan(
@@ -88,7 +104,7 @@ function startScan(
   reject: (error: Error) => void,
 ): void {
   const scan = new TagScan(resolve, reject)
-  stopSignal?.addEventListener('abort', () => scan.fail(new Error('Scanning stopped')))
+  if (stopSignal) followStopSignal(scan, stopSignal)
   reader.addEventListener('reading', (event) => scan.succeed(describeReading(event as NdefReadingEvent)))
   reader.addEventListener('readingerror', () => scan.fail(new Error('Could not read the tag')))
   reader.scan({ signal: scan.signal }).catch((error: Error) => scan.fail(error))
