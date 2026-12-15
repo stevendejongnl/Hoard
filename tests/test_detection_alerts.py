@@ -130,3 +130,24 @@ async def test_saving_an_alert_prunes_the_ones_beyond_the_limit(database: Databa
     clock.now = 2000
     newest = await store.save(REPORT)
     assert [alert["id"] for alert in await database.list_detection_alerts()] == [newest]
+
+
+async def test_the_scores_of_the_labelled_alerts_come_newest_first_without_unlabelled_ones(
+    database: Database, tmp_path: Path
+):
+    store = make_store(database, tmp_path)
+    real, unlabelled, false_alarm = await store.save(REPORT), await store.save(REPORT), await store.save(REPORT)
+    await database.set_detection_verdicts([real], "real")
+    await database.set_detection_verdicts([false_alarm], "false_alarm")
+    assert await database.list_labelled_detection_scores() == [
+        {"verdict": "false_alarm", "score": 0.82},
+        {"verdict": "real", "score": 0.82},
+    ]
+    assert unlabelled
+
+
+async def test_the_scores_of_the_labelled_alerts_stop_at_the_limit(database: Database, tmp_path: Path):
+    store = make_store(database, tmp_path)
+    alert_ids = [await store.save(REPORT) for _ in range(3)]
+    await database.set_detection_verdicts(alert_ids, "real")
+    assert len(await database.list_labelled_detection_scores(limit=2)) == 2
