@@ -3,6 +3,7 @@ import json
 from datetime import UTC, datetime
 
 import httpx
+import pytest
 
 from app import home_assistant
 from app.config import Settings, settings
@@ -158,3 +159,33 @@ async def test_nothing_is_recorded_when_the_price_is_unknown(monkeypatch) -> Non
 
 def test_the_nord_pool_backfill_is_gone() -> None:
     assert importlib.util.find_spec("app.nordpool") is None
+
+
+async def failing_state(entity_id: str) -> dict:
+    raise httpx.ConnectError("Home Assistant is down")
+
+
+async def unavailable_state(entity_id: str) -> dict:
+    return {"state": "unavailable"}
+
+
+async def test_an_unreachable_home_assistant_is_not_read_as_zero_watts() -> None:
+    with pytest.raises(httpx.ConnectError):
+        await home_assistant.get_current_power(read_state=failing_state)
+
+
+async def test_an_unavailable_power_sensor_is_not_read_as_zero_watts() -> None:
+    with pytest.raises(ValueError):
+        await home_assistant.get_current_power(read_state=unavailable_state)
+
+
+async def test_an_unreachable_home_assistant_is_not_read_as_a_price_of_zero() -> None:
+    with pytest.raises(httpx.ConnectError):
+        await home_assistant.get_current_price(read_state=failing_state)
+
+
+async def test_a_zero_watt_reading_is_still_zero_watts() -> None:
+    async def idle_state(entity_id: str) -> dict:
+        return {"state": "0.0"}
+
+    assert await home_assistant.get_current_power(read_state=idle_state) == 0.0
