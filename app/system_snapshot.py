@@ -4,6 +4,7 @@ A row exists only when its value was reported, so a value such as under-voltage 
 it and nowhere else, and every extra board, sensor or driver gets its rows without further code.
 """
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -61,14 +62,23 @@ def _objects_of_kinds(readings: dict[str, Any], prefixes: tuple[str, ...]) -> li
     return [(name, value) for name, value in objects.items() if _object_kind(name).startswith(prefixes)]
 
 
-def _format_with_unit(value: Any, unit: str, decimals: int = 1) -> str | None:
-    if value is None:
+def _as_number(value: Any) -> float | None:
+    """The value as a number, or None when Klipper reported something that is not a finite number."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return f"{value:.{decimals}f} {unit}"
+    return float(value) if math.isfinite(value) else None
+
+
+def _format_with_unit(value: Any, unit: str, decimals: int = 1) -> str | None:
+    number = _as_number(value)
+    if number is None:
+        return None
+    return f"{number:.{decimals}f} {unit}"
 
 
 def _format_number(value: Any) -> str | None:
-    return None if value is None else f"{value:.2f}"
+    number = _as_number(value)
+    return None if number is None else f"{number:.2f}"
 
 
 def _format_duration(seconds: Any) -> str | None:
@@ -198,9 +208,10 @@ def _build_boards(readings: dict[str, Any]) -> list[Section | None]:
 
 def _format_temperature(sensor: dict[str, Any]) -> str | None:
     temperature = _format_with_unit(sensor.get("temperature"), "°C")
-    if temperature is None or sensor.get("target") is None:
+    target = _as_number(sensor.get("target"))
+    if temperature is None or target is None:
         return temperature
-    return f"{temperature} / {sensor['target']:.0f} °C"
+    return f"{temperature} / {target:.0f} °C"
 
 
 def _build_temperatures(readings: dict[str, Any]) -> Section | None:
@@ -228,10 +239,12 @@ def _build_drivers(readings: dict[str, Any]) -> Section | None:
 
 
 def _format_fan(fan: dict[str, Any]) -> str | None:
-    if fan.get("speed") is None:
+    fraction = _as_number(fan.get("speed"))
+    if fraction is None:
         return None
-    speed = f"{fan['speed'] * 100:.0f} %"
-    return f"{speed} · {fan['rpm']:.0f} RPM" if fan.get("rpm") is not None else speed
+    speed = f"{fraction * 100:.0f} %"
+    rpm = _as_number(fan.get("rpm"))
+    return speed if rpm is None else f"{speed} · {rpm:.0f} RPM"
 
 
 def _build_fans(readings: dict[str, Any]) -> Section | None:

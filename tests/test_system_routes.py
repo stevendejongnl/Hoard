@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from httpx import AsyncClient
 
@@ -37,7 +38,7 @@ async def test_it_asks_only_for_the_objects_it_can_show(client: AsyncClient, pro
 
 async def test_part_of_the_answers_failing_still_shows_the_rest(client: AsyncClient, provider_overrides):
     printer = create_printer()
-    printer.answers["/printer/objects/list"] = RuntimeError("Klipper is off")
+    printer.answers["/printer/objects/list"] = httpx.ConnectError("Klipper is off")
     install_fakes(provider_overrides, moonraker=printer)
     body = (await client.get("/api/system")).json()
     assert body["reachable"] is True
@@ -46,7 +47,7 @@ async def test_part_of_the_answers_failing_still_shows_the_rest(client: AsyncCli
 
 async def test_a_host_that_does_not_answer_is_reported(client: AsyncClient, provider_overrides):
     answers = {
-        path: RuntimeError("No route to host")
+        path: httpx.ConnectError("No route to host")
         for path in ("/machine/system_info", "/machine/proc_stats", "/server/info", "/printer/info")
     }
     install_fakes(provider_overrides, moonraker=FakeMoonraker(answers))

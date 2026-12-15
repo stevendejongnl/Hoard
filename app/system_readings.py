@@ -3,8 +3,12 @@
 import asyncio
 from typing import Any
 
+import httpx
+
+from app.moonraker_connection import PrinterUnreachableError
 from app.system_snapshot import is_shown_object
 
+READ_FAILURES = (httpx.HTTPError, PrinterUnreachableError)
 HOST_READINGS = {
     "system_info": ("/machine/system_info", "system_info"),
     "proc_stats": ("/machine/proc_stats", None),
@@ -17,7 +21,7 @@ async def _read(moonraker: Any, path: str, inner_key: str | None = None, **param
     """One answer of the printer's host, or None: a part that fails must not hide the other parts."""
     try:
         answer = await moonraker.get(path, **params)
-    except Exception:
+    except READ_FAILURES:
         return None
     return answer.get(inner_key, {}) if inner_key else answer
 

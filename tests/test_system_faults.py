@@ -1,6 +1,7 @@
 import asyncio
 from typing import Any
 
+import httpx
 import pytest
 
 from app.system_faults import check_system_faults, detect_faults, watch_system_faults
@@ -113,7 +114,7 @@ class RecordingHub:
 
 class UnreachableMoonraker:
     async def get(self, path: str, **params: Any) -> Any:
-        raise ConnectionError("printer is off")
+        raise httpx.ConnectError("printer is off")
 
 
 class StopAfter:
