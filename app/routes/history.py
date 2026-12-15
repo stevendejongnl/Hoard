@@ -324,7 +324,9 @@ async def assign_spool(
     cache: Cache,
     home_assistant: HomeAssistant,
 ) -> dict[str, Any]:
-    await _book_on_spool(job_id, body.spool_id, moonraker, influx, database, cache, home_assistant, True)
+    costs_booked = await _book_on_spool(job_id, body.spool_id, moonraker, influx, database, cache, home_assistant, True)
+    if not costs_booked:
+        return {"job_id": job_id, "spool_id": body.spool_id, "costs_pending": True}
     return {"job_id": job_id, "spool_id": body.spool_id}
 
 
@@ -337,13 +339,15 @@ async def _book_on_spool(
     cache: ModuleType,
     home_assistant: ModuleType,
     keep_electricity: bool,
-) -> None:
+) -> bool:
+    """Link the spool and book the costs; False when the costs could not be recalculated."""
     spool = await _find_spool(database, spool_id)
     if not spool:
         raise HTTPException(404, "Spool not found")
     existing = await database.get_print_spool(job_id)
     filament_g = existing["filament_used_g"] if existing else 0
     await database.link_print_spool(job_id, spool_id, filament_g)
+    costs_booked = True
     try:
         totals = await _recalculate_costs(
             moonraker, influx, database, home_assistant, job_id, spool, filament_g, keep_electricity
@@ -351,8 +355,10 @@ async def _book_on_spool(
         await database.refresh_project_prints_stats(job_id, *totals)
     except Exception as exc:
         logging.getLogger(__name__).error("assign_spool cost recalc failed for %s: %s", job_id, exc)
+        costs_booked = False
     await cache.invalidate("spools:list")
     await _invalidate_print(cache, job_id)
+    return costs_booked
 
 
 @router.post("/{job_id}/recalculate")
@@ -368,7 +374,11 @@ async def recalculate_cost(
     existing = await database.get_print_spool(job_id)
     if not existing or not existing.get("spool_id"):
         raise HTTPException(400, "No spool assigned — assign a spool first")
-    await _book_on_spool(job_id, existing["spool_id"], moonraker, influx, database, cache, home_assistant, False)
+    costs_booked = await _book_on_spool(
+        job_id, existing["spool_id"], moonraker, influx, database, cache, home_assistant, False
+    )
+    if not costs_booked:
+        raise HTTPException(502, "The costs could not be recalculated: try again when the printer answers")
     return {"job_id": job_id, "spool_id": existing["spool_id"]}
 
 
