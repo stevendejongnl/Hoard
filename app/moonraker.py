@@ -3,6 +3,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import websockets
@@ -18,6 +19,15 @@ NotifyHandler = Callable[[list[Any]], Coroutine[Any, Any, None]]
 DEFAULT_TIMEOUT = httpx.Timeout(5, connect=CONNECT_TIMEOUT_SECONDS)
 REQUEST_TIMEOUT = httpx.Timeout(15, connect=CONNECT_TIMEOUT_SECONDS)
 TRANSFER_TIMEOUT = httpx.Timeout(300, connect=CONNECT_TIMEOUT_SECONDS)
+
+
+def build_file_url(moonraker_url: str, root: str, name: str) -> str:
+    """The URL of a file under a printer root, with every path segment encoded and no way out of the root."""
+    segments = name.split("/")
+    if ".." in segments:
+        raise ValueError(f"File name leaves the {root} folder: {name!r}")
+    encoded = "/".join(quote(segment, safe="") for segment in segments)
+    return f"{moonraker_url}/server/files/{root}/{encoded}"
 
 
 class MoonrakerClient:
@@ -102,7 +112,7 @@ class MoonrakerClient:
     async def download_file(self, filename: str) -> bytes:
         async with self._http_client_factory() as client:
             r = await client.get(
-                f"{self._settings.moonraker_url}/server/files/gcodes/{filename}",
+                build_file_url(self._settings.moonraker_url, "gcodes", filename),
                 timeout=TRANSFER_TIMEOUT,
             )
             r.raise_for_status()
@@ -112,7 +122,8 @@ class MoonrakerClient:
         """A log file of Klipper or Moonraker, from the `logs` root of the printer host."""
         async with self._http_client_factory() as client:
             r = await client.get(
-                f"{self._settings.moonraker_url}/server/files/logs/{name}.log", timeout=TRANSFER_TIMEOUT
+                build_file_url(self._settings.moonraker_url, "logs", f"{name}.log"),
+                timeout=TRANSFER_TIMEOUT,
             )
             r.raise_for_status()
             return r.content
@@ -121,7 +132,7 @@ class MoonrakerClient:
         """Fetch only the first `size` bytes via HTTP Range — fast for thumbnail extraction."""
         async with self._http_client_factory() as client:
             r = await client.get(
-                f"{self._settings.moonraker_url}/server/files/gcodes/{filename}",
+                build_file_url(self._settings.moonraker_url, "gcodes", filename),
                 headers={"Range": f"bytes=0-{size - 1}"},
                 timeout=REQUEST_TIMEOUT,
             )
