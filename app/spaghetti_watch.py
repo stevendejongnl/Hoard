@@ -73,7 +73,7 @@ class PrintWatcher:
         state = printer_state.get("state")
         if state == PRINTING_STATE:
             return await self._watch(printer_state.get("filename") or "")
-        if state != PAUSED_STATE:
+        if state is not None and state != PAUSED_STATE:
             self._forget_print()
         return WatchStatus("alert" if self._alerted else "idle")
 
