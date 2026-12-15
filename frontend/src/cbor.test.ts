@@ -108,4 +108,20 @@ describe('where an item ends', () => {
     expect(() => decodeText('1903')).toThrow('cut off')
     expect(() => decodeText('83010203'.slice(0, 6))).toThrow('cut off')
   })
+
+  it('fails on a break byte inside an array of known length', () => {
+    expect(() => decodeText('8301ff')).toThrow('break')
+  })
+
+  it('fails on a map of unknown length with a key and no value', () => {
+    expect(() => decodeText('bf01ff')).toThrow('odd')
+  })
+
+  it('fails on an integer that is too large to keep exactly', () => {
+    expect(() => decodeText('1bffffffffffffffff')).toThrow('too large')
+  })
+
+  it('reads the largest integer that is kept exactly', () => {
+    expect(decodeText('1b001fffffffffffff')).toBe(Number.MAX_SAFE_INTEGER)
+  })
 })
