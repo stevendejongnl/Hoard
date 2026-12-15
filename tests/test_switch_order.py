@@ -185,3 +185,32 @@ async def test_the_switch_stays_on_when_one_that_needs_it_does_not_switch_off(cl
     response = await client.post("/api/control/switches/power-strip/off")
     assert response.status_code == 502
     assert switched_entities(requests) == [("turn_off", PRINTER_ENTITY)]
+
+
+def failing_for_entity(entity_id: str, requests: list[httpx.Request]):
+    """A factory of HTTP clients that answer 500 to the service calls for one entity and 200 to the rest."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        failed = json.loads(request.content)["entity_id"] == entity_id
+        return httpx.Response(500 if failed else 200, json={})
+
+    return lambda **options: httpx.AsyncClient(transport=httpx.MockTransport(respond), **options)
+
+
+async def test_the_power_cut_is_noted_when_the_printer_went_off_before_a_later_switch_failed(
+    client: AsyncClient, monkeypatch, printer_power
+):
+    configure(monkeypatch, STRIP, PI, PRINTER)
+    install_fakes(
+        monkeypatch,
+        home_assistant=FakeHomeAssistant(
+            states={"switch.feed_plug": "on", "switch.pi_outlet": "on", PRINTER_ENTITY: "on"}
+        ),
+    )
+    requests: list[httpx.Request] = []
+    override_provider(monkeypatch, provide_http_client_factory, failing_for_entity("switch.pi_outlet", requests))
+    response = await client.post("/api/control/switches/power-strip/off")
+    assert response.status_code == 502
+    assert PRINTER_ENTITY in [json.loads(request.content)["entity_id"] for request in requests]
+    assert printer_power.calls == ["note_power_cut"]
