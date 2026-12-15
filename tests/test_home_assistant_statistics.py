@@ -168,3 +168,30 @@ async def test_a_websocket_that_stops_answering_gives_no_statistics_after_the_ti
         ["sensor.energy"], START, END, connect=connection, app_settings=app_settings, timeout_seconds=0.05
     )
     assert await asyncio.wait_for(answer, timeout=2) == {}
+
+
+async def test_the_sums_are_interpolated_between_the_points_around_the_start_and_the_end() -> None:
+    five_minutes = 300_000
+    points = [
+        {"sum": 10.0, "end": START_MS - five_minutes},
+        {"sum": 11.0, "end": START_MS + five_minutes},
+        {"sum": 12.0, "end": END_MS - five_minutes},
+        {"sum": 14.0, "end": END_MS + five_minutes},
+    ]
+    assert await energy_from({"sensor.old": points}) == 2.5
+
+
+async def test_a_window_shorter_than_one_period_gives_no_energy() -> None:
+    points = [{"sum": 10.0, "end": START_MS - 1000}, {"sum": 10.5, "end": START_MS + 299_000}]
+    short_end = START + (END - START) / 60
+    result = await home_assistant.energy_used_kwh(
+        START,
+        short_end,
+        read_statistics=lambda ids, first, last: _answer({"sensor.old": points}),
+        app_settings=isolated_settings(ha_energy_sensors="sensor.old"),
+    )
+    assert result is None
+
+
+async def _answer(statistics: dict[str, Any]) -> dict[str, Any]:
+    return statistics
