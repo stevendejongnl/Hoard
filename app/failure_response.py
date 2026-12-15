@@ -27,8 +27,8 @@ class FailureResponder:
 
     async def respond(self, report: FailureReport) -> None:
         """Each step stands alone: a failing push must not stop the pause."""
-        await self._save(report)
         outcome = await self._pause_if_asked()
+        await self._save(report)
         await self._tell_owner(report, outcome)
 
     async def _save(self, report: FailureReport) -> None:
