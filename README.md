@@ -109,7 +109,7 @@ npm run dev                  # frontend, in frontend/
 | `npm run typecheck` and `npm run typecheck:tests` | TypeScript |
 | `npm run parity` | compares every screen with the design, pixel by pixel; see `frontend/parity/README.md` |
 
-Code is written test first, with a failing test committed before the code that makes it pass, and with the rules that the lint enforces: dependencies are injected (the database and the cache are built once in `app/services.py`), names are whole words, functions are short and flat, and a function returns what its name says.
+Code is written test first, with a failing test committed before the code that makes it pass, and with the rules that the lint enforces: dependencies are injected (the database, the cache and the clients of Moonraker, InfluxDB and Home Assistant are built once in `app/services.py`), names are whole words, functions are short and flat, and a function returns what its name says.
 
 Releases are automatic: commits to `main` follow [Conventional Commits](https://www.conventionalcommits.org/), semantic-release makes the version, the image is built and the deployment restarts.
 
@@ -117,7 +117,7 @@ Releases are automatic: commits to `main` follow [Conventional Commits](https://
 
 ```
 app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant and InfluxDB clients;
-                  services.py builds the database, cache and other services once and injects them
+                  services.py builds the database, cache, printer clients and other services once and injects them
 frontend/         Lit + Vite app. src/ is the code, parity/ the comparison with the design
 frontend/parity/  Renders the app with sample data and compares it with the design boards
 docs/screenshots/ The screenshots above
