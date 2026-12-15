@@ -12,7 +12,7 @@ from types import ModuleType
 from typing import Annotated, Any
 
 import httpx
-from fastapi import Depends
+from fastapi import Depends, Request
 
 from app import cache, home_assistant
 from app.auto_power_off import AutoPowerOff
@@ -20,7 +20,6 @@ from app.auto_power_off_setup import auto_power_off
 from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
 from app.db import Database as SqliteDatabase
-from app.db import default_database
 from app.frame_rate import FrameRates, frame_rates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient, influx
@@ -76,8 +75,8 @@ def provide_now() -> datetime:
     return datetime.now(UTC)
 
 
-def provide_database() -> SqliteDatabase:
-    return default_database
+def provide_database(request: Request) -> SqliteDatabase:
+    return request.app.state.database
 
 
 def provide_cache() -> ModuleType:

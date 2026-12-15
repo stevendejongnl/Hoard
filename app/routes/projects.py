@@ -26,7 +26,6 @@ from app.routes.dependencies import (
     Moonraker,
     UploadsDirectory,
     provide_cache,
-    provide_database,
 )
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -307,10 +306,9 @@ async def _enrich_link(
     project_id: int,
     link_id: int,
     url: str,
-    database: SqliteDatabase | None = None,
+    database: SqliteDatabase,
     cache: ModuleType | None = None,
 ) -> None:
-    database = database or provide_database()
     cache = cache or provide_cache()
     try:
         open_graph = await fetch_og(url)
@@ -324,9 +322,8 @@ async def _enrich_link(
         await _invalidate_project(cache, project_id)
 
 
-async def enrich_existing_links(database: SqliteDatabase | None = None, cache: ModuleType | None = None) -> None:
+async def enrich_existing_links(database: SqliteDatabase, cache: ModuleType | None = None) -> None:
     """Backfill enrichment for links added before this feature. Runs once at startup."""
-    database = database or provide_database()
     cache = cache or provide_cache()
     log = logging.getLogger(__name__)
     links = await database.list_unenriched_links()

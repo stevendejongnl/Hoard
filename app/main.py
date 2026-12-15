@@ -7,16 +7,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import aiosqlite
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import auto_power_off, cache, db, home_assistant, push_client, recorder, server_sent_events, system_faults
+from app import auto_power_off, cache, home_assistant, push_client, recorder, server_sent_events, system_faults
 from app.auto_power_off_setup import auto_power_off as auto_power_off_runner
 from app.config import settings
 from app.control_access import control_access
-from app.db import default_database
+from app.db import Database, default_database
 from app.detection_setup import build_detection_monitor
 from app.influx import influx
 from app.mcp.api_request import InProcessApi
@@ -78,11 +79,11 @@ async def _read_printer_switch_state() -> str:
     return server_sent_events.hub.last_value("power").get("switch", "unknown")
 
 
-def _start_background_tasks() -> list[asyncio.Task]:
+def _start_background_tasks(database: Database) -> list[asyncio.Task]:
     """Start the long-running tasks and return the ones that must be cancelled on shutdown."""
     detection_monitor = build_detection_monitor(
         settings,
-        default_database,
+        database,
         server_sent_events.hub,
         push_client.notify,
         moonraker,
@@ -106,7 +107,7 @@ def _start_background_tasks() -> list[asyncio.Task]:
         [
             asyncio.create_task(_run_logged("startup reconcile", recorder.startup_reconcile())),
             asyncio.create_task(recorder.periodic_reconcile()),
-            asyncio.create_task(_run_logged("link enrichment", enrich_existing_links())),
+            asyncio.create_task(_run_logged("link enrichment", enrich_existing_links(database))),
             asyncio.create_task(_price_recorder_loop()),
         ]
     )
@@ -135,17 +136,20 @@ async def _stop_background_tasks(
     await close_cache()
 
 
-def create_lifespan(app_settings: Any = settings):
-    """The start and the stop of the app, with the settings it reads passed in."""
+def create_lifespan(app_settings: Any = settings, database: Database | None = None):
+    """The start and the stop of the app, with the settings it reads and the database it keeps passed in."""
+    app_database = database or Database(app_settings.database_path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await db.init_db(app_settings.database_path)
+        await app_database.initialise()
+        # The modules that still wire the module singleton at import time read the same file.
+        default_database.point_at(app_database.path, aiosqlite.connect)
         await cache.init(app_settings.redis_url)
 
         server_sent_events.register_ws_handlers()
         recorder.register_ws_handlers()
-        cancellable_tasks = _start_background_tasks()
+        cancellable_tasks = _start_background_tasks(app_database)
 
         log.info("Hoard started, db=%s", app_settings.database_path)
         yield
@@ -266,7 +270,9 @@ def _mount_static_site(app: FastAPI, static_directory: Path) -> None:
 
 def create_app(app_settings: Any = settings) -> FastAPI:
     """The Hoard app: its routes, the MCP endpoint and the built frontend, from the settings it is given."""
-    app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings))
+    database = Database(app_settings.database_path)
+    app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings, database))
+    app.state.database = database
     app.add_exception_handler(RequestValidationError, refuse_invalid_request)
     for router in _ROUTERS:
         app.include_router(router)
