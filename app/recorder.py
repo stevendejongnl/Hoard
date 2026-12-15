@@ -1,7 +1,6 @@
 import asyncio
 import json
 import logging
-import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -9,12 +8,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from app.filament import grams_of_job
 from app.gcode_meta import extract_gcode_meta
 from app.ports import CachePort
 
 log = logging.getLogger(__name__)
 
-_MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 
 # Delay before querying HA history — gives power sensors time to settle
 _HA_SETTLE_DELAY = 30
@@ -62,7 +61,7 @@ def _recorded_filament_grams(influx_entry: dict, job: dict) -> float:
     grams = float(influx_entry.get("filament_g") or 0)
     if grams > 0.1:
         return grams
-    return round(float(job.get("filament_used") or 0) * _MM_TO_GRAMS, 2)
+    return grams_of_job(job)
 
 
 def _end_times_by_job(jobs: list[dict]) -> dict[str, int]:
@@ -142,7 +141,7 @@ class PrintRecorder:
         """The slicer's weight for a completed print, else the length the printer really fed."""
         if slicer_grams:
             return slicer_grams
-        return round(float(job.get("filament_used") or 0) * _MM_TO_GRAMS, 2)
+        return grams_of_job(job)
 
     async def _spool_of(self, job_id: str) -> dict[str, Any] | None:
         """The spool the print is linked to; a print without a link was printed from the loaded one."""

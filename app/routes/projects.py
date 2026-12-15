@@ -1,7 +1,6 @@
 import hashlib
 import json as _json
 import logging
-import math
 import os
 import re
 import uuid
@@ -15,6 +14,7 @@ from pydantic import BaseModel, field_validator, model_validator
 
 from app.background_tasks import run_in_background
 from app.enrichment import fetch_og
+from app.filament import grams_of_job
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort
@@ -27,8 +27,6 @@ from app.routes.dependencies import (
 )
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
-
-_MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 
 
 class ProjectCreate(BaseModel):
@@ -369,7 +367,7 @@ async def _read_print_stats(moonraker: MoonrakerClient, influx: InfluxClient, jo
     try:
         job = (await moonraker.get("/server/history/job", uid=job_id)).get("job", {})
         stats.duration_s = job.get("print_duration")
-        stats.filament_g = round((job.get("filament_used") or 0.0) * _MM_TO_GRAMS, 2)
+        stats.filament_g = grams_of_job(job)
         stats.cost_total = await _find_cost(influx, job.get("filename", ""), job.get("end_time"))
     except Exception:
         pass
@@ -394,7 +392,7 @@ async def _read_job_stats(moonraker: MoonrakerClient, influx: InfluxClient, job_
     job = (await moonraker.get("/server/history/job", uid=job_id)).get("job", {})
     return PrintStats(
         duration_s=job.get("print_duration"),
-        filament_g=round((job.get("filament_used") or 0.0) * _MM_TO_GRAMS, 2),
+        filament_g=grams_of_job(job),
         cost_total=await _find_cost(influx, job.get("filename", ""), job.get("end_time")),
     )
 

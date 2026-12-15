@@ -1,4 +1,5 @@
-from app.gcode_meta import _MM_TO_GRAMS, extract_gcode_meta, map_moonraker_meta, parse_custom_meta, parse_gcode_header
+from app.filament import MM_TO_GRAMS as _MM_TO_GRAMS
+from app.gcode_meta import extract_gcode_meta, map_moonraker_meta, parse_custom_meta, parse_gcode_header
 from tests.route_fakes import FakeMoonraker
 
 

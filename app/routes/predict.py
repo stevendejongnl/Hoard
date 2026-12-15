@@ -1,10 +1,10 @@
 import logging
-import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from app.filament import MM_TO_GRAMS
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort, EnergyReadingsPort
 from app.routes.dependencies import Database, HomeAssistant, Moonraker
@@ -15,7 +15,6 @@ logger = logging.getLogger(__name__)
 _FALLBACK_WATTS = 105.0
 _FALLBACK_EUR_PER_KWH = 0.0
 # 1.75mm filament, PLA density 1.24 g/cm³: π × (0.875mm)² × 1.24 × 0.001
-_MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 
 
 def _filament_grams(meta: dict) -> float:
@@ -27,7 +26,7 @@ def _filament_grams(meta: dict) -> float:
     if meta.get("filament_weight_total"):
         return float(meta["filament_weight_total"])
     if meta.get("filament_total"):
-        return float(meta["filament_total"]) * _MM_TO_GRAMS
+        return float(meta["filament_total"]) * MM_TO_GRAMS
     return 0.0
 
 

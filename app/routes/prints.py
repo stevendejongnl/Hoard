@@ -1,6 +1,5 @@
 import json as _json
 import logging
-import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -11,6 +10,7 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.filament import describe_print_spool, grams_of_job
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort
@@ -20,7 +20,6 @@ router = APIRouter(tags=["prints"])
 
 log = logging.getLogger(__name__)
 
-_MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 _COST_FIELDS = ("avg_watts", "avg_eur_per_kwh", "cost_electricity", "cost_filament", "cost_total")
 
 GcodeMetaFunction = Callable[[str], Awaitable[dict[str, Any]]]
@@ -49,16 +48,6 @@ async def _read_job(moonraker: MoonrakerClient, job_id: str) -> dict[str, Any]:
         return {}
 
 
-def _describe_spool(print_spool: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "id": print_spool.get("spool_id"),
-        "brand": print_spool.get("brand"),
-        "material": print_spool.get("material"),
-        "color": print_spool.get("color"),
-        "color_hex": print_spool.get("color_hex"),
-    }
-
-
 def _describe_job(job_id: str, job: dict[str, Any]) -> dict[str, Any]:
     end_timestamp = job.get("end_time", 0) or 0
     return {
@@ -69,17 +58,16 @@ def _describe_job(job_id: str, job: dict[str, Any]) -> dict[str, Any]:
         if end_timestamp
         else None,
         "duration_s": job.get("print_duration", 0),
-        "filament_g": round((job.get("filament_used", 0) or 0) * _MM_TO_GRAMS, 2),
+        "filament_g": grams_of_job(job),
         **dict.fromkeys(_COST_FIELDS),
         "spool": None,
     }
 
 
 async def _get_job_stats(
-    moonraker: MoonrakerClient, influx: InfluxClient, database: DatabasePort, job_id: str
+    job: dict[str, Any], influx: InfluxClient, database: DatabasePort, job_id: str
 ) -> dict[str, Any]:
-    """Fetch stats for a single job from Moonraker + InfluxDB + SQLite."""
-    job = await _read_job(moonraker, job_id)
+    """Stats for a single job from its Moonraker job + InfluxDB + SQLite."""
     record = _describe_job(job_id, job)
     end_timestamp = job.get("end_time", 0) or 0
     if end_timestamp and record["filename"]:
@@ -88,12 +76,12 @@ async def _get_job_stats(
             record[field] = cost.get(field) if cost else None
     print_spool = await database.get_print_spool(job_id)
     if print_spool:
-        record["spool"] = _describe_spool(print_spool)
+        record["spool"] = describe_print_spool(print_spool)
     return record
 
 
 async def _lazy_load_gcode_meta(
-    moonraker: MoonrakerClient,
+    job: dict[str, Any],
     database: DatabasePort,
     read_gcode_meta: GcodeMetaFunction,
     job_id: str,
@@ -102,7 +90,7 @@ async def _lazy_load_gcode_meta(
     """Read the gcode metadata of a print once and keep it with the print."""
     if job_row.get("gcode_meta"):
         return
-    filename = (await _read_job_quietly(moonraker, job_id)).get("filename", "")
+    filename = job.get("filename", "")
     if not filename:
         return
     try:
@@ -114,13 +102,6 @@ async def _lazy_load_gcode_meta(
         log.debug("prints: lazy gcode_meta failed for %s: %s", job_id, exc)
 
 
-async def _read_job_quietly(moonraker: MoonrakerClient, job_id: str) -> dict[str, Any]:
-    try:
-        return (await moonraker.get("/server/history/job", uid=job_id)).get("job", {})
-    except Exception:
-        return {}
-
-
 async def _build_print_detail(
     moonraker: MoonrakerClient,
     influx: InfluxClient,
@@ -129,8 +110,9 @@ async def _build_print_detail(
     job_id: str,
 ) -> dict[str, Any]:
     job_row = await database.get_or_create_print_job(job_id)
-    await _lazy_load_gcode_meta(moonraker, database, read_gcode_meta, job_id, job_row)
-    stats = await _get_job_stats(moonraker, influx, database, job_id)
+    job = await _read_job(moonraker, job_id)
+    await _lazy_load_gcode_meta(job, database, read_gcode_meta, job_id, job_row)
+    stats = await _get_job_stats(job, influx, database, job_id)
     photos = await database.list_print_photos(job_id)
     project = await database.get_project_for_job(job_id)
     return {

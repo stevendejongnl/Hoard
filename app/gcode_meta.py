@@ -1,14 +1,12 @@
 import logging
-import math
 import re
 from collections.abc import Callable
 from typing import Any
 
+from app.filament import grams_of_length
 from app.moonraker import MoonrakerClient
 
 log = logging.getLogger(__name__)
-
-_MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 
 
 def parse_custom_meta(gcode_bytes: bytes) -> dict[str, str]:
@@ -49,7 +47,7 @@ def _read_filament_used(line: str, result: dict[str, Any]) -> bool:
     if not (match := re.match(r";Filament used:\s*([\d.]+)m", line, re.IGNORECASE)):
         return False
     millimeters = float(match.group(1)) * 1000
-    result.setdefault("filament_weight_g", round(millimeters * _MM_TO_GRAMS, 2))
+    result.setdefault("filament_weight_g", grams_of_length(millimeters))
     return True
 
 
@@ -184,7 +182,7 @@ def map_moonraker_meta(data: dict[str, Any]) -> dict[str, Any]:
     filament_mm = data.get("filament_total")
     filament_grams = data.get("filament_weight_total")
     if filament_mm:
-        result["filament_weight_g"] = round(float(filament_mm) * _MM_TO_GRAMS, 2)
+        result["filament_weight_g"] = grams_of_length(float(filament_mm))
     elif filament_grams is not None:
         result["filament_weight_g"] = round(float(filament_grams), 2)
 

@@ -1,5 +1,4 @@
 import logging
-import math
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -7,15 +6,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from app.filament import describe_print_spool, grams_of_job, grams_of_length
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort
 from app.routes.dependencies import Cache, Database, HomeAssistant, Influx, Moonraker
 
 router = APIRouter(prefix="/api/history", tags=["history"])
-
-# 1.75mm PLA filament: π × (0.875mm)² × 1.24 g/cm³ × 0.001 cm³/mm³
-_MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 
 _COST_FIELDS = ("avg_watts", "avg_eur_per_kwh", "cost_electricity", "cost_filament", "cost_total")
 _NEIGHBOUR_MINUTES = 5
@@ -31,7 +28,7 @@ class ElectricityUsage:
 
 def _moonraker_to_record(job: dict[str, Any]) -> dict[str, Any]:
     filament_mm = job.get("filament_used", 0) or 0
-    filament_g = round(filament_mm * _MM_TO_GRAMS, 2)
+    filament_g = grams_of_length(filament_mm)
     end_ts = job.get("end_time", 0) or 0
     return {
         "job_id": job.get("job_id", ""),
@@ -111,16 +108,6 @@ def _find_cost(costs: dict[tuple[str, int], dict[str, Any]], filename: str, minu
     return None
 
 
-def _describe_spool(print_spool: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "id": print_spool.get("spool_id"),
-        "brand": print_spool.get("brand"),
-        "material": print_spool.get("material"),
-        "color": print_spool.get("color"),
-        "color_hex": print_spool.get("color_hex"),
-    }
-
-
 def _apply_cost(record: dict[str, Any], cost: dict[str, Any]) -> None:
     for field in _COST_FIELDS:
         record[field] = cost.get(field)
@@ -138,7 +125,7 @@ async def _attach_relations(
         _apply_cost(record, cost)
     print_spool = await database.get_print_spool(record["job_id"])
     if print_spool:
-        record["spool"] = _describe_spool(print_spool)
+        record["spool"] = describe_print_spool(print_spool)
     project = await database.get_project_for_job(record["job_id"])
     if project:
         record["project"] = {"id": project["id"], "name": project["name"]}
@@ -276,7 +263,7 @@ async def _recalculate_costs(
     job = (await moonraker.get("/server/history/job", uid=job_id)).get("job", {})
     duration_s = job.get("print_duration", 0)
     if not filament_g:
-        filament_g = round((job.get("filament_used", 0) or 0) * _MM_TO_GRAMS, 2)
+        filament_g = grams_of_job(job)
         await database.link_print_spool(job_id, spool["id"], filament_g)
     start, end = _read_job_window(job, duration_s)
     usage = await _recorded_usage(influx, job) if keep_electricity else None
@@ -429,7 +416,7 @@ async def restore_costs(
         spool_id=spool_id,
         material=material,
         duration_s=duration_s,
-        filament_g=round((job.get("filament_used", 0) or 0.0) * _MM_TO_GRAMS, 2),
+        filament_g=grams_of_job(job),
         usage=usage,
         cost_per_gram=cost_per_gram,
     )
