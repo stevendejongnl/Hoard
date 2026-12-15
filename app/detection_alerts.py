@@ -1,5 +1,6 @@
 """Keeps the alerts of failed prints, each with the camera frame that raised it."""
 
+import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -50,12 +51,15 @@ class DetectionAlertStore:
     async def _keep_frame(self, alert_id: int) -> None:
         try:
             frame = await self._fetch_frame()
-            self._frames_directory.mkdir(parents=True, exist_ok=True)
-            (self._frames_directory / f"{alert_id}.jpg").write_bytes(frame)
+            await asyncio.to_thread(self._write_frame, alert_id, frame)
         except Exception as exc:
             log.warning("Could not keep the frame of alert %s: %s", alert_id, exc)
             return
         await self._database.mark_detection_alert_has_frame(alert_id)
+
+    def _write_frame(self, alert_id: int, frame: bytes) -> None:
+        self._frames_directory.mkdir(parents=True, exist_ok=True)
+        (self._frames_directory / f"{alert_id}.jpg").write_bytes(frame)
 
     async def prune(self, keep: int) -> None:
         for alert_id in await self._database.delete_detection_alerts_beyond(keep):
