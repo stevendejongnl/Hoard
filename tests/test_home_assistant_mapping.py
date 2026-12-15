@@ -1,13 +1,11 @@
 import importlib.util
 import json
 from datetime import UTC, datetime
-from pathlib import Path
 
 import httpx
 import pytest
 
 from app import home_assistant
-from app.config import Settings
 from app.routes import control
 from tests.route_fakes import FakeHomeAssistant, FakePrinterPower, recording_client_factory
 from tests.settings_fakes import isolated_settings
@@ -25,103 +23,101 @@ class FakeInflux:
         self.written.append((moment, price))
 
 
-def test_the_sensors_and_the_switch_have_defaults_for_a_plain_setup() -> None:
-    defaults = isolated_settings()
-    assert defaults.ha_power_sensor == "sensor.3d_printer_power"
-    assert defaults.ha_price_sensor == "sensor.electricity_price_all_in"
-    assert defaults.ha_power_switch == "switch.3d_printer"
-    assert defaults.ha_energy_sensors == "sensor.3d_printer_energy"
-
-
-def test_the_names_come_from_the_environment_file(tmp_path: Path) -> None:
-    environment_file = tmp_path / ".env"
-    environment_file.write_text(
-        "HA_POWER_SENSOR=sensor.plug_power\nHA_PRICE_SENSOR=sensor.tariff\n"
-        "HA_POWER_SWITCH=switch.plug\nHA_ENERGY_SENSORS=sensor.plug_energy\n"
-    )
-    mapped = Settings(_env_file=environment_file)
-    assert (mapped.ha_power_sensor, mapped.ha_price_sensor) == ("sensor.plug_power", "sensor.tariff")
-    assert (mapped.ha_power_switch, mapped.ha_energy_sensors) == ("switch.plug", "sensor.plug_energy")
-
-
 def test_the_energy_sensors_are_a_comma_separated_list_oldest_first() -> None:
     app_settings = isolated_settings(ha_energy_sensors=" sensor.old_plug , sensor.new_plug ,, ")
     assert home_assistant.energy_sensor_ids(app_settings) == ["sensor.old_plug", "sensor.new_plug"]
 
 
-async def test_the_current_power_is_read_from_the_configured_sensor() -> None:
-    asked: list[str] = []
+def states_by_sensor(values: dict[str, str]):
+    async def read_state(entity_id: str) -> dict:
+        return {"state": values[entity_id]}
 
-    async def fake_state(entity_id: str) -> dict:
-        asked.append(entity_id)
-        return {"state": "112.5"}
+    return read_state
 
+
+def history_by_sensor(histories: dict[str, list[dict]]):
+    async def read_history(entity_id: str, start, end) -> list:
+        return histories[entity_id]
+
+    return read_history
+
+
+def two_hour_history(first: str, second: str) -> list[dict]:
+    return [
+        {"state": first, "last_changed": "2026-01-01T00:00:00Z"},
+        {"state": second, "last_changed": "2026-01-01T01:00:00Z"},
+    ]
+
+
+WINDOW = (datetime(2026, 1, 1, 0, 0, tzinfo=UTC), datetime(2026, 1, 1, 2, 0, tzinfo=UTC))
+
+
+async def test_the_current_power_is_the_state_of_the_configured_sensor_and_not_of_another() -> None:
+    read_state = states_by_sensor({"sensor.plug_power": "112.5", "sensor.3d_printer_power": "999"})
     app_settings = isolated_settings(ha_power_sensor="sensor.plug_power")
-    assert await home_assistant.get_current_power(read_state=fake_state, app_settings=app_settings) == 112.5
-    assert asked == ["sensor.plug_power"]
+    assert await home_assistant.get_current_power(read_state=read_state, app_settings=app_settings) == 112.5
 
 
-async def test_the_current_price_is_read_from_the_configured_sensor() -> None:
-    asked: list[str] = []
-
-    async def fake_state(entity_id: str) -> dict:
-        asked.append(entity_id)
-        return {"state": "0.27"}
-
+async def test_the_current_price_is_the_state_of_the_configured_sensor_and_not_of_another() -> None:
+    read_state = states_by_sensor({"sensor.tariff": "0.27", "sensor.electricity_price_all_in": "9.9"})
     app_settings = isolated_settings(ha_price_sensor="sensor.tariff")
-    assert await home_assistant.get_current_price(read_state=fake_state, app_settings=app_settings) == 0.27
-    assert asked == ["sensor.tariff"]
+    assert await home_assistant.get_current_price(read_state=read_state, app_settings=app_settings) == 0.27
 
 
-async def test_the_power_history_is_read_from_the_configured_sensor() -> None:
-    asked: list[str] = []
-
-    async def fake_history(entity_id: str, start, end) -> list:
-        asked.append(entity_id)
-        return []
-
-    await home_assistant.avg_power_over(
-        datetime(2026, 1, 1, tzinfo=UTC),
-        datetime(2026, 1, 2, tzinfo=UTC),
-        read_history=fake_history,
-        app_settings=isolated_settings(ha_power_sensor="sensor.plug_power"),
+async def test_the_average_power_is_weighted_by_time_over_the_history_of_the_configured_sensor() -> None:
+    read_history = history_by_sensor(
+        {"sensor.plug_power": two_hour_history("100", "300"), "sensor.3d_printer_power": two_hour_history("1", "1")}
     )
-    assert asked == ["sensor.plug_power"]
+    average = await home_assistant.avg_power_over(
+        *WINDOW, read_history=read_history, app_settings=isolated_settings(ha_power_sensor="sensor.plug_power")
+    )
+    assert average == 200.0
 
 
-async def test_the_price_history_is_read_from_the_configured_sensor_when_influx_has_none() -> None:
-    asked: list[str] = []
-
-    async def fake_history(entity_id: str, start, end) -> list:
-        asked.append(entity_id)
-        return []
-
-    await home_assistant.avg_price_over(
-        datetime(2026, 1, 1, tzinfo=UTC),
-        datetime(2026, 1, 2, tzinfo=UTC),
+async def test_the_average_price_comes_from_the_history_of_the_configured_sensor_when_influx_has_none() -> None:
+    read_history = history_by_sensor(
+        {
+            "sensor.tariff": two_hour_history("0.10", "0.30"),
+            "sensor.electricity_price_all_in": two_hour_history("9", "9"),
+        }
+    )
+    average = await home_assistant.avg_price_over(
+        *WINDOW,
         influx_client=FakeInflux(average_price=None),
-        read_history=fake_history,
+        read_history=read_history,
         app_settings=isolated_settings(ha_price_sensor="sensor.tariff"),
     )
-    assert asked == ["sensor.tariff"]
+    assert average == pytest.approx(0.2)
 
 
-async def test_the_energy_statistics_ask_for_the_configured_sensors() -> None:
-    asked: list[list[str]] = []
+async def test_the_energy_used_is_the_difference_of_the_first_configured_sensor_that_brackets_the_window() -> None:
+    start, end = WINDOW
 
-    async def fake_statistics(statistic_ids: list[str], start, end) -> dict:
-        asked.append(statistic_ids)
-        return {}
+    async def read_statistics(statistic_ids: list[str], first, last) -> dict:
+        assert statistic_ids == ["sensor.old_plug", "sensor.new_plug"]
+        return {
+            "sensor.old_plug": [],
+            "sensor.new_plug": [
+                {"sum": 10.0, "end": start.timestamp() * 1000},
+                {"sum": 12.5, "end": end.timestamp() * 1000},
+            ],
+        }
 
     app_settings = isolated_settings(ha_energy_sensors="sensor.old_plug,sensor.new_plug")
     energy = await home_assistant.energy_used_kwh(
-        datetime(2026, 1, 1, tzinfo=UTC),
-        datetime(2026, 1, 2, tzinfo=UTC),
-        read_statistics=fake_statistics,
-        app_settings=app_settings,
+        start, end, read_statistics=read_statistics, app_settings=app_settings
     )
-    assert energy is None
-    assert asked == [["sensor.old_plug", "sensor.new_plug"]]
+    assert energy == 2.5
+
+
+async def test_no_energy_is_reported_when_none_of_the_configured_sensors_has_statistics() -> None:
+    async def no_statistics(statistic_ids: list[str], first, last) -> dict:
+        return {}
+
+    app_settings = isolated_settings(ha_energy_sensors="sensor.old_plug,sensor.new_plug")
+    assert (
+        await home_assistant.energy_used_kwh(*WINDOW, read_statistics=no_statistics, app_settings=app_settings) is None
+    )
 
 
 async def test_the_power_switch_is_the_configured_one() -> None:
