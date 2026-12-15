@@ -1,6 +1,7 @@
 import logging
 import re
 from collections.abc import Callable
+from html.parser import HTMLParser
 from typing import Any
 
 import httpx
@@ -95,23 +96,50 @@ async def _fetch_printables(url: str, client_factory: ClientFactory = httpx.Asyn
     }
 
 
-def _find_open_graph_property(html: str, property_name: str) -> str | None:
-    for pattern in [
-        rf'<meta[^>]+property=["\']og:{property_name}["\'][^>]+content=["\']([^"\']*)["\']',
-        rf'<meta[^>]+content=["\']([^"\']*)["\'][^>]+property=["\']og:{property_name}["\']',
-    ]:
-        match = re.search(pattern, html, re.IGNORECASE)
-        if match:
-            return match.group(1).strip()
-    return None
+class _PageMetadataParser(HTMLParser):
+    """Collects the Open Graph meta tags and the text of the first title tag of a page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.properties: dict[str, str] = {}
+        self.title_text: str | None = None
+        self.inside_title = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "title" and self.title_text is None:
+            self.inside_title = True
+            self.title_text = ""
+        if tag == "meta":
+            self.remember_property(dict(attrs))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "title":
+            self.inside_title = False
+
+    def handle_data(self, data: str) -> None:
+        if self.inside_title and self.title_text is not None:
+            self.title_text += data
+
+    def remember_property(self, attributes: dict[str, str | None]) -> None:
+        name = (attributes.get("property") or "").lower()
+        content = attributes.get("content")
+        if name.startswith("og:") and content is not None:
+            self.properties.setdefault(name[3:], content.strip())
 
 
-def _find_page_title(html: str) -> str | None:
-    title = _find_open_graph_property(html, "title")
+def _read_page_metadata(html: str) -> _PageMetadataParser:
+    parser = _PageMetadataParser()
+    parser.feed(html)
+    parser.close()
+    return parser
+
+
+def _find_page_title(metadata: _PageMetadataParser) -> str | None:
+    title = metadata.properties.get("title")
     if title:
         return title
-    match = re.search(r"<title[^>]*>([^<]+)</title>", html, re.IGNORECASE)
-    return match.group(1).strip() if match else None
+    stripped = (metadata.title_text or "").strip()
+    return stripped or None
 
 
 async def _fetch_open_graph(url: str, client_factory: ClientFactory) -> dict[str, Any]:
@@ -120,10 +148,11 @@ async def _fetch_open_graph(url: str, client_factory: ClientFactory) -> dict[str
         response = await client.get(url, headers={"User-Agent": _BROWSER_UA})
         response.raise_for_status()
         html = response.text
+    metadata = _read_page_metadata(html)
     return {
-        "title": _find_page_title(html),
-        "description": _find_open_graph_property(html, "description"),
-        "image_url": _find_open_graph_property(html, "image"),
+        "title": _find_page_title(metadata),
+        "description": metadata.properties.get("description"),
+        "image_url": metadata.properties.get("image"),
         "print_settings": None,
     }
 
