@@ -26,6 +26,7 @@ class FakeWebSocket:
         return self
 
     async def __anext__(self) -> str:
+        await asyncio.sleep(0.01)
         raise StopAsyncIteration
 
 
