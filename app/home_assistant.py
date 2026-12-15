@@ -214,21 +214,35 @@ async def _exchange_statistics(
         return result if isinstance(result, dict) else {}
 
 
-def _energy_delta(points: Any, start_ms: float, end_ms: float) -> float | None:
-    """The energy between start and end, when the points bracket the window."""
-    if not isinstance(points, list) or not points:
+STATISTICS_PERIOD_MS = 5 * 60 * 1000
+
+
+def _summed_points(points: list[Any]) -> list[tuple[float, float]]:
+    pairs = [(point.get("end", 0), point["sum"]) for point in points if point.get("sum") is not None]
+    return sorted(pairs)
+
+
+def _interpolate_sum(pairs: list[tuple[float, float]], moment_ms: float) -> float | None:
+    """The counter at a moment, interpolated linearly between the points on both sides of it."""
+    earlier = [pair for pair in pairs if pair[0] <= moment_ms]
+    if not earlier:
         return None
-    sum_before: float | None = None
-    sum_at_end: float | None = None
-    for point in points:
-        total = point.get("sum")
-        if total is None:
-            continue
-        point_end_ms = point.get("end", 0)
-        if point_end_ms <= start_ms:
-            sum_before = total
-        if point_end_ms <= end_ms:
-            sum_at_end = total
+    earlier_end, earlier_sum = earlier[-1]
+    later = [pair for pair in pairs if pair[0] > moment_ms]
+    if earlier_end == moment_ms or not later:
+        return earlier_sum
+    later_end, later_sum = later[0]
+    share = (moment_ms - earlier_end) / (later_end - earlier_end)
+    return earlier_sum + (later_sum - earlier_sum) * share
+
+
+def _energy_delta(points: Any, start_ms: float, end_ms: float) -> float | None:
+    """The energy between start and end, when the points bracket the window and it spans one period."""
+    if not isinstance(points, list) or end_ms - start_ms < STATISTICS_PERIOD_MS:
+        return None
+    pairs = _summed_points(points)
+    sum_before = _interpolate_sum(pairs, start_ms)
+    sum_at_end = _interpolate_sum(pairs, end_ms)
     if sum_before is None or sum_at_end is None:
         return None
     return max(0.0, round(sum_at_end - sum_before, 4))
