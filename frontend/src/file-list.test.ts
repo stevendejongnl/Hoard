@@ -11,6 +11,10 @@ describe('file size', () => {
     expect(formatFileSize(4_200_000)).toBe('4.0 MB')
   })
 
+  it('moves to megabytes when the rounded kilobytes would reach 1024', () => {
+    expect(formatFileSize(1_048_575)).toBe('1.0 MB')
+  })
+
   it('is written in bytes under a kilobyte', () => {
     expect(formatFileSize(512)).toBe('512 B')
   })
