@@ -277,6 +277,45 @@ describe('selected print', () => {
     expect(calls.linked).toEqual([{ projectId: 2, jobId: 'job-0' }])
   })
 
+  it('says why a spool could not be assigned', async () => {
+    const page = await createHistoryPage(createCalls(), fixtureRecords, 3, {
+      pageSize: 3,
+      assignSpoolToPrint: async () => {
+        throw new HttpError(409, 'Conflict', 'That spool is empty')
+      },
+    })
+    page.querySelectorAll<HTMLElement>('.assign-spool-button')[0].click()
+    await settle(page)
+    await changeField(page, 'select.assign-spool-select', '1')
+    await settle(page)
+    expect(readText(page, '.history-failure')).toBe('That spool is empty')
+  })
+
+  it('says why a print could not be linked to a project', async () => {
+    const page = await createHistoryPage(createCalls(), fixtureRecords, 3, {
+      linkPrintToProject: async () => {
+        throw new Error('offline')
+      },
+    })
+    await click(page, 'button.add-to-project-button')
+    await changeField(page, 'select.add-to-project-select', '2')
+    await settle(page)
+    expect(readText(page, '.history-failure')).toBe('That did not work. Try again.')
+  })
+
+  it('still offers the spools when the projects cannot be loaded', async () => {
+    const page = await createHistoryPage(createCalls(), fixtureRecords, 3, {
+      pageSize: 3,
+      loadProjects: async () => {
+        throw new Error('offline')
+      },
+    })
+    page.querySelectorAll<HTMLElement>('.assign-spool-button')[0].click()
+    await settle(page)
+    const options = [...page.querySelectorAll('select.assign-spool-select option')]
+    expect(options.length).toBeGreaterThan(1)
+  })
+
   it('shows a message when the history cannot be loaded', async () => {
     const page = await createHistoryPage(createCalls(), fixtureRecords, 3, {
       loadHistory: async () => {
