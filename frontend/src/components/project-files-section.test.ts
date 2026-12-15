@@ -164,6 +164,67 @@ describe('project-files-section', () => {
     expect(changes[0].map((file) => file.id)).toEqual([2])
   })
 
+  it('reports both files when two uploads finish one after the other', async () => {
+    const project = new FakeProjectFiles()
+    const section = await mountSection(project, [])
+    let next = 20
+    section.uploadStl = async (file) => createFile({ id: next++, type: 'stl', filename: file.name })
+    const changes = listenForChanges(section)
+    const input = section.querySelector('input[type="file"]') as HTMLInputElement
+    for (const name of ['a.stl', 'b.stl']) {
+      Object.defineProperty(input, 'files', { value: [new File(['solid'], name)], configurable: true })
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await vi.waitFor(() => expect(changes.length).toBeGreaterThan(0))
+    }
+    await vi.waitFor(() => expect(changes).toHaveLength(2))
+    expect(changes[1].map((file) => file.id)).toEqual([20, 21])
+  })
+
+  it('says so when an upload fails, and reports nothing', async () => {
+    const section = await mountSection(new FakeProjectFiles(), [])
+    section.uploadStl = async () => {
+      throw new Error('offline')
+    }
+    const changes = listenForChanges(section)
+    const input = section.querySelector('input[type="file"]') as HTMLInputElement
+    Object.defineProperty(input, 'files', { value: [new File(['solid'], 'gear.stl')] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(section.querySelector('.files-failure')).not.toBeNull())
+    expect(changes).toEqual([])
+  })
+
+  it('says so when linking a gcode file fails', async () => {
+    const section = await mountSection(new FakeProjectFiles(), [])
+    section.linkGcodeFile = async () => {
+      throw new Error('offline')
+    }
+    findButton(section, 'Link G-code').click()
+    await vi.waitFor(() => expect(section.querySelectorAll('.gcode-choice')).toHaveLength(2))
+    ;(section.querySelectorAll('.gcode-choice')[0] as HTMLElement).click()
+    await vi.waitFor(() => expect(section.querySelector('.files-failure')).not.toBeNull())
+  })
+
+  it('says so when the gcode files of the printer cannot be listed', async () => {
+    const section = await mountSection(new FakeProjectFiles(), [])
+    section.listGcodeFiles = async () => {
+      throw new Error('offline')
+    }
+    findButton(section, 'Link G-code').click()
+    await vi.waitFor(() => expect(section.querySelector('.files-failure')).not.toBeNull())
+    expect(section.querySelector('.gcode-picker')).toBeNull()
+  })
+
+  it('says so when removing a file fails, and reports nothing', async () => {
+    const section = await mountSection(new FakeProjectFiles(), [createFile({ id: 1 })])
+    section.removeFile = async () => {
+      throw new Error('offline')
+    }
+    const changes = listenForChanges(section)
+    ;(section.querySelectorAll('.file-remove')[0] as HTMLElement).click()
+    await vi.waitFor(() => expect(section.querySelector('.files-failure')).not.toBeNull())
+    expect(changes).toEqual([])
+  })
+
   it('offers a Print button on the gcode files only', async () => {
     const files = [createFile({ id: 1 }), createFile({ id: 2, type: 'stl', filename: 'gear.stl' })]
     const section = await mountSection(new FakeProjectFiles(), files)
