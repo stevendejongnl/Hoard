@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from httpx import AsyncClient
 
@@ -39,6 +41,29 @@ async def test_the_last_chunk_assembles_the_file_in_order_and_sends_it_to_the_pr
     }
     assert moonraker.uploaded == [("part.gcode", b"AAABBB")]
     assert not (chunks._CHUNK_DIR / UPLOAD_ID).exists()
+
+
+async def test_chunks_of_an_earlier_larger_upload_are_not_part_of_the_file(client: AsyncClient, monkeypatch):
+    moonraker = FakeMoonraker()
+    install_fakes(monkeypatch, moonraker=moonraker)
+    await send_chunk(client, b"STALE", index=2, total=3)
+    await send_chunk(client, b"BBB", index=1, total=2)
+    await send_chunk(client, b"AAA", index=0, total=2)
+    assert moonraker.uploaded == [("part.gcode", b"AAABBB")]
+
+
+class SlowMoonraker(FakeMoonraker):
+    async def upload_file(self, filename: str, content: bytes):
+        await asyncio.sleep(0.05)
+        return await super().upload_file(filename, content)
+
+
+async def test_two_final_chunks_arriving_together_upload_the_file_once(client: AsyncClient, monkeypatch):
+    moonraker = SlowMoonraker()
+    install_fakes(monkeypatch, moonraker=moonraker)
+    await send_chunk(client, b"AAA", index=0, total=2)
+    await asyncio.gather(send_chunk(client, b"BBB", index=1, total=2), send_chunk(client, b"BBB", index=1, total=2))
+    assert moonraker.uploaded == [("part.gcode", b"AAABBB")]
 
 
 async def test_a_failing_printer_is_a_502_and_the_chunks_are_removed(client: AsyncClient, monkeypatch):
