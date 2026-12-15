@@ -1,17 +1,20 @@
+import logging
 import math
 from datetime import UTC, datetime, timedelta
 from types import ModuleType
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from app.db import Database as SqliteDatabase
 from app.moonraker import MoonrakerClient
 from app.routes.dependencies import Database, HomeAssistant, Moonraker
 
 router = APIRouter(prefix="/api/predict", tags=["predict"])
+logger = logging.getLogger(__name__)
 
 _FALLBACK_WATTS = 105.0
+_FALLBACK_EUR_PER_KWH = 0.0
 # 1.75mm filament, PLA density 1.24 g/cm³: π × (0.875mm)² × 1.24 × 0.001
 _MM_TO_GRAMS = math.pi * (0.875**2) * 1.24 * 0.001
 
@@ -33,7 +36,8 @@ async def _read_metadata(moonraker: MoonrakerClient, filename: str) -> dict:
     try:
         return await moonraker.get_file_metadata(filename)
     except Exception as exc:
-        raise HTTPException(502, f"Moonraker metadata error: {exc}") from exc
+        logger.warning("Moonraker metadata error for %s: %s", filename, exc)
+        raise HTTPException(502, "Moonraker metadata error") from exc
 
 
 async def _pick_spool(database: SqliteDatabase, spool_id: int | None) -> dict[str, Any] | None:
@@ -41,6 +45,14 @@ async def _pick_spool(database: SqliteDatabase, spool_id: int | None) -> dict[st
     if spool_id is None:
         return await database.get_active_spool()
     return next((spool for spool in await database.list_spools() if spool["id"] == spool_id), None)
+
+
+async def _estimate_average_price(home_assistant: ModuleType) -> float:
+    """The recent 27h average price per kWh, the default when it cannot be read."""
+    try:
+        return await home_assistant.avg_price_hours(27)
+    except Exception:
+        return _FALLBACK_EUR_PER_KWH
 
 
 async def _estimate_average_watts(home_assistant: ModuleType) -> float:
@@ -60,19 +72,21 @@ async def predict(
     database: Database,
     home_assistant: HomeAssistant,
     spool_id: int | None = None,
-    quantity: int = 1,
+    quantity: int = Query(1, ge=1),
 ) -> dict:
     meta = await _read_metadata(moonraker, filename)
     filament_g = _filament_grams(meta)
     estimated_time_s = float(meta.get("estimated_time") or 0)
 
     spool = await _pick_spool(database, spool_id)
+    if spool is None and spool_id is not None:
+        raise HTTPException(404, "Spool not found")
     cost_per_gram = spool["cost_per_gram"] if spool else 0.0
     material = spool["material"] if spool else None
     if spool_id is None and spool:
         spool_id = spool["id"]
 
-    avg_price = await home_assistant.avg_price_hours(27)
+    avg_price = await _estimate_average_price(home_assistant)
     avg_watts = await _estimate_average_watts(home_assistant)
 
     cost_filament = round(filament_g * cost_per_gram * quantity, 4)
