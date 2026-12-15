@@ -6,6 +6,7 @@ from app.db import Database
 from app.detection_alerts import DetectionAlertStore
 from app.detectors import Detection
 from app.spaghetti_watch import FailureReport
+from tests.database_registry import create_initialised_database
 
 DETECTION = Detection("failure", 0.82, (1.0, 2.0, 3.0, 4.0))
 REPORT = FailureReport("benchy.gcode", 0.82, [DETECTION])
@@ -13,8 +14,7 @@ REPORT = FailureReport("benchy.gcode", 0.82, [DETECTION])
 
 @pytest.fixture
 async def database(tmp_path: Path) -> Database:
-    database = Database(str(tmp_path / "hoard.db"))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / "hoard.db"))
     return database
 
 

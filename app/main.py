@@ -140,6 +140,7 @@ async def _stop_background_tasks(
     stop_moonraker: Callable[[], Awaitable[None]],
     close_influx: Callable[[], None],
     close_cache: Callable[[], Awaitable[None]],
+    close_database: Callable[[], Awaitable[None]],
 ) -> None:
     await stop_moonraker()
     for task in cancellable_tasks:
@@ -147,6 +148,7 @@ async def _stop_background_tasks(
     await asyncio.gather(*cancellable_tasks, return_exceptions=True)
     close_influx()
     await close_cache()
+    await close_database()
 
 
 def create_lifespan(app_settings: Any):
@@ -164,7 +166,11 @@ def create_lifespan(app_settings: Any):
         log.info("Hoard started, db=%s", app_settings.database_path)
         yield
         await _stop_background_tasks(
-            cancellable_tasks, app.state.moonraker.stop, app.state.influx.close, app.state.cache.close
+            cancellable_tasks,
+            app.state.moonraker.stop,
+            app.state.influx.close,
+            app.state.cache.close,
+            app.state.database.close,
         )
 
     return lifespan

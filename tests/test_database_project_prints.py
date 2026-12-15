@@ -1,11 +1,11 @@
 """The reads and writes of the print rows of a project, run on a real SQLite file."""
 
 from app.db import Database
+from tests.database_registry import create_initialised_database
 
 
 async def create_database(tmp_path) -> Database:
-    database = Database(str(tmp_path / "project-prints.db"))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / "project-prints.db"))
     return database
 
 

@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import json
 import sqlite3
 import time
@@ -356,19 +358,18 @@ async def _move_charge(connection: aiosqlite.Connection, job_id: str, new_spool_
     await connection.execute(change, (-grams, new_spool_id))
 
 
-class ForeignKeyConnection:
-    """A connection that turns on foreign keys when it opens: SQLite has them off for every new connection."""
+class UnitOfWork:
+    """One unit of work on the shared connection of a Database: the writes of the block stay together, and a block that
+    fails or does not commit is rolled back. The same task may enter again inside its own block."""
 
-    def __init__(self, connection: aiosqlite.Connection) -> None:
-        self.connection = connection
+    def __init__(self, database: "Database") -> None:
+        self.database = database
 
     async def __aenter__(self) -> aiosqlite.Connection:
-        opened = await self.connection.__aenter__()
-        await opened.execute("PRAGMA foreign_keys = ON")
-        return opened
+        return await self.database.begin_unit_of_work()
 
     async def __aexit__(self, *exception_details: Any) -> None:
-        await self.connection.__aexit__(*exception_details)
+        await self.database.end_unit_of_work()
 
 
 async def _remove_orphan_project_rows(connection: aiosqlite.Connection) -> None:
@@ -414,8 +415,9 @@ def escape_like(text: str) -> str:
 
 
 class Database:
-    """The SQLite database of Hoard. Every query opens its own connection through `connect`, so how connections are
-    made can be injected: a test or another caller creates its own Database for its own file."""
+    """The SQLite database of Hoard. It keeps one long-lived connection, made through `connect` when it is first needed,
+    so how the connection is made can be injected: a test or another caller creates its own Database for its own file.
+    Each unit of work holds a lock, so writers wait for each other. Call `close` when the Database is no longer used."""
 
     def __init__(
         self,
@@ -426,6 +428,11 @@ class Database:
         self.path = path
         self._connect = connect
         self._timeout = timeout
+        self._lock = asyncio.Lock()
+        self._owner: asyncio.Task[Any] | None = None
+        self._depth = 0
+        self._stack: contextlib.AsyncExitStack | None = None
+        self._connection: aiosqlite.Connection | None = None
 
     async def initialise(self) -> None:
         async with self._connect(self.path) as connection:
@@ -454,8 +461,53 @@ class Database:
             await _remove_orphan_project_rows(connection)
             await connection.commit()
 
-    def open_connection(self) -> ForeignKeyConnection:
-        return ForeignKeyConnection(self._connect(self.path, timeout=self._timeout))
+    def open_connection(self) -> UnitOfWork:
+        return UnitOfWork(self)
+
+    async def begin_unit_of_work(self) -> aiosqlite.Connection:
+        if self._owner is asyncio.current_task():
+            self._depth += 1
+            return await self._shared_connection()
+        await self._lock.acquire()
+        try:
+            connection = await self._shared_connection()
+        except BaseException:
+            self._lock.release()
+            raise
+        self._owner = asyncio.current_task()
+        self._depth = 1
+        return connection
+
+    async def end_unit_of_work(self) -> None:
+        self._depth -= 1
+        if self._depth > 0:
+            return
+        try:
+            await self._roll_back_open_transaction()
+        finally:
+            self._owner = None
+            self._lock.release()
+
+    async def _roll_back_open_transaction(self) -> None:
+        if self._connection is not None and self._connection.in_transaction:
+            await self._connection.rollback()
+
+    async def _shared_connection(self) -> aiosqlite.Connection:
+        if self._connection is not None:
+            return self._connection
+        stack = contextlib.AsyncExitStack()
+        connection = await stack.enter_async_context(self._connect(self.path, timeout=self._timeout))
+        connection.row_factory = aiosqlite.Row
+        await connection.execute("PRAGMA foreign_keys = ON")
+        await connection.execute(f"PRAGMA busy_timeout = {int(self._timeout * 1000)}")
+        self._stack, self._connection = stack, connection
+        return connection
+
+    async def close(self) -> None:
+        async with self._lock:
+            stack, self._stack, self._connection = self._stack, None, None
+            if stack is not None:
+                await stack.aclose()
 
     async def record_system_faults(self, faults: list[dict[str, Any]], now: int) -> None:
         """Brings the open faults in line with what is wrong now: new ones start, gone ones are cleared."""
@@ -487,7 +539,6 @@ class Database:
 
     async def list_system_faults(self, limit: int = 100) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 "SELECT * FROM system_faults ORDER BY first_seen DESC, id DESC LIMIT ?", (limit,)
             ) as cursor:
@@ -532,7 +583,6 @@ class Database:
 
     async def get_detection_alert(self, alert_id: int) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT * FROM detection_alerts WHERE id = ?", (alert_id,)) as cursor:
                 row = await cursor.fetchone()
         return _read_detection_alert(row) if row else None
@@ -541,7 +591,6 @@ class Database:
         """Newest first. A verdict of "unlabelled" lists the alerts that have none yet."""
         condition, arguments = _detection_verdict_condition(verdict)
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 f"SELECT * FROM detection_alerts {condition} ORDER BY created_at DESC, id DESC LIMIT ?",
                 (*arguments, limit),
@@ -551,7 +600,6 @@ class Database:
     async def list_dataset_alerts(self) -> list[dict[str, Any]]:
         """The labelled alerts that kept a frame, newest first: what a training dataset is made of."""
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 "SELECT * FROM detection_alerts WHERE verdict IS NOT NULL AND has_frame = 1 "
                 "ORDER BY created_at DESC, id DESC"
@@ -561,7 +609,6 @@ class Database:
     async def list_labelled_detection_scores(self, limit: int = 500) -> list[dict[str, Any]]:
         """The verdict and the score of the newest labelled alerts, newest first, without reading the detections."""
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 "SELECT verdict, score FROM detection_alerts WHERE verdict IS NOT NULL "
                 "ORDER BY created_at DESC, id DESC LIMIT ?",
@@ -632,14 +679,12 @@ class Database:
 
     async def get_active_spool(self) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT * FROM spools WHERE active = 1 LIMIT 1") as cursor:
                 row = await cursor.fetchone()
                 return dict(row) if row else None
 
     async def list_spools(self) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT * FROM spools ORDER BY active DESC, created_at DESC") as cursor:
                 return [dict(row) for row in await cursor.fetchall()]
 
@@ -647,7 +692,6 @@ class Database:
         """Spools whose brand, material or color contains the query, ignoring case."""
         pattern = f"%{escape_like(query.lower())}%"
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 """SELECT * FROM spools
                    WHERE lower(brand) LIKE ? ESCAPE '\\' OR lower(material) LIKE ? ESCAPE '\\'
@@ -659,7 +703,6 @@ class Database:
 
     async def get_spool(self, spool_id: int) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             return await self.read_spool_row(connection, spool_id)
 
     async def create_spool(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -670,7 +713,6 @@ class Database:
 
     async def _insert_spool(self, data: dict[str, Any]) -> dict[str, Any]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             if data.get("active"):
                 await connection.execute("UPDATE spools SET active = 0")
             cursor = await connection.execute(
@@ -686,7 +728,6 @@ class Database:
 
     async def find_spool_by_tag(self, tag_id: str) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT * FROM spools WHERE tag_id = ?", (tag_id,)) as cursor:
                 row = await cursor.fetchone()
                 return dict(row) if row else None
@@ -699,7 +740,6 @@ class Database:
 
     async def _write_spool(self, spool_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             if not data:
                 return await self.read_spool_row(connection, spool_id)
             if data.get("active"):
@@ -783,13 +823,11 @@ class Database:
 
     async def list_print_spools(self) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT job_id, spool_id, filament_used_g FROM print_spools") as cursor:
                 return [dict(row) for row in await cursor.fetchall()]
 
     async def get_print_spool(self, job_id: str) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 """SELECT ps.*, s.brand, s.material, s.color, s.color_hex, s.cost_per_gram
                    FROM print_spools ps
@@ -813,7 +851,6 @@ class Database:
         self, where: str, parameters: tuple[Any, ...], limit_clause: str, *limit: int
     ) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 f"""SELECT p.*,
                           COALESCE(COUNT(pp.id), 0)  AS print_count,
@@ -836,7 +873,6 @@ class Database:
 
     async def get_project(self, project_id: int) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             project = await _fetch_project_totals(connection, project_id)
             if project is None:
                 return None
@@ -847,7 +883,6 @@ class Database:
 
     async def create_project(self, name: str) -> dict[str, Any]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             cursor = await connection.execute(
                 "INSERT INTO projects (name, notes, created_at) VALUES (?, NULL, ?)",
                 (name, int(time.time())),
@@ -893,7 +928,6 @@ class Database:
         self, project_id: int, file_type: str, filename: str, label: str | None
     ) -> dict[str, Any]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             cursor = await connection.execute(
                 "INSERT INTO project_files (project_id, type, filename, label) VALUES (?, ?, ?, ?)",
                 (project_id, file_type, filename, label),
@@ -903,7 +937,6 @@ class Database:
 
     async def get_project_file(self, file_id: int) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT * FROM project_files WHERE id = ?", (file_id,)) as lookup_cursor:
                 row = await lookup_cursor.fetchone()
                 return dict(row) if row else None
@@ -915,7 +948,6 @@ class Database:
 
     async def add_project_link(self, project_id: int, url: str, label: str | None) -> dict[str, Any]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             cursor = await connection.execute(
                 "INSERT INTO project_links (project_id, url, label) VALUES (?, ?, ?)",
                 (project_id, url, label),
@@ -935,7 +967,6 @@ class Database:
     async def list_unenriched_links(self) -> list[dict[str, Any]]:
         """Return all project links that have no enrichment metadata yet."""
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT * FROM project_links WHERE meta IS NULL ORDER BY id") as cursor:
                 return [dict(row) for row in await cursor.fetchall()]
 
@@ -962,7 +993,6 @@ class Database:
         cost_total: float | None,
     ) -> dict[str, Any]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             await connection.execute(
                 """INSERT INTO project_prints
                    (project_id, project_file_id, job_id, duration_s, filament_g, cost_total)
@@ -1030,7 +1060,6 @@ class Database:
     async def get_project_for_job(self, job_id: str) -> dict[str, Any] | None:
         """Return the first project linked to a job_id, or None."""
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 """SELECT pp.project_id AS id, p.name
                    FROM project_prints pp
@@ -1045,7 +1074,6 @@ class Database:
     async def get_or_create_print_job(self, job_id: str) -> dict[str, Any]:
         """Return existing print_jobs row, creating it if necessary."""
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             await connection.execute(
                 "INSERT OR IGNORE INTO print_jobs (job_id, created_at) VALUES (?, ?)",
                 (job_id, int(time.time())),
@@ -1083,7 +1111,6 @@ class Database:
     async def add_print_photo(self, job_id: str, filename: str, source: str) -> dict[str, Any]:
         """Insert a photo record and return it."""
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             cursor = await connection.execute(
                 "INSERT INTO print_photos (job_id, filename, source, captured_at) VALUES (?, ?, ?, ?)",
                 (job_id, filename, source, int(time.time())),
@@ -1093,7 +1120,6 @@ class Database:
 
     async def list_print_photos(self, job_id: str) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 "SELECT * FROM print_photos WHERE job_id = ? ORDER BY captured_at",
                 (job_id,),
@@ -1172,7 +1198,6 @@ class Database:
 
     async def get_push_subscriptions(self) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute("SELECT * FROM push_subscriptions") as cursor:
                 return [dict(row) for row in await cursor.fetchall()]
 
@@ -1188,7 +1213,6 @@ class Database:
         placeholders = ",".join("?" * len(job_ids))
         result: dict[str, dict[str, Any]] = {job_id: {"has_detail": False, "photo_count": 0} for job_id in job_ids}
         async with self.open_connection() as connection:
-            connection.row_factory = aiosqlite.Row
             async with connection.execute(
                 f"SELECT job_id FROM print_jobs WHERE job_id IN ({placeholders})",
                 job_ids,

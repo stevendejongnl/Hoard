@@ -4,12 +4,12 @@ import pytest
 
 from app.auto_power_off import AutoPowerOffSettings, InvalidAutoPowerOffSettingsError, build_auto_power_off_settings
 from app.db import Database
+from tests.database_registry import create_initialised_database
 
 
 @pytest.fixture
 async def database(tmp_path: Path) -> Database:
-    database = Database(str(tmp_path / "hoard.db"))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / "hoard.db"))
     return database
 
 

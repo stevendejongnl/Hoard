@@ -7,6 +7,7 @@ from httpx import AsyncClient
 
 from app import recorder
 from app.db import Database
+from tests.database_registry import create_initialised_database
 from tests.route_fakes import FakeHomeAssistant, FakeInflux, FakeMoonraker, install_fakes
 from tests.settings_fakes import isolated_settings
 from tests.test_recorder import World, completed_job
@@ -59,8 +60,7 @@ async def test_updating_an_unknown_spool_leaves_the_loaded_spool_alone(client: A
 
 async def test_a_database_with_several_spools_in_use_keeps_the_newest(tmp_path):
     path = str(tmp_path / "several.db")
-    database = Database(path)
-    await database.initialise()
+    database = await create_initialised_database(path)
     with sqlite3.connect(path) as connection:
         connection.execute("DROP INDEX idx_spools_one_active")
         connection.executemany(

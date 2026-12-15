@@ -4,12 +4,12 @@ import pytest
 
 from app.db import Database
 from app.detection_settings import DetectionSettings, InvalidDetectionSettingsError, build_detection_settings
+from tests.database_registry import create_initialised_database
 
 
 @pytest.fixture
 async def database(tmp_path: Path) -> Database:
-    database = Database(str(tmp_path / "hoard.db"))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / "hoard.db"))
     return database
 
 

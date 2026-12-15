@@ -4,6 +4,7 @@ import aiosqlite
 import pytest
 
 from app.db import Database
+from tests.database_registry import create_initialised_database
 
 SPOOL = {
     "brand": "eSUN",
@@ -33,8 +34,7 @@ class RecordingConnect:
 
 
 async def create_database(tmp_path, connect=aiosqlite.connect) -> Database:
-    created = Database(str(tmp_path / "connection.db"), connect=connect)
-    await created.initialise()
+    created = await create_initialised_database(str(tmp_path / "connection.db"), connect=connect)
     return created
 
 

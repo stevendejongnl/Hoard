@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 
 from app.db import Database
+from tests.database_registry import create_initialised_database
 
 FAULT: dict[str, Any] = {
     "key": "host.under_voltage",
@@ -16,8 +17,7 @@ FAULT: dict[str, Any] = {
 
 @pytest.fixture
 async def database(tmp_path: Path) -> Database:
-    database = Database(str(tmp_path / "hoard.db"))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / "hoard.db"))
     return database
 
 

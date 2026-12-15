@@ -6,6 +6,7 @@ import pytest
 
 from app.db import Database
 from app.detection_setup import build_detection_monitor
+from tests.database_registry import create_initialised_database
 
 SNAPSHOT_URL = "http://hoard/api/webcams/0/snapshot"
 PRINTING = {"state": "printing", "filename": "benchy.gcode"}
@@ -77,8 +78,7 @@ class CountingSleep:
 
 @pytest.fixture
 async def database(tmp_path: Path) -> Database:
-    database = Database(str(tmp_path / "hoard.db"))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / "hoard.db"))
     return database
 
 

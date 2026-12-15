@@ -1,9 +1,9 @@
 from app.db import Database
+from tests.database_registry import create_initialised_database
 
 
 async def create_database(tmp_path, name: str) -> Database:
-    database = Database(str(tmp_path / name))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / name))
     return database
 
 

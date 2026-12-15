@@ -8,6 +8,7 @@ from app.db import Database
 from app.main import app
 from app.routes.dependencies import provide_printer_power, provide_uploads_directory
 from app.services import install_services
+from tests.database_registry import close_created_databases, create_initialised_database, track_database
 from tests.route_fakes import FakePrinterPower, ProviderOverrides, override_provider
 from tests.settings_fakes import isolated_settings
 
@@ -16,7 +17,8 @@ from tests.settings_fakes import isolated_settings
 def isolated_shared_app(tmp_path_factory: pytest.TempPathFactory) -> None:
     """The app is built on import from the env file of the developer: give it isolated settings before any test."""
     database_path = str(tmp_path_factory.mktemp("shared_app") / "shared.db")
-    install_services(app, Database(database_path), isolated_settings(database_path=database_path))
+    shared = track_database(Database(database_path))
+    install_services(app, shared, isolated_settings(database_path=database_path))
 
 
 @pytest.fixture
@@ -43,8 +45,7 @@ def printer_power(provider_overrides):
 @pytest_asyncio.fixture
 async def database(tmp_path) -> Database:
     """A database on its own file, and the one the app of the test uses."""
-    created = Database(str(tmp_path / "test.db"))
-    await created.initialise()
+    created = await create_initialised_database(str(tmp_path / "test.db"))
     install_services(app, created, isolated_settings(database_path=str(tmp_path / "test.db")))
     return created
 
@@ -54,3 +55,10 @@ async def client(database, provider_overrides, uploads_directory, printer_power)
     override_provider(provider_overrides, provide_uploads_directory, uploads_directory)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def close_databases_of_the_test():
+    """Closes every Database the test made, so no connection outlives its test."""
+    yield
+    await close_created_databases()

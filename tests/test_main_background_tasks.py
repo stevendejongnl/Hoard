@@ -20,6 +20,9 @@ class FakeShutdown:
     async def close_cache(self) -> None:
         self.calls.append(("cache", self.tasks_finished()))
 
+    async def close_database(self) -> None:
+        self.calls.append(("database", self.tasks_finished()))
+
 
 async def run_until_cancelled(finished: list[str]) -> None:
     try:
@@ -35,8 +38,10 @@ async def test_the_stores_are_closed_after_the_background_tasks_have_finished():
     tasks = [asyncio.create_task(run_until_cancelled(finished))]
     await asyncio.sleep(0)
     shutdown = FakeShutdown(lambda: bool(finished))
-    await _stop_background_tasks(tasks, shutdown.stop_moonraker, shutdown.close_influx, shutdown.close_cache)
-    assert shutdown.calls == [("moonraker", False), ("influx", True), ("cache", True)]
+    await _stop_background_tasks(
+        tasks, shutdown.stop_moonraker, shutdown.close_influx, shutdown.close_cache, shutdown.close_database
+    )
+    assert shutdown.calls == [("moonraker", False), ("influx", True), ("cache", True), ("database", True)]
 
 
 async def test_a_one_shot_task_that_fails_is_logged(caplog: pytest.LogCaptureFixture):

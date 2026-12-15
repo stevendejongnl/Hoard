@@ -3,6 +3,7 @@ import aiosqlite
 from app import db
 from app.db import Database
 from app.routes.dependencies import provide_database
+from tests.database_registry import create_initialised_database, track_database
 from tests.route_fakes import override_provider
 
 SPOOL = {
@@ -18,8 +19,7 @@ SPOOL = {
 
 
 async def create_database(tmp_path, name: str) -> Database:
-    database = Database(str(tmp_path / name))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / name))
     return database
 
 
@@ -45,7 +45,7 @@ async def test_two_databases_do_not_see_each_others_rows(tmp_path):
 async def test_a_query_opens_its_connection_through_the_injected_connect_with_the_timeout(tmp_path, database):
     await create_database(tmp_path, "injected.db")
     connect = RecordingConnect()
-    database = Database(str(tmp_path / "injected.db"), connect=connect, timeout=2.5)
+    database = track_database(Database(str(tmp_path / "injected.db"), connect=connect, timeout=2.5))
     await database.list_spools()
     assert [(path, options["timeout"]) for path, options in connect.calls] == [(str(tmp_path / "injected.db"), 2.5)]
 

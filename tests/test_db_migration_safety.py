@@ -4,6 +4,7 @@ import aiosqlite
 import pytest
 
 from app.db import Database
+from tests.database_registry import create_initialised_database
 from tests.test_db_schema import create_old_database
 
 
@@ -52,9 +53,7 @@ async def test_a_locked_database_stops_the_startup_instead_of_skipping_the_migra
 
 async def test_a_fresh_database_does_not_rebuild_the_project_files_table(tmp_path):
     connect = ObservingConnect()
-    database = Database(str(tmp_path / "fresh.db"), connect=connect)
-
-    await database.initialise()
+    await create_initialised_database(str(tmp_path / "fresh.db"), connect=connect)
 
     assert not [statement for statement in connect.statements if "project_files_new" in statement]
 

@@ -1,6 +1,7 @@
 """The weight and detection queries of the database, run on a real SQLite file."""
 
 from app.db import Database
+from tests.database_registry import create_initialised_database
 
 SPOOL = {
     "brand": "eSUN",
@@ -15,8 +16,7 @@ SPOOL = {
 
 
 async def create_database(tmp_path) -> Database:
-    database = Database(str(tmp_path / "charges.db"))
-    await database.initialise()
+    database = await create_initialised_database(str(tmp_path / "charges.db"))
     return database
 
 
