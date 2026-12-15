@@ -57,9 +57,14 @@ function formatSnapshotTime(time: Date): string {
 }
 
 /** Saves the picture of the camera turned and flipped as it is shown, as a JPEG named after the camera and the time. */
-async function downloadSnapshot(webcam: Webcam, orientation: EffectiveOrientation): Promise<void> {
-  const response = await fetch(webcam.snapshot_url)
-  const picture = await createImageBitmap(await response.blob())
+export async function downloadSnapshot(
+  webcam: Webcam,
+  orientation: EffectiveOrientation,
+  fetchPicture: (address: string) => Promise<Response> = (address) => fetch(address),
+  createBitmap: (blob: Blob) => Promise<ImageBitmap> = (blob) => createImageBitmap(blob),
+): Promise<void> {
+  const response = await fetchPicture(webcam.snapshot_url)
+  const picture = await createBitmap(await response.blob())
   const plan = createSnapshotPlan(picture.width, picture.height, orientation)
   const canvas = document.createElement('canvas')
   canvas.width = plan.width

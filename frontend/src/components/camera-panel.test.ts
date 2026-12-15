@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Webcam } from '../api'
 import type { FrameSample } from '../camera-stream-watchdog'
 import './camera-panel'
+import { downloadSnapshot } from './camera-panel'
 import type { CameraPanel } from './camera-panel'
 
 function createWebcam(overrides: Partial<Webcam> = {}): Webcam {
@@ -491,5 +492,66 @@ describe('camera view', () => {
     await click(panel, '[data-action="flip-horizontal"]')
     await click(panel, 'button[aria-label="Save snapshot"]')
     expect(saved).toEqual([expect.objectContaining({ name: 'Enclosure', rotation: 90, flipHorizontal: true })])
+  })
+})
+
+describe('the stream retry', () => {
+  it('cancels the retry that is waiting when the stream fails again', async () => {
+    const environment = new FakeCameraEnvironment()
+    const panel = await createWatchedPanel(environment)
+    await failStream(panel)
+    await failStream(panel)
+    expect(environment.retries.map((retry) => retry.isCancelled)).toEqual([true, false])
+  })
+})
+
+describe('the camera list after a refresh', () => {
+  it('shows the first camera again when the active one is gone', async () => {
+    let webcams = [createWebcam(), createWebcam({ name: 'Toolhead', stream_url: '/two' })]
+    let refresh: () => void = () => undefined
+    const panel = await createPanel(createCalls(), [], {
+      loadWebcams: async () => webcams,
+      repeatEvery: (callback) => {
+        refresh = callback
+        return () => undefined
+      },
+    })
+    panel.querySelector<HTMLElement>('button[aria-label="Switch camera"]')?.click()
+    await panel.updateComplete
+    webcams = [createWebcam()]
+    refresh()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await panel.updateComplete
+    expect(panel.querySelector('.camera-overlay')?.textContent).toContain('Enclosure')
+  })
+})
+
+describe('downloading a snapshot', () => {
+  const webcam = createWebcam()
+  const orientation = { rotation: 0, flipHorizontal: false, flipVertical: false }
+
+  it('refuses a failed answer without reading it as a picture', async () => {
+    let bitmapsRead = 0
+    const download = downloadSnapshot(
+      webcam,
+      orientation,
+      async () => new Response('gone', { status: 503 }),
+      async () => void bitmapsRead++ as never,
+    )
+    await expect(download).rejects.toThrow()
+    expect(bitmapsRead).toBe(0)
+  })
+
+  it('closes the picture it read, also when it cannot be drawn', async () => {
+    let closed = 0
+    const bitmap = { width: 4, height: 3, close: () => void closed++ } as unknown as ImageBitmap
+    const download = downloadSnapshot(
+      webcam,
+      orientation,
+      async () => new Response('x', { status: 200 }),
+      async () => bitmap,
+    )
+    await expect(download).rejects.toThrow()
+    expect(closed).toBe(1)
   })
 })
