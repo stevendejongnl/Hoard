@@ -181,9 +181,12 @@ def map_moonraker_meta(data: dict[str, Any]) -> dict[str, Any]:
     }
 
     # filament_total is in mm; filament_weight_total (g) is the pre-converted field some slicers emit
-    filament_mm = data.get("filament_total") or data.get("filament_weight_total")
-    if filament_mm is not None:
+    filament_mm = data.get("filament_total")
+    filament_grams = data.get("filament_weight_total")
+    if filament_mm:
         result["filament_weight_g"] = round(float(filament_mm) * _MM_TO_GRAMS, 2)
+    elif filament_grams is not None:
+        result["filament_weight_g"] = round(float(filament_grams), 2)
 
     for key in ("nozzle_diameter", "filament_type"):
         present, value = _map_list_or_scalar(data, key)
