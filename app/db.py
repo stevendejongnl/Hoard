@@ -617,6 +617,8 @@ class Database:
     async def update_spool(self, spool_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
             connection.row_factory = aiosqlite.Row
+            if not data:
+                return await self.read_spool_row(connection, spool_id)
             if data.get("active"):
                 await connection.execute(
                     "UPDATE spools SET active = 0 WHERE id != ? AND EXISTS (SELECT 1 FROM spools WHERE id = ?)",
@@ -631,6 +633,11 @@ class Database:
             async with connection.execute("SELECT * FROM spools WHERE id = ?", (spool_id,)) as lookup_cursor:
                 row = await lookup_cursor.fetchone()
                 return dict(row) if row else None
+
+    async def read_spool_row(self, connection: aiosqlite.Connection, spool_id: int) -> dict[str, Any] | None:
+        async with connection.execute("SELECT * FROM spools WHERE id = ?", (spool_id,)) as lookup_cursor:
+            row = await lookup_cursor.fetchone()
+            return dict(row) if row else None
 
     async def delete_spool(self, spool_id: int) -> bool:
         async with self.open_connection() as connection:
@@ -767,6 +774,8 @@ class Database:
         return row
 
     async def update_project(self, project_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
+        if not data:
+            return await self.get_project(project_id)
         async with self.open_connection() as connection:
             assignments = ", ".join(f"{column} = :{column}" for column in data)
             await connection.execute(

@@ -67,6 +67,8 @@ async def test_update_spool_without_changes_returns_the_spool_unchanged(tmp_path
             "brand": "Prusa",
             "material": "PLA",
             "color": "Red",
+            "color_hex": None,
+            "notes": None,
             "cost_per_gram": 0.025,
             "initial_weight_g": 1000.0,
             "current_weight_g": 1000.0,

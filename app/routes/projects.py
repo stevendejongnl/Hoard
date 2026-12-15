@@ -139,6 +139,8 @@ async def get_project(project_id: int, database: Database, cache: Cache) -> dict
 @router.patch("/{project_id}")
 async def update_project(project_id: int, body: ProjectUpdate, database: Database, cache: Cache) -> dict[str, Any]:
     data = {key: value for key, value in body.model_dump().items() if value is not None}
+    if not data:
+        raise HTTPException(422, "No fields to update")
     result = await database.update_project(project_id, data)
     if not result:
         raise HTTPException(404, "Project not found")
