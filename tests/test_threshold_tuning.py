@@ -37,8 +37,12 @@ def test_a_threshold_that_is_already_right_gives_no_suggestion():
     assert suggest_threshold(alerts([0.55, 0.6, 0.6], [0.8, 0.9]), current=0.7) is None
 
 
-def test_the_suggestion_never_goes_above_the_cap():
-    suggestion = suggest_threshold(alerts([0.97, 0.98, 0.99], []), current=0.5)
+def test_false_alarms_at_or_above_the_cap_give_no_suggestion_because_no_threshold_can_separate_them():
+    assert suggest_threshold(alerts([0.97, 0.98, 0.99], []), current=0.5) is None
+
+
+def test_the_suggestion_stays_below_the_highest_false_alarm_near_the_cap():
+    suggestion = suggest_threshold(alerts([0.9, 0.93, 0.94], []), current=0.5)
     assert suggestion is not None
     assert suggestion.threshold == 0.95
 
