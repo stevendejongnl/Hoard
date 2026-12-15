@@ -19,7 +19,7 @@ async def test_event_stream_yields_queued_messages_until_the_client_disconnects(
 
 async def test_event_stream_unsubscribes_the_queue_when_it_ends():
     event_hub = SSEHub()
-    async for _ in _event_stream(FakeRequest([False, True]), event_hub):
+    async for _ in _event_stream(FakeRequest([False, True]), event_hub, ping_seconds=0.01):
         assert event_hub.client_count == 1
     assert event_hub.client_count == 0
 
@@ -38,3 +38,9 @@ async def test_a_slow_client_keeps_only_the_newest_messages():
     assert queue.qsize() == 2
     assert '"number": 1' in queue.get_nowait()
     assert '"number": 2' in queue.get_nowait()
+
+
+async def test_a_quiet_stream_sends_a_ping_so_the_connection_stays_open():
+    event_hub = SSEHub()
+    messages = [m async for m in _event_stream(FakeRequest([False, False, True]), event_hub, ping_seconds=0.01)]
+    assert messages == [": ping\n\n", ": ping\n\n"]

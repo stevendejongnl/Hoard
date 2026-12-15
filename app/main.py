@@ -222,12 +222,12 @@ async def version():
     return {"version": _APP_VERSION}
 
 
-async def _event_stream(request: Request, event_hub: Any = hub):
+async def _event_stream(request: Request, event_hub: Any = hub, ping_seconds: float = 15.0):
     queue = event_hub.subscribe()
     try:
         while not await request.is_disconnected():
             try:
-                yield await asyncio.wait_for(queue.get(), timeout=15.0)
+                yield await asyncio.wait_for(queue.get(), timeout=ping_seconds)
             except TimeoutError:
                 yield ": ping\n\n"
     finally:
