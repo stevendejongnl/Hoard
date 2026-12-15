@@ -213,12 +213,12 @@ async def test_a_print_with_exact_energy_is_costed_from_the_energy_and_the_spool
         "job_id": "job1",
     }
     assert [name for name, _, _ in world.journal.calls] == [
-        "influx.write_print_job",
         "cache.invalidate_prefix",
         "cache.invalidate",
         "db.link_print_spool",
         "db.refresh_project_prints_stats",
         "db.set_print_end_time",
+        "influx.write_print_job",
         "hub.broadcast",
     ]
     assert world.journal.named("cache.invalidate_prefix") == [(("history:",), {})]
@@ -281,12 +281,27 @@ async def test_a_failed_metadata_fetch_gives_zero_filament() -> None:
     assert (written["filament_g"], written["cost_filament"]) == (0.0, 0.0)
 
 
-async def test_a_failed_influx_write_stops_before_anything_else_is_stored() -> None:
+async def test_a_failed_influx_write_stops_before_the_broadcast() -> None:
     world = World()
     world.influx.fail = True
     target = build_recorder(world)
     await target.record_print(completed_job(), skip_settle=True)
-    assert world.journal.calls == []
+    assert world.journal.named("influx.write_print_job") == []
+    assert world.journal.named("hub.broadcast") == []
+
+
+class DatabaseThatFailsToLink(FakeDatabase):
+    async def link_print_spool(self, job_id, spool_id, filament_g):
+        raise RuntimeError("database locked")
+
+
+async def test_a_failed_database_store_leaves_no_influx_entry_so_reconcile_repairs_it() -> None:
+    world = World()
+    world.database = DatabaseThatFailsToLink(world.journal)
+    target = build_recorder(world)
+    with pytest.raises(RuntimeError):
+        await target.record_print(completed_job(), skip_settle=True)
+    assert world.journal.named("influx.write_print_job") == []
 
 
 async def test_a_job_without_an_id_or_filename_is_skipped() -> None:
