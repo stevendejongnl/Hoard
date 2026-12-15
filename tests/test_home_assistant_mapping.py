@@ -98,9 +98,12 @@ async def test_the_price_history_is_read_from_the_configured_sensor_when_influx_
         return []
 
     configure(monkeypatch, ha_price_sensor="sensor.tariff")
-    monkeypatch.setattr(home_assistant, "get_history", fake_history)
-    monkeypatch.setattr(home_assistant, "influx", FakeInflux(average_price=None))
-    await home_assistant.avg_price_over(datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC))
+    await home_assistant.avg_price_over(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+        influx_client=FakeInflux(average_price=None),
+        read_history=fake_history,
+    )
     assert asked == ["sensor.tariff"]
 
 
@@ -131,28 +134,48 @@ async def test_the_power_switch_is_the_configured_one(monkeypatch) -> None:
     ]
 
 
-async def test_the_current_price_is_recorded_in_influx_when_it_is_known(monkeypatch) -> None:
+async def test_the_current_price_is_recorded_in_influx_when_it_is_known() -> None:
     fake_influx = FakeInflux()
 
     async def fake_price() -> float:
         return 0.21
 
-    monkeypatch.setattr(home_assistant, "influx", fake_influx)
-    monkeypatch.setattr(home_assistant, "get_current_price", fake_price)
-    await home_assistant.record_current_price()
+    await home_assistant.record_current_price(read_price=fake_price, influx_client=fake_influx)
     assert [price for _moment, price in fake_influx.written] == [0.21]
 
 
-async def test_nothing_is_recorded_when_the_price_is_unknown(monkeypatch) -> None:
+async def test_a_negative_price_is_recorded_in_influx() -> None:
+    fake_influx = FakeInflux()
+
+    async def negative_price() -> float:
+        return -0.05
+
+    await home_assistant.record_current_price(read_price=negative_price, influx_client=fake_influx)
+    assert [price for _moment, price in fake_influx.written] == [-0.05]
+
+
+async def test_nothing_is_recorded_when_the_price_cannot_be_read() -> None:
     fake_influx = FakeInflux()
 
     async def no_price() -> float:
-        return 0.0
+        raise httpx.ConnectError("Home Assistant is down")
 
-    monkeypatch.setattr(home_assistant, "influx", fake_influx)
-    monkeypatch.setattr(home_assistant, "get_current_price", no_price)
-    await home_assistant.record_current_price()
+    with pytest.raises(httpx.ConnectError):
+        await home_assistant.record_current_price(read_price=no_price, influx_client=fake_influx)
     assert fake_influx.written == []
+
+
+async def test_a_negative_average_price_from_influx_is_used() -> None:
+    async def no_history(entity_id: str, start, end) -> list:
+        raise AssertionError("history must not be asked when influx has an average")
+
+    average = await home_assistant.avg_price_over(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+        influx_client=FakeInflux(average_price=-0.02),
+        read_history=no_history,
+    )
+    assert average == -0.02
 
 
 def test_the_nord_pool_backfill_is_gone() -> None:
