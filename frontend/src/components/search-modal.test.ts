@@ -139,6 +139,55 @@ describe('searching', () => {
   })
 })
 
+describe('answers that arrive late', () => {
+  const nothing: SearchPayload = { history: [], spools: [], projects: [] }
+
+  function holdAnswers(): {
+    runSearch: SearchModal['runSearch']
+    answers: Map<string, (found: SearchPayload) => void>
+  } {
+    const answers = new Map<string, (found: SearchPayload) => void>()
+    const runSearch: SearchModal['runSearch'] = (text) => new Promise((resolve) => void answers.set(text, resolve))
+    return { runSearch, answers }
+  }
+
+  it('keeps the answer to the last query when an older answer comes after it', async () => {
+    const { runSearch, answers } = holdAnswers()
+    const modal = await createModal(createCalls(), { runSearch })
+    await typeQuery(modal, 'ab')
+    await typeQuery(modal, 'abc')
+    answers.get('abc')?.(payload)
+    answers.get('ab')?.(nothing)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await modal.updateComplete
+    expect(modal.querySelector('.search-group-title')).not.toBeNull()
+  })
+
+  it('shows no results when the answer comes after the query was cleared', async () => {
+    const { runSearch, answers } = holdAnswers()
+    const modal = await createModal(createCalls(), { runSearch })
+    await typeQuery(modal, 'ab')
+    await typeQuery(modal, '')
+    answers.get('ab')?.(payload)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await modal.updateComplete
+    expect(modal.querySelector('.search-group-title')).toBeNull()
+  })
+
+  it('shows no results when the answer comes after the modal was closed and opened again', async () => {
+    const { runSearch, answers } = holdAnswers()
+    const modal = await createModal(createCalls(), { runSearch })
+    modal.open()
+    await typeQuery(modal, 'ab')
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    modal.open()
+    answers.get('ab')?.(payload)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await modal.updateComplete
+    expect(modal.querySelector('.search-group-title')).toBeNull()
+  })
+})
+
 describe('choosing a result', () => {
   it('moves the cursor with the arrow keys and opens the chosen result with Enter', async () => {
     const calls = createCalls()
