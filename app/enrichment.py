@@ -3,6 +3,7 @@ import re
 from collections.abc import Callable
 from html.parser import HTMLParser
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -157,6 +158,15 @@ async def _fetch_open_graph(url: str, client_factory: ClientFactory) -> dict[str
     }
 
 
+def _is_http_url(url: str) -> bool:
+    return urlparse(url).scheme in ("http", "https")
+
+
+def _is_host_or_subdomain(url: str, domain: str) -> bool:
+    hostname = (urlparse(url).hostname or "").lower()
+    return hostname == domain or hostname.endswith("." + domain)
+
+
 async def fetch_og(url: str, client_factory: ClientFactory = httpx.AsyncClient) -> dict[str, Any]:
     """Fetch enrichment metadata from a URL.
 
@@ -164,9 +174,11 @@ async def fetch_og(url: str, client_factory: ClientFactory = httpx.AsyncClient) 
     Returns: {title, description, image_url, print_settings?}
     """
     try:
-        if "makerworld.com" in url:
+        if not _is_http_url(url):
+            return dict(_EMPTY_ENRICHMENT)
+        if _is_host_or_subdomain(url, "makerworld.com"):
             return await _fetch_makerworld(url, client_factory)
-        if "printables.com" in url:
+        if _is_host_or_subdomain(url, "printables.com"):
             return await _fetch_printables(url, client_factory)
         return await _fetch_open_graph(url, client_factory)
     except Exception as exc:
