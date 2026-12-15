@@ -157,7 +157,7 @@ class World:
         self.hub = FakeHub(self.journal)
         self.gcode_meta: dict[str, Any] | None | Exception = None
         self.slept: list[float] = []
-        self.started_tasks: list[str] = []
+        self.started_tasks: list[tuple[str, dict[str, Any]]] = []
 
     async def extract_gcode_meta(self, filename: str):
         if isinstance(self.gcode_meta, Exception):
@@ -168,7 +168,7 @@ class World:
         self.slept.append(seconds)
 
     def create_task(self, coroutine):
-        self.started_tasks.append(coroutine.cr_code.co_name)
+        self.started_tasks.append((coroutine.cr_code.co_name, dict(coroutine.cr_frame.f_locals)))
         coroutine.close()
 
 
@@ -238,7 +238,7 @@ async def test_a_live_print_waits_for_the_sensors_and_takes_a_webcam_snapshot() 
     target = build_recorder(world)
     await target.record_print(completed_job())
     assert world.slept == [30]
-    assert world.started_tasks == ["take_webcam_snapshot"]
+    assert world.started_tasks == [("take_webcam_snapshot", {"self": target, "job_id": "job1"})]
 
 
 async def test_without_exact_energy_the_average_power_and_the_recent_price_are_the_fallback() -> None:
