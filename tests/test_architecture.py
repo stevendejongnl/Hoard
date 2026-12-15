@@ -110,7 +110,14 @@ def test_a_route_opens_a_database_connection_only_where_it_is_allowed():
 
 # The composition root builds the cache, the recorder, the state tracker and the push notifier, once per app.
 COMPOSITION_ROOT = {"services.py"}
-SINGLETON_CLASSES = ("RedisCache", "PrintRecorder", "PrinterStateTracker", "PushNotifier")
+SINGLETON_CLASSES = (
+    "RedisCache",
+    "PrintRecorder",
+    "PrinterStateTracker",
+    "PushNotifier",
+    "ThumbnailCache",
+    "FrameRates",
+)
 
 
 def app_module_paths() -> list[Path]:

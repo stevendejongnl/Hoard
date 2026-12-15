@@ -5,9 +5,11 @@ from fastapi import FastAPI, Request
 from app.auto_power_off import AutoPowerOff
 from app.cache import RedisCache
 from app.db import Database
+from app.frame_rate import FrameRates
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
-from app.routes.dependencies import provide_cache
+from app.routes.dependencies import provide_cache, provide_frame_rates, provide_thumbnail_cache
+from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import PrinterStateTracker
 from app.services import install_services
 
@@ -71,3 +73,28 @@ def test_the_provider_hands_out_the_cache_of_the_app():
     install_services(application, Database("unused.db"), cache=cache)
     request = Request({"type": "http", "app": application})
     assert provide_cache(request) is cache
+
+
+def test_the_thumbnail_cache_and_the_frame_rates_are_built_once_and_kept_on_the_state_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    assert isinstance(application.state.thumbnail_cache, ThumbnailCache)
+    assert isinstance(application.state.frame_rates, FrameRates)
+
+
+def test_installing_again_builds_a_new_thumbnail_cache_and_new_frame_rates():
+    application = FastAPI()
+    install_services(application, Database("first.db"))
+    first_cache = application.state.thumbnail_cache
+    first_rates = application.state.frame_rates
+    install_services(application, Database("second.db"))
+    assert application.state.thumbnail_cache is not first_cache
+    assert application.state.frame_rates is not first_rates
+
+
+def test_the_providers_hand_out_the_thumbnail_cache_and_the_frame_rates_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    request = Request({"type": "http", "app": application})
+    assert provide_thumbnail_cache(request) is application.state.thumbnail_cache
+    assert provide_frame_rates(request) is application.state.frame_rates
