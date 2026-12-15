@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from types import ModuleType
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.db import Database as SqliteDatabase
@@ -169,7 +169,12 @@ async def _build_page(
 
 @router.get("")
 async def list_history(
-    moonraker: Moonraker, influx: Influx, database: Database, cache: Cache, limit: int = 20, offset: int = 0
+    moonraker: Moonraker,
+    influx: Influx,
+    database: Database,
+    cache: Cache,
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     ttl = 60 if offset == 0 else 86400
 
