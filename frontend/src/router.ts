@@ -29,6 +29,14 @@ export const browserEnvironment: RouterEnvironment = {
   },
 }
 
+function decodeJobId(encoded: string): string | null {
+  try {
+    return decodeURIComponent(encoded) || null
+  } catch {
+    return null
+  }
+}
+
 export class Router {
   private listeners: Array<(route: Route) => void> = []
 
@@ -50,14 +58,14 @@ export class Router {
   get projectId(): number | null {
     const pathname = this.environment.readPathname()
     if (!pathname.startsWith(PROJECT_PREFIX)) return null
-    const id = parseInt(pathname.split('/')[2], 10)
-    return isNaN(id) ? null : id
+    const segment = pathname.split('/')[2]
+    return /^\d+$/.test(segment) ? parseInt(segment, 10) : null
   }
 
   get printJobId(): string | null {
     const pathname = this.environment.readPathname()
     if (!pathname.startsWith(PRINT_PREFIX)) return null
-    return decodeURIComponent(pathname.slice(PRINT_PREFIX.length)) || null
+    return decodeJobId(pathname.slice(PRINT_PREFIX.length))
   }
 
   navigate(path: Route): void {
