@@ -126,3 +126,9 @@ async def test_the_model_gets_room_to_think_and_still_answer_and_is_asked_for_li
     assert body["max_tokens"] >= 2000
     assert body["output_config"] == {"effort": "low"}
     assert "thinking" not in body
+
+
+async def test_a_reason_that_contains_braces_does_not_break_the_answer():
+    reply = answer('{"failure_probability": 0.8, "reason": "stray {loop} here"}')
+    [detection] = await make_detector(FakeHttpClient(reply)).detect(SNAPSHOT_URL)
+    assert detection.score == 0.8
