@@ -1,3 +1,5 @@
+import { HttpError } from './api'
+
 /** What push needs from the browser and the server, so a test can hand it fakes. */
 export interface PushEnvironment {
   supportsPush(): boolean
@@ -33,7 +35,12 @@ export function requestJsonFromServer(
   requestOptions?: RequestInit,
   send: Send = fetch,
 ): Promise<{ key?: string }> {
-  return send(url, requestOptions).then((reply) => reply.json())
+  return send(url, requestOptions).then(readJsonOrFail)
+}
+
+async function readJsonOrFail(reply: Response): Promise<{ key?: string }> {
+  if (!reply.ok) throw new HttpError(reply.status, reply.statusText)
+  return reply.json()
 }
 
 export const browserPushEnvironment: PushEnvironment = {
@@ -66,13 +73,24 @@ export class PushClient {
     const permission = await this.environment.requestPermission()
     if (permission !== 'granted') throw new Error('permission denied')
     const keyResponse = await this.environment.requestJson(VAPID_KEY_URL)
+    if (!keyResponse.key) throw new Error('push is not configured on the server')
     const registration = await this.environment.readRegistration()
     const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(keyResponse.key ?? '') as BufferSource,
+      applicationServerKey: urlBase64ToUint8Array(keyResponse.key) as BufferSource,
     })
+    await this.sendSubscription(subscription)
+  }
+
+  /** The browser keeps no subscription that the server does not know. */
+  private async sendSubscription(subscription: PushSubscription): Promise<void> {
     const json = subscription.toJSON()
-    await postJson(this.environment, '/api/push/subscribe', { endpoint: json.endpoint, keys: json.keys })
+    try {
+      await postJson(this.environment, '/api/push/subscribe', { endpoint: json.endpoint, keys: json.keys })
+    } catch (error) {
+      await subscription.unsubscribe()
+      throw error
+    }
   }
 
   async unsubscribe(): Promise<void> {
