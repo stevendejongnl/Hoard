@@ -275,3 +275,32 @@ async def test_unlinking_a_print_that_is_not_linked_is_a_404(client: AsyncClient
     assert (await client.delete(f"/api/projects/{first}/prints/a")).status_code == 404
     assert (await client.delete(f"/api/projects/{second}/prints/unknown")).status_code == 404
     assert (await client.delete(f"/api/projects/{second}/prints/a")).status_code == 204
+
+
+async def test_an_empty_string_clears_the_notes(client: AsyncClient):
+    project_id = await create_project(client)
+    await client.patch(f"/api/projects/{project_id}", json={"notes": "hello"})
+    response = await client.patch(f"/api/projects/{project_id}", json={"notes": ""})
+    assert (response.status_code, response.json()["notes"]) == (200, None)
+    assert (await client.get(f"/api/projects/{project_id}")).json()["notes"] is None
+
+
+async def test_a_null_clears_the_notes(client: AsyncClient):
+    project_id = await create_project(client)
+    await client.patch(f"/api/projects/{project_id}", json={"notes": "hello"})
+    response = await client.patch(f"/api/projects/{project_id}", json={"notes": None})
+    assert (response.status_code, response.json()["notes"]) == (200, None)
+
+
+async def test_a_null_name_is_still_ignored_and_the_notes_stay(client: AsyncClient):
+    project_id = await create_project(client)
+    await client.patch(f"/api/projects/{project_id}", json={"notes": "hello", "name": "Kept"})
+    body = (await client.patch(f"/api/projects/{project_id}", json={"name": None, "notes": "new"})).json()
+    assert (body["name"], body["notes"]) == ("Kept", "new")
+
+
+async def test_notes_that_are_not_sent_stay_as_they_were(client: AsyncClient):
+    project_id = await create_project(client)
+    await client.patch(f"/api/projects/{project_id}", json={"notes": "hello"})
+    body = (await client.patch(f"/api/projects/{project_id}", json={"name": "Renamed"})).json()
+    assert body["notes"] == "hello"
