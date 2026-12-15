@@ -56,8 +56,8 @@ class FakeMoonraker:
             raise self.failure
         return {}
 
-    async def upload_file(self, filename: str, content: bytes) -> Any:
-        self.uploaded.append((filename, content))
+    async def upload_file(self, filename: str, content: Any) -> Any:
+        self.uploaded.append((filename, content.read() if hasattr(content, "read") else content))
         if self.failure:
             raise self.failure
         return {"item": {"path": filename}}

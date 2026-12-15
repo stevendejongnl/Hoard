@@ -92,6 +92,22 @@ async def test_an_upload_sends_the_file_as_multipart_and_returns_the_answer_whol
     assert b"G28 payload" in request.content
 
 
+async def test_an_upload_can_send_an_open_file_without_reading_it_first(tmp_path) -> None:
+    requested: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requested.append(request)
+        return httpx.Response(201, json={"item": {"path": "big.gcode"}})
+
+    source = tmp_path / "big.gcode"
+    source.write_bytes(b"G28 streamed payload")
+    client = build_client(httpx.MockTransport(answer))
+    with source.open("rb") as stream:
+        assert await client.upload_file("big.gcode", stream) == {"item": {"path": "big.gcode"}}
+    assert b'filename="big.gcode"' in requested[0].content
+    assert b"G28 streamed payload" in requested[0].content
+
+
 async def test_a_failing_upload_raises_the_status_error() -> None:
     client = build_client(httpx.MockTransport(lambda request: httpx.Response(500)))
     with pytest.raises(httpx.HTTPStatusError):
