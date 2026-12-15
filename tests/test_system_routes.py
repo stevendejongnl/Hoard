@@ -1,3 +1,4 @@
+import pytest
 from httpx import AsyncClient
 
 from app.db import default_database
@@ -74,3 +75,23 @@ async def test_hidden_rows_are_saved_on_the_server(client: AsyncClient, provider
     assert response.status_code == 200
     body = (await client.get("/api/system")).json()
     assert sorted(body["hidden"]) == ["fans", "host.uptime"]
+
+
+async def test_hidden_rows_that_are_saved_again_replace_the_earlier_ones(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=create_printer())
+    await client.put("/api/system/hidden", json={"keys": ["host.uptime", "fans"]})
+    response = await client.put("/api/system/hidden", json={"keys": ["fans"]})
+    assert response.json() == {"hidden": ["fans"]}
+    assert (await client.get("/api/system")).json()["hidden"] == ["fans"]
+    await client.put("/api/system/hidden", json={"keys": []})
+    assert (await client.get("/api/system")).json()["hidden"] == []
+
+
+@pytest.mark.parametrize("body", [{}, {"keys": "fans"}, {"keys": [1, 2]}, {"keys": None}, ["fans"]])
+async def test_hidden_rows_that_are_not_a_list_of_keys_are_a_422_and_change_nothing(
+    client: AsyncClient, provider_overrides, body
+):
+    install_fakes(provider_overrides, moonraker=create_printer())
+    await client.put("/api/system/hidden", json={"keys": ["fans"]})
+    assert (await client.put("/api/system/hidden", json=body)).status_code == 422
+    assert (await client.get("/api/system")).json()["hidden"] == ["fans"]
