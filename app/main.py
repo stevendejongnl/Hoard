@@ -43,7 +43,6 @@ from app.routes import (
     projects,
     push,
     search,
-    spools,
     system,
     temperatures,
     webcams,
@@ -54,6 +53,7 @@ from app.routes import (
 from app.routes.dependencies import AppSettings, EventHub, provide_chunk_directory
 from app.routes.projects import enrich_existing_links
 from app.services import install_services
+from app.spools.composition import router as spool_router
 from app.validation_errors import refuse_empty_file_name, refuse_invalid_request
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -189,7 +189,7 @@ _ROUTERS = (
     webcams.router,
     history.router,
     predict.router,
-    spools.router,
+    spool_router,
     search.router,
     projects.router,
     prints.router,

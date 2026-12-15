@@ -10,8 +10,8 @@ from app.db import Database
 from tests.database_registry import create_initialised_database
 from tests.route_fakes import FakeHomeAssistant, FakeInflux, FakeMoonraker, install_fakes
 from tests.settings_fakes import isolated_settings
+from tests.spools.test_spool_routes import SPOOL
 from tests.test_recorder import World, completed_job
-from tests.test_spool_routes import SPOOL
 
 PETG = {**SPOOL, "material": "PETG", "cost_per_gram": 0.05, "current_weight_g": 500, "tag_id": None}
 PLA = {**SPOOL, "tag_id": None}

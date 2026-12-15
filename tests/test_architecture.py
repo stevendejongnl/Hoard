@@ -73,7 +73,7 @@ def pure_module_violations() -> dict[str, bool]:
 
 
 def test_the_rules_see_an_import_in_source_text():
-    tree = ast.parse("import httpx\nfrom app import db\nfrom app.routes.spools import router\n")
+    tree = ast.parse("import httpx\nfrom app import db\nfrom app.routes.history import router\n")
     assert imports_any(tree, ("httpx",))
     assert imports_any(tree, ("app.db",))
     assert imports_any(tree, ("app.routes",))

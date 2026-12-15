@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from httpx import AsyncClient
 
-from app.routes.spools import provide_spool_price_recalculator
+from app.spools.interface.dependencies import provide_spool_price_recalculator
 from tests.route_fakes import FakeInflux, FakeMoonraker, install_fakes, override_provider
 
 SPOOL = {
