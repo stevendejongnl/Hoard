@@ -54,9 +54,9 @@ def moonraker_with(jobs: list[dict], totals: object | None = None) -> FakeMoonra
     return FakeMoonraker(answers)
 
 
-async def test_history_lists_only_completed_jobs_with_the_total(client: AsyncClient, monkeypatch):
+async def test_history_lists_only_completed_jobs_with_the_total(client: AsyncClient, provider_overrides):
     jobs = [completed_job("a"), {**completed_job("b"), "status": "cancelled"}]
-    install_fakes(monkeypatch, moonraker=moonraker_with(jobs), influx=FakeInflux())
+    install_fakes(provider_overrides, moonraker=moonraker_with(jobs), influx=FakeInflux())
     body = (await client.get("/api/history?limit=5&offset=0")).json()
     assert (body["total"], body["limit"], body["offset"]) == (42, 5, 0)
     assert [record["job_id"] for record in body["records"]] == ["a"]
@@ -80,11 +80,11 @@ async def test_history_lists_only_completed_jobs_with_the_total(client: AsyncCli
 
 
 async def test_history_asks_the_printer_for_the_page_and_influx_only_for_the_period_of_its_prints(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
     moonraker = moonraker_with([completed_job("a", end_time=END_TIME), completed_job("b", end_time=END_TIME - 7200)])
     influx = FakeInflux()
-    install_fakes(monkeypatch, moonraker=moonraker, influx=influx)
+    install_fakes(provider_overrides, moonraker=moonraker, influx=influx)
     await client.get("/api/history?limit=20&offset=40")
     assert moonraker.asked[0] == ("/server/history/list", {"limit": 20, "start": 40, "order": "desc"})
     assert influx.limits == []
@@ -96,17 +96,21 @@ async def test_history_asks_the_printer_for_the_page_and_influx_only_for_the_per
     ]
 
 
-async def test_history_does_not_ask_influx_when_the_page_has_no_completed_print(client: AsyncClient, monkeypatch):
+async def test_history_does_not_ask_influx_when_the_page_has_no_completed_print(
+    client: AsyncClient, provider_overrides
+):
     moonraker = moonraker_with([{**completed_job("a"), "status": "cancelled"}])
     influx = FakeInflux()
-    install_fakes(monkeypatch, moonraker=moonraker, influx=influx)
+    install_fakes(provider_overrides, moonraker=moonraker, influx=influx)
     await client.get("/api/history")
     assert influx.windows == []
 
 
-async def test_history_takes_the_cost_from_influx_within_five_minutes_of_the_end(client: AsyncClient, monkeypatch):
+async def test_history_takes_the_cost_from_influx_within_five_minutes_of_the_end(
+    client: AsyncClient, provider_overrides
+):
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=moonraker_with([completed_job("a")]),
         influx=FakeInflux([influx_cost("part.gcode", END_TIME + 4 * 60, 1.0)]),
     )
@@ -115,21 +119,21 @@ async def test_history_takes_the_cost_from_influx_within_five_minutes_of_the_end
     assert (record["cost_electricity"], record["cost_filament"], record["avg_eur_per_kwh"]) == (0.4, 0.6, 0.25)
 
 
-async def test_history_ignores_influx_rows_of_another_file_or_further_away(client: AsyncClient, monkeypatch):
+async def test_history_ignores_influx_rows_of_another_file_or_further_away(client: AsyncClient, provider_overrides):
     rows = [influx_cost("other.gcode", END_TIME, 1.0), influx_cost("part.gcode", END_TIME + 9 * 60, 2.0)]
-    install_fakes(monkeypatch, moonraker=moonraker_with([completed_job("a")]), influx=FakeInflux(rows))
+    install_fakes(provider_overrides, moonraker=moonraker_with([completed_job("a")]), influx=FakeInflux(rows))
     record = (await client.get("/api/history")).json()["records"][0]
     assert (record["_source"], record["cost_total"]) == ("moonraker", None)
 
 
-async def test_history_shows_the_spool_the_project_and_the_detail_of_a_print(client: AsyncClient, monkeypatch):
+async def test_history_shows_the_spool_the_project_and_the_detail_of_a_print(client: AsyncClient, provider_overrides):
     spool = await db.create_spool(SPOOL)
     await db.link_print_spool("a", spool["id"], 12.5)
     project = await db.create_project("Bracket")
     await db.add_project_print(project["id"], None, "a", None, None, None)
     await db.get_or_create_print_job("a")
     await db.add_print_photo("a", "one.jpg", source="upload")
-    install_fakes(monkeypatch, moonraker=moonraker_with([completed_job("a")]), influx=FakeInflux())
+    install_fakes(provider_overrides, moonraker=moonraker_with([completed_job("a")]), influx=FakeInflux())
     record = (await client.get("/api/history")).json()["records"][0]
     assert record["spool"] == {
         "id": spool["id"],
@@ -143,31 +147,37 @@ async def test_history_shows_the_spool_the_project_and_the_detail_of_a_print(cli
 
 
 async def test_history_total_falls_back_to_the_offset_plus_the_page_when_the_totals_fail(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
     jobs = [completed_job("a"), completed_job("b")]
-    install_fakes(monkeypatch, moonraker=moonraker_with(jobs, totals=RuntimeError("no totals")), influx=FakeInflux())
+    install_fakes(
+        provider_overrides, moonraker=moonraker_with(jobs, totals=RuntimeError("no totals")), influx=FakeInflux()
+    )
     assert (await client.get("/api/history?offset=7")).json()["total"] == 9
 
 
-async def test_a_job_without_an_end_time_has_no_time(client: AsyncClient, monkeypatch):
+async def test_a_job_without_an_end_time_has_no_time(client: AsyncClient, provider_overrides):
     job = {**completed_job("a"), "end_time": 0}
-    install_fakes(monkeypatch, moonraker=moonraker_with([job]), influx=FakeInflux())
+    install_fakes(provider_overrides, moonraker=moonraker_with([job]), influx=FakeInflux())
     assert (await client.get("/api/history")).json()["records"][0]["time"] is None
 
 
-async def test_assigning_an_unknown_spool_is_a_404(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with([]), influx=FakeInflux(), home_assistant=FakeHomeAssistant())
+async def test_assigning_an_unknown_spool_is_a_404(client: AsyncClient, provider_overrides):
+    install_fakes(
+        provider_overrides, moonraker=moonraker_with([]), influx=FakeInflux(), home_assistant=FakeHomeAssistant()
+    )
     response = await client.patch("/api/history/a/spool", json={"spool_id": 99})
     assert (response.status_code, response.json()["detail"]) == (404, "Spool not found")
 
 
-async def test_assigning_a_spool_links_it_and_rewrites_the_cost_from_the_exact_energy(client: AsyncClient, monkeypatch):
+async def test_assigning_a_spool_links_it_and_rewrites_the_cost_from_the_exact_energy(
+    client: AsyncClient, provider_overrides
+):
     spool = await db.create_spool(SPOOL)
     moonraker = FakeMoonraker({"/server/history/job": {"job": completed_job("a")}})
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=moonraker,
         influx=influx,
         home_assistant=FakeHomeAssistant(energy_kwh=0.5, average_price=0.2),
@@ -187,13 +197,13 @@ async def test_assigning_a_spool_links_it_and_rewrites_the_cost_from_the_exact_e
 
 
 async def test_assigning_a_spool_keeps_the_linked_filament_weight_of_an_earlier_assignment(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
     spool = await db.create_spool(SPOOL)
     await db.link_print_spool("a", spool["id"], 7.0)
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": completed_job("a")}}),
         influx=influx,
         home_assistant=FakeHomeAssistant(energy_kwh=1.0, average_price=0.1),
@@ -203,12 +213,12 @@ async def test_assigning_a_spool_keeps_the_linked_filament_weight_of_an_earlier_
 
 
 async def test_assigning_a_spool_uses_the_average_power_when_there_is_no_energy_reading(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
     spool = await db.create_spool(SPOOL)
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": completed_job("a")}}),
         influx=influx,
         home_assistant=FakeHomeAssistant(energy_kwh=None, average_watts=100.0, average_price=0.25),
@@ -219,12 +229,12 @@ async def test_assigning_a_spool_uses_the_average_power_when_there_is_no_energy_
 
 
 async def test_assigning_a_spool_keeps_the_link_and_flags_the_costs_as_pending_when_the_recalculation_fails(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
     spool = await db.create_spool(SPOOL)
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}),
         influx=influx,
         home_assistant=FakeHomeAssistant(),
@@ -235,11 +245,11 @@ async def test_assigning_a_spool_keeps_the_link_and_flags_the_costs_as_pending_w
     assert (await db.get_print_spool("a"))["spool_id"] == spool["id"]
 
 
-async def test_recalculating_is_a_502_when_the_cost_recalculation_fails(client: AsyncClient, monkeypatch):
+async def test_recalculating_is_a_502_when_the_cost_recalculation_fails(client: AsyncClient, provider_overrides):
     spool = await db.create_spool(SPOOL)
     await db.link_print_spool("a", spool["id"], 10.0)
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}),
         influx=FakeInflux(),
         home_assistant=FakeHomeAssistant(),
@@ -247,18 +257,20 @@ async def test_recalculating_is_a_502_when_the_cost_recalculation_fails(client: 
     assert (await client.post("/api/history/a/recalculate")).status_code == 502
 
 
-async def test_recalculating_without_a_spool_is_a_400(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with([]), influx=FakeInflux(), home_assistant=FakeHomeAssistant())
+async def test_recalculating_without_a_spool_is_a_400(client: AsyncClient, provider_overrides):
+    install_fakes(
+        provider_overrides, moonraker=moonraker_with([]), influx=FakeInflux(), home_assistant=FakeHomeAssistant()
+    )
     response = await client.post("/api/history/a/recalculate")
     assert (response.status_code, response.json()["detail"]) == (400, "No spool assigned — assign a spool first")
 
 
-async def test_recalculating_uses_the_assigned_spool(client: AsyncClient, monkeypatch):
+async def test_recalculating_uses_the_assigned_spool(client: AsyncClient, provider_overrides):
     spool = await db.create_spool(SPOOL)
     await db.link_print_spool("a", spool["id"], 10.0)
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": completed_job("a")}}),
         influx=influx,
         home_assistant=FakeHomeAssistant(energy_kwh=0.5, average_price=0.2),
@@ -268,22 +280,24 @@ async def test_recalculating_uses_the_assigned_spool(client: AsyncClient, monkey
     assert influx.written[0]["cost_filament"] == 0.3
 
 
-async def test_restoring_an_unknown_job_is_a_404(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=FakeMoonraker({"/server/history/job": {}}), influx=FakeInflux())
+async def test_restoring_an_unknown_job_is_a_404(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/job": {}}), influx=FakeInflux())
     assert (await client.post("/api/history/a/restore")).status_code == 404
 
 
-async def test_restoring_a_job_without_times_is_a_422(client: AsyncClient, monkeypatch):
+async def test_restoring_a_job_without_times_is_a_422(client: AsyncClient, provider_overrides):
     job = {**completed_job("a"), "start_time": 0}
-    install_fakes(monkeypatch, moonraker=FakeMoonraker({"/server/history/job": {"job": job}}), influx=FakeInflux())
+    install_fakes(
+        provider_overrides, moonraker=FakeMoonraker({"/server/history/job": {"job": job}}), influx=FakeInflux()
+    )
     response = await client.post("/api/history/a/restore")
     assert (response.status_code, response.json()["detail"]) == (422, "Job missing start_time / end_time")
 
 
-async def test_restoring_costs_writes_electricity_only_without_a_spool(client: AsyncClient, monkeypatch):
+async def test_restoring_costs_writes_electricity_only_without_a_spool(client: AsyncClient, provider_overrides):
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": completed_job("a")}}),
         influx=influx,
         home_assistant=FakeHomeAssistant(energy_kwh=0.5, average_price=0.2),
@@ -302,12 +316,12 @@ async def test_restoring_costs_writes_electricity_only_without_a_spool(client: A
     assert influx.deleted == [(datetime.fromtimestamp(END_TIME, tz=UTC), "part.gcode")]
 
 
-async def test_restoring_costs_adds_the_filament_of_the_assigned_spool(client: AsyncClient, monkeypatch):
+async def test_restoring_costs_adds_the_filament_of_the_assigned_spool(client: AsyncClient, provider_overrides):
     spool = await db.create_spool(SPOOL)
     await db.link_print_spool("a", spool["id"], 10.0)
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": completed_job("a")}}),
         influx=influx,
         home_assistant=FakeHomeAssistant(energy_kwh=None, average_watts=100.0, average_price=0.0005),
@@ -321,7 +335,7 @@ async def test_restoring_costs_adds_the_filament_of_the_assigned_spool(client: A
 
 @pytest.mark.parametrize("price", [0.0, 0.0009])
 async def test_a_price_below_a_tenth_of_a_cent_is_replaced_by_the_recent_average(
-    client: AsyncClient, monkeypatch, price
+    client: AsyncClient, provider_overrides, price
 ):
     class PriceFallback(FakeHomeAssistant):
         async def avg_price_over(self, start, end) -> float:
@@ -332,7 +346,7 @@ async def test_a_price_below_a_tenth_of_a_cent_is_replaced_by_the_recent_average
 
     influx = FakeInflux()
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": completed_job("a")}}),
         influx=influx,
         home_assistant=PriceFallback(energy_kwh=1.0),

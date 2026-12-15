@@ -5,8 +5,7 @@ import pytest
 from httpx import AsyncClient
 
 from app import db
-from app.config import settings
-from app.routes.dependencies import provide_gcode_meta_reader
+from app.routes.dependencies import provide_gcode_meta_reader, provide_photos_directory
 from tests.route_fakes import FakeInflux, FakeMoonraker, install_fakes, override_provider
 
 END_TIME = 1_760_000_000
@@ -31,8 +30,8 @@ SPOOL = {
 
 
 @pytest.fixture(autouse=True)
-def photos_next_to_a_temporary_database(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "database_path", str(tmp_path / "hoard.db"))
+def photos_in_a_temporary_directory(tmp_path, provider_overrides):
+    override_provider(provider_overrides, provide_photos_directory, tmp_path / "photos")
 
 
 def moonraker_with_job(job: dict | Exception = JOB) -> FakeMoonraker:
@@ -54,7 +53,7 @@ def influx_row(filename: str, offset_minutes: int, cost_total: float) -> dict:
 
 
 async def test_the_detail_of_a_print_joins_the_printer_the_costs_the_spool_and_the_project(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
     spool = await db.create_spool(SPOOL)
     await db.link_print_spool("a", spool["id"], 3.0)
@@ -62,7 +61,7 @@ async def test_the_detail_of_a_print_joins_the_printer_the_costs_the_spool_and_t
     await db.add_project_print(project["id"], None, "a", None, None, None)
     influx = FakeInflux([influx_row("other.gcode", 0, 8.0)])
     influx.by_end_time[("part.gcode", END_TIME)] = influx_row("part.gcode", -5, 1.2)
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=influx)
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=influx)
     body = (await client.get("/api/prints/a")).json()
     assert body["job_id"] == "a"
     assert (body["filename"], body["status"], body["duration_s"], body["filament_g"]) == (
@@ -87,49 +86,51 @@ async def test_the_detail_of_a_print_joins_the_printer_the_costs_the_spool_and_t
 
 
 async def test_the_cost_of_an_old_print_is_found_by_its_end_time_not_among_the_newest_rows(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
     newest = [influx_row(f"new{number}.gcode", 0, 1.0) for number in range(25)]
     influx = FakeInflux(newest)
     influx.by_end_time[("part.gcode", END_TIME)] = influx_row("part.gcode", 0, 3.3)
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=influx)
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=influx)
     assert (await client.get("/api/prints/a")).json()["cost_total"] == 3.3
 
 
-async def test_a_print_without_a_point_at_its_end_time_has_no_cost(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux([influx_row("part.gcode", 6, 1.2)]))
+async def test_a_print_without_a_point_at_its_end_time_has_no_cost(client: AsyncClient, provider_overrides):
+    install_fakes(
+        provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux([influx_row("part.gcode", 6, 1.2)])
+    )
     body = (await client.get("/api/prints/a")).json()
     assert (body["cost_total"], body["avg_watts"]) == (None, None)
 
 
-async def test_the_detail_of_a_print_the_printer_does_not_know_is_empty(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(RuntimeError("down")), influx=FakeInflux())
+async def test_the_detail_of_a_print_the_printer_does_not_know_is_empty(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(RuntimeError("down")), influx=FakeInflux())
     body = (await client.get("/api/prints/a")).json()
     assert (body["filename"], body["status"], body["time"], body["duration_s"]) == ("", "", None, 0)
     assert (body["filament_g"], body["spool"], body["project"], body["cost_total"]) == (0.0, None, None, None)
 
 
-async def test_the_detail_reads_the_gcode_metadata_once_and_keeps_it(client: AsyncClient, monkeypatch):
+async def test_the_detail_reads_the_gcode_metadata_once_and_keeps_it(client: AsyncClient, provider_overrides):
     asked: list[str] = []
 
     async def read_gcode_meta(filename: str) -> dict:
         asked.append(filename)
         return {"operator": "steven"}
 
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
-    override_provider(monkeypatch, provide_gcode_meta_reader, read_gcode_meta)
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
+    override_provider(provider_overrides, provide_gcode_meta_reader, read_gcode_meta)
     body = (await client.get("/api/prints/a")).json()
     assert body["gcode_meta"] == {"operator": "steven"}
     assert (await db.get_or_create_print_job("a"))["gcode_meta"] == {"operator": "steven"}
     assert asked == ["part.gcode"]
 
 
-async def test_the_detail_does_not_fail_when_the_gcode_metadata_cannot_be_read(client: AsyncClient, monkeypatch):
+async def test_the_detail_does_not_fail_when_the_gcode_metadata_cannot_be_read(client: AsyncClient, provider_overrides):
     async def read_gcode_meta(filename: str) -> dict:
         raise RuntimeError("no header")
 
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
-    override_provider(monkeypatch, provide_gcode_meta_reader, read_gcode_meta)
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
+    override_provider(provider_overrides, provide_gcode_meta_reader, read_gcode_meta)
     response = await client.get("/api/prints/a")
     assert response.status_code == 200
     assert response.json()["gcode_meta"] is None

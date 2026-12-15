@@ -74,8 +74,8 @@ async def test_a_tag_of_another_spool_is_a_409_on_update(client: AsyncClient):
     assert response.status_code == 409
 
 
-async def test_changing_the_price_recalculates_the_prints_of_the_spool(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=FakeMoonraker(), influx=FakeInflux())
+async def test_changing_the_price_recalculates_the_prints_of_the_spool(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=FakeMoonraker(), influx=FakeInflux())
     spool = (await client.post("/api/spools", json=SPOOL)).json()
     response = await client.patch(f"/api/spools/{spool['id']}", json={"cost_per_gram": 0.05})
     assert response.json()["cost_per_gram"] == 0.05
@@ -110,13 +110,13 @@ async def test_the_vapid_public_key_is_served(client: AsyncClient):
     assert isinstance(response.json()["key"], str)
 
 
-async def test_changing_the_price_asks_the_recalculator_for_that_spool(client: AsyncClient, monkeypatch):
+async def test_changing_the_price_asks_the_recalculator_for_that_spool(client: AsyncClient, provider_overrides):
     asked: list[int] = []
 
     async def recalculate(spool_id: int) -> None:
         asked.append(spool_id)
 
-    override_provider(monkeypatch, provide_spool_price_recalculator, recalculate)
+    override_provider(provider_overrides, provide_spool_price_recalculator, recalculate)
     spool = (await client.post("/api/spools", json=SPOOL)).json()
     await client.patch(f"/api/spools/{spool['id']}", json={"cost_per_gram": 0.06})
     await client.patch(f"/api/spools/{spool['id']}", json={"notes": "no price change"})

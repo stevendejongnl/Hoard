@@ -126,21 +126,25 @@ async def test_reconcile_does_not_charge_a_print_whose_start_was_not_seen(client
     assert (await read_spool(spool["id"]))["current_weight_g"] == 900
 
 
-async def test_history_events_note_the_start_and_record_the_finish(monkeypatch):
-    seen: list[tuple[str, str]] = []
+class RecordingTarget:
+    """Takes the place of the recorder in the history events and records what each event asked for."""
 
-    async def note(job):
-        seen.append(("start", job["job_id"]))
+    def __init__(self) -> None:
+        self.seen: list[tuple[str, str]] = []
 
-    async def finish(job):
-        seen.append(("finish", job["job_id"]))
+    async def note_print_start(self, job):
+        self.seen.append(("start", job["job_id"]))
 
-    monkeypatch.setattr(recorder.print_recorder, "note_print_start", note)
-    monkeypatch.setattr(recorder.print_recorder, "finish_print", finish)
-    await recorder.handle_history_changed([{"action": "added", "job": {"job_id": "a"}}])
-    await recorder.handle_history_changed([{"action": "finished", "job": {"job_id": "a"}}])
+    async def finish_print(self, job):
+        self.seen.append(("finish", job["job_id"]))
+
+
+async def test_history_events_note_the_start_and_record_the_finish():
+    target = RecordingTarget()
+    await recorder.handle_history_changed([{"action": "added", "job": {"job_id": "a"}}], target)
+    await recorder.handle_history_changed([{"action": "finished", "job": {"job_id": "a"}}], target)
     await recorder.drain_history_tasks()
-    assert seen == [("start", "a"), ("finish", "a")]
+    assert target.seen == [("start", "a"), ("finish", "a")]
 
 
 # ── reassigning ──────────────────────────────────────────────────────────────
@@ -156,7 +160,9 @@ async def test_reassigning_a_print_moves_the_filament_to_the_other_spool(client:
     assert (await read_spool(second["id"]))["current_weight_g"] == 490
 
 
-async def test_reassigning_keeps_the_measured_electricity_and_updates_the_project(client: AsyncClient, monkeypatch):
+async def test_reassigning_keeps_the_measured_electricity_and_updates_the_project(
+    client: AsyncClient, provider_overrides
+):
     spool = (await client.post("/api/spools", json=PETG)).json()
     await db.link_print_spool("a", None, 20.0)
     project = await db.create_project("Lamp")
@@ -169,7 +175,7 @@ async def test_reassigning_keeps_the_measured_electricity_and_updates_the_projec
         "cost_electricity": 0.18,
     }
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": job}}),
         influx=influx,
         home_assistant=FakeHomeAssistant(energy_kwh=9.0, average_price=9.0),
