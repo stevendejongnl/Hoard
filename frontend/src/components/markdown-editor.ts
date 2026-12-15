@@ -2,9 +2,9 @@ import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
-import { marked } from 'marked'
 import { updateProject } from '../api'
 import { renderIcon } from '../icons'
+import { renderSafeMarkdown } from '../safe-markdown'
 
 const SAVE_FAILURE_MESSAGE = 'Could not save the notes. Try again.'
 
@@ -15,6 +15,8 @@ export class MarkdownEditor extends LitElement {
   @property({ type: Number }) projectId = 0
   @property({ attribute: false }) saveNotes: (notes: string) => Promise<unknown> = (notes) =>
     updateProject(this.projectId, { notes })
+
+  @property({ attribute: false }) renderMarkdown: (markdown: string) => string = renderSafeMarkdown
 
   @state() private isEditing = false
   @state() private draft = ''
@@ -63,7 +65,7 @@ export class MarkdownEditor extends LitElement {
 
   private renderReading(): TemplateResult {
     if (this.value.trim() === '') return html`<div class="notes-text">No notes yet</div>`
-    return html`<div class="notes-text">${unsafeHTML(marked.parse(this.value) as string)}</div>`
+    return html`<div class="notes-text">${unsafeHTML(this.renderMarkdown(this.value))}</div>`
   }
 
   private renderEditing(): TemplateResult {
