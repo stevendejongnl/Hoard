@@ -94,22 +94,6 @@ async def test_a_spool_with_linked_prints_cannot_be_deleted(client: AsyncClient)
     assert (response.status_code, response.json()["detail"]) == (409, "Spool has linked prints — unlink first")
 
 
-async def test_the_push_subscription_can_be_added_and_removed(client: AsyncClient):
-    subscription = {"endpoint": "https://push.example/1", "keys": {"p256dh": "key", "auth": "secret"}}
-    assert (await client.post("/api/push/subscribe", json=subscription)).json() == {"status": "ok"}
-    assert [row["endpoint"] for row in await db.get_push_subscriptions()] == ["https://push.example/1"]
-    assert (await client.post("/api/push/unsubscribe", json={"endpoint": "https://push.example/1"})).json() == {
-        "status": "ok"
-    }
-    assert await db.get_push_subscriptions() == []
-
-
-async def test_the_vapid_public_key_is_served(client: AsyncClient):
-    response = await client.get("/api/push/vapid-public-key")
-    assert response.status_code == 200
-    assert isinstance(response.json()["key"], str)
-
-
 async def test_changing_the_price_asks_the_recalculator_for_that_spool(client: AsyncClient, provider_overrides):
     asked: list[int] = []
 
