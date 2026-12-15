@@ -194,12 +194,20 @@ class PowerSequence:
 
     async def _halt_host(self, run: Run, definition: SwitchDefinition) -> None:
         run.step_key = definition.key
-        if await self._switches.state(definition) != "on" or definition.key in self._halted:
+        state = await self._read_known_state(definition)
+        if state != "on" or definition.key in self._halted:
             return
         await self._klipper.post(HOST_SHUTDOWN_PATH)
         self._halted.add(definition.key)
         await self._wait_until_gone(definition)
         await self._sleep(HALT_SETTLE_SECONDS)
+
+    async def _read_known_state(self, definition: SwitchDefinition) -> str:
+        """The state of a switch, or a failed step when it cannot be read, so a Pi is never cut without a halt."""
+        state = await self._switches.state(definition)
+        if state == "unknown" and definition.shutdown == SHUT_DOWN_HOST:
+            raise StepFailedError(f"The state of {definition.label} could not be read")
+        return state
 
     async def _wait_until_gone(self, definition: SwitchDefinition) -> None:
         silent_answers = 0
@@ -219,9 +227,9 @@ class PowerSequence:
     async def _cut_all(self, run: Run, definitions: list[SwitchDefinition], first: SwitchDefinition) -> None:
         """The first switch and all that needs it, what needs another before what it needs."""
         for definition in [*find_dependents(definitions, first.key), first]:
-            if await self._switches.state(definition) == "off":
-                continue
             run.step_key = definition.key
+            if await self._read_known_state(definition) == "off":
+                continue
             await self._switches.turn_off(definition)
             self._halted.discard(definition.key)
 
