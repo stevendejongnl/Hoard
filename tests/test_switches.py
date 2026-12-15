@@ -182,6 +182,12 @@ def test_a_switch_says_how_to_know_it_is_ready_how_to_shut_it_down_and_how_long_
     ]
 
 
+def test_a_boolean_timeout_is_ignored() -> None:
+    text = json.dumps([{"label": "Pi", "entity": "switch.pi", "timeout": True}])
+    pi = next(item for item in read_switch_definitions(text, PRINTER_ENTITY) if item.label == "Pi")
+    assert pi.timeout_seconds == 180
+
+
 def test_an_unknown_readiness_shutdown_or_timeout_is_ignored() -> None:
     text = json.dumps([{"label": "Pi", "entity": "switch.pi", "ready": "ping", "shutdown": "yes", "timeout": "soon"}])
     pi = read_switch_definitions(text, PRINTER_ENTITY)[1]
