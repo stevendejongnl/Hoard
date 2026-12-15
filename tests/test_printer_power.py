@@ -109,6 +109,16 @@ async def test_the_power_coming_on_by_any_means_brings_klipper_back():
     assert klipper.posted == ["/printer/firmware_restart"]
 
 
+async def test_an_unreadable_poll_between_off_and_on_still_brings_klipper_back():
+    power, klipper, _, _ = make_power([{"state": "shutdown"}, {"state": "ready"}])
+    power.observe("off")
+    power.observe("unknown")
+    power.observe("on")
+    assert power._recovery is not None
+    assert await power._recovery is True
+    assert klipper.posted == ["/printer/firmware_restart"]
+
+
 async def test_a_switch_that_was_on_all_along_starts_no_recovery():
     power, klipper, _, _ = make_power([{"state": "ready"}])
     power.observe("on")
