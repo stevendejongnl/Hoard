@@ -1,75 +1,14 @@
 import asyncio
 import contextlib
 import json
-import sqlite3
 import time
 from collections.abc import Callable
 from typing import Any
 
 import aiosqlite
 
-from app.spools.contracts import DuplicateSpoolTagError
-
-
-async def _table_has_column(connection: aiosqlite.Connection, table: str, column: str) -> bool:
-    async with connection.execute(f"PRAGMA table_info({table})") as cursor:
-        rows = await cursor.fetchall()
-    return any(row[1] == column for row in rows)
-
-
-async def _add_column_if_missing(connection: aiosqlite.Connection, table: str, column: str, definition: str) -> None:
-    if await _table_has_column(connection, table, column):
-        return
-    await connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
-
-
-async def _create_spools(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS spools (
-            id               INTEGER PRIMARY KEY AUTOINCREMENT,
-            brand            TEXT    NOT NULL,
-            material         TEXT    NOT NULL,
-            color            TEXT    NOT NULL,
-            color_hex        TEXT,
-            cost_per_gram    REAL    NOT NULL,
-            initial_weight_g REAL    NOT NULL,
-            current_weight_g REAL    NOT NULL,
-            notes            TEXT,
-            active           INTEGER NOT NULL DEFAULT 0,
-            created_at       INTEGER NOT NULL
-        )
-    """)
-    async with connection.execute("PRAGMA table_info(spools)") as cursor:
-        spool_columns = [row[1] for row in await cursor.fetchall()]
-    if "tag_id" not in spool_columns:
-        await connection.execute("ALTER TABLE spools ADD COLUMN tag_id TEXT")
-    await connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_spools_tag_id ON spools(tag_id)")
-    await _keep_one_spool_loaded(connection)
-
-
-async def _keep_one_spool_loaded(connection: aiosqlite.Connection) -> None:
-    """The printer holds one spool: of several in use, the newest stays, and the index keeps it that way."""
-    await connection.execute("""
-        UPDATE spools SET active = 0 WHERE active = 1 AND id != (
-            SELECT id FROM spools WHERE active = 1 ORDER BY created_at DESC, id DESC LIMIT 1
-        )
-    """)
-    await connection.execute(
-        "CREATE UNIQUE INDEX IF NOT EXISTS idx_spools_one_active ON spools(active) WHERE active = 1"
-    )
-
-
-async def _create_print_spools(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS print_spools (
-            job_id          TEXT PRIMARY KEY,
-            spool_id        INTEGER REFERENCES spools(id),
-            filament_used_g REAL
-        )
-    """)
-    # awaiting_charge: the print started, its filament is not taken off the spool yet. charged_g: what was taken off.
-    await _add_column_if_missing(connection, "print_spools", "awaiting_charge", "INTEGER NOT NULL DEFAULT 0")
-    await _add_column_if_missing(connection, "print_spools", "charged_g", "REAL")
+from app.spools.composition import SqliteSpoolQueries, create_spool_tables
+from app.sqlite_helpers import add_column_if_missing, escape_like, fetch_inserted_row, table_has_column
 
 
 async def _create_projects(connection: aiosqlite.Connection) -> None:
@@ -140,9 +79,9 @@ async def _create_project_links(connection: aiosqlite.Connection) -> None:
 
 
 async def _add_enrichment_columns(connection: aiosqlite.Connection) -> None:
-    await _add_column_if_missing(connection, "project_links", "meta", "TEXT")
-    await _add_column_if_missing(connection, "projects", "cover_url", "TEXT")
-    await _add_column_if_missing(connection, "projects", "cover_link_id", "INTEGER")
+    await add_column_if_missing(connection, "project_links", "meta", "TEXT")
+    await add_column_if_missing(connection, "projects", "cover_url", "TEXT")
+    await add_column_if_missing(connection, "projects", "cover_link_id", "INTEGER")
 
 
 async def _create_project_prints(connection: aiosqlite.Connection) -> None:
@@ -185,10 +124,10 @@ async def _create_print_photos(connection: aiosqlite.Connection) -> None:
 
 async def _migrate_print_jobs_columns(connection: aiosqlite.Connection) -> None:
     """gcode_meta stores slicer metadata as JSON, end_time the unix time a print completed."""
-    await _add_column_if_missing(connection, "print_jobs", "gcode_meta", "TEXT")
-    if await _table_has_column(connection, "print_jobs", "tags"):
+    await add_column_if_missing(connection, "print_jobs", "gcode_meta", "TEXT")
+    if await table_has_column(connection, "print_jobs", "tags"):
         await connection.execute("ALTER TABLE print_jobs DROP COLUMN tags")  # tags is no longer used
-    await _add_column_if_missing(connection, "print_jobs", "end_time", "INTEGER")
+    await add_column_if_missing(connection, "print_jobs", "end_time", "INTEGER")
 
 
 async def _create_push_subscriptions(connection: aiosqlite.Connection) -> None:
@@ -346,18 +285,6 @@ async def _fetch_project_prints(connection: aiosqlite.Connection, project_id: in
         return [dict(row) for row in await cursor.fetchall()]
 
 
-async def _move_charge(connection: aiosqlite.Connection, job_id: str, new_spool_id: int | None) -> None:
-    """A print that moves to another spool takes the filament it was charged with along."""
-    async with connection.execute("SELECT spool_id, charged_g FROM print_spools WHERE job_id = ?", (job_id,)) as cursor:
-        row = await cursor.fetchone()
-    if not row or not row[1] or row[0] == new_spool_id:
-        return
-    old_spool_id, grams = row[0], row[1]
-    change = "UPDATE spools SET current_weight_g = ROUND(MAX(0, current_weight_g + ?), 2) WHERE id = ?"
-    await connection.execute(change, (grams, old_spool_id))
-    await connection.execute(change, (-grams, new_spool_id))
-
-
 class UnitOfWork:
     """One unit of work on the shared connection of a Database: the writes of the block stay together, and a block that
     fails or does not commit is rolled back. The same task may enter again inside its own block."""
@@ -400,21 +327,7 @@ async def _store_settings(database: "Database", table: str, values: dict[str, An
         await connection.commit()
 
 
-async def _fetch_inserted_row(connection: aiosqlite.Connection, table: str, row_id: int | None) -> dict[str, Any]:
-    """The row an insert made, read back by its id. A row that is missing is an error, also under python -O."""
-    async with connection.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,)) as cursor:
-        row = await cursor.fetchone()
-    if row is None:
-        raise LookupError(f"The row that was inserted into {table} is gone")
-    return dict(row)
-
-
-def escape_like(text: str) -> str:
-    """The text with the wildcards of LIKE made plain, for use with ESCAPE '\\'."""
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-class Database:
+class Database(SqliteSpoolQueries):
     """The SQLite database of Hoard. It keeps one long-lived connection, made through `connect` when it is first needed,
     so how the connection is made can be injected: a test or another caller creates its own Database for its own file.
     Each unit of work holds a lock, so writers wait for each other. Call `close` when the Database is no longer used."""
@@ -438,8 +351,7 @@ class Database:
         async with self._connect(self.path) as connection:
             await connection.execute("PRAGMA journal_mode=WAL")
             await connection.execute("PRAGMA busy_timeout=5000")
-            await _create_spools(connection)
-            await _create_print_spools(connection)
+            await create_spool_tables(connection)
             await _create_projects(connection)
             await _create_project_files(connection)
             await _drop_project_files_type_check(connection)
@@ -677,167 +589,6 @@ class Database:
             )
             await connection.commit()
 
-    async def get_active_spool(self) -> dict[str, Any] | None:
-        async with self.open_connection() as connection:
-            async with connection.execute("SELECT * FROM spools WHERE active = 1 LIMIT 1") as cursor:
-                row = await cursor.fetchone()
-                return dict(row) if row else None
-
-    async def list_spools(self) -> list[dict[str, Any]]:
-        async with self.open_connection() as connection:
-            async with connection.execute("SELECT * FROM spools ORDER BY active DESC, created_at DESC") as cursor:
-                return [dict(row) for row in await cursor.fetchall()]
-
-    async def search_spools(self, query: str, limit: int) -> list[dict[str, Any]]:
-        """Spools whose brand, material or color contains the query, ignoring case."""
-        pattern = f"%{escape_like(query.lower())}%"
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                """SELECT * FROM spools
-                   WHERE lower(brand) LIKE ? ESCAPE '\\' OR lower(material) LIKE ? ESCAPE '\\'
-                      OR lower(color) LIKE ? ESCAPE '\\'
-                   ORDER BY active DESC, created_at DESC LIMIT ?""",
-                (pattern, pattern, pattern, limit),
-            ) as cursor:
-                return [dict(row) for row in await cursor.fetchall()]
-
-    async def get_spool(self, spool_id: int) -> dict[str, Any] | None:
-        async with self.open_connection() as connection:
-            return await self.read_spool_row(connection, spool_id)
-
-    async def create_spool(self, data: dict[str, Any]) -> dict[str, Any]:
-        try:
-            return await self._insert_spool(data)
-        except sqlite3.IntegrityError as exc:
-            raise DuplicateSpoolTagError from exc
-
-    async def _insert_spool(self, data: dict[str, Any]) -> dict[str, Any]:
-        async with self.open_connection() as connection:
-            if data.get("active"):
-                await connection.execute("UPDATE spools SET active = 0")
-            cursor = await connection.execute(
-                """INSERT INTO spools
-                   (brand, material, color, color_hex, cost_per_gram,
-                    initial_weight_g, current_weight_g, notes, active, tag_id, created_at)
-                   VALUES (:brand, :material, :color, :color_hex, :cost_per_gram,
-                           :initial_weight_g, :current_weight_g, :notes, :active, :tag_id, :created_at)""",
-                {**data, "active": data.get("active", 0), "tag_id": data.get("tag_id"), "created_at": int(time.time())},
-            )
-            await connection.commit()
-            return await _fetch_inserted_row(connection, "spools", cursor.lastrowid)
-
-    async def find_spool_by_tag(self, tag_id: str) -> dict[str, Any] | None:
-        async with self.open_connection() as connection:
-            async with connection.execute("SELECT * FROM spools WHERE tag_id = ?", (tag_id,)) as cursor:
-                row = await cursor.fetchone()
-                return dict(row) if row else None
-
-    async def update_spool(self, spool_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
-        try:
-            return await self._write_spool(spool_id, data)
-        except sqlite3.IntegrityError as exc:
-            raise DuplicateSpoolTagError from exc
-
-    async def _write_spool(self, spool_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
-        async with self.open_connection() as connection:
-            if not data:
-                return await self.read_spool_row(connection, spool_id)
-            if data.get("active"):
-                await connection.execute(
-                    "UPDATE spools SET active = 0 WHERE id != ? AND EXISTS (SELECT 1 FROM spools WHERE id = ?)",
-                    (spool_id, spool_id),
-                )
-            assignments = ", ".join(f"{column} = :{column}" for column in data)
-            await connection.execute(
-                f"UPDATE spools SET {assignments} WHERE id = :_id",
-                {**data, "_id": spool_id},
-            )
-            await connection.commit()
-            async with connection.execute("SELECT * FROM spools WHERE id = ?", (spool_id,)) as lookup_cursor:
-                row = await lookup_cursor.fetchone()
-                return dict(row) if row else None
-
-    async def read_spool_row(self, connection: aiosqlite.Connection, spool_id: int) -> dict[str, Any] | None:
-        async with connection.execute("SELECT * FROM spools WHERE id = ?", (spool_id,)) as lookup_cursor:
-            row = await lookup_cursor.fetchone()
-            return dict(row) if row else None
-
-    async def delete_spool(self, spool_id: int) -> bool:
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                "SELECT 1 FROM print_spools WHERE spool_id = ? LIMIT 1", (spool_id,)
-            ) as cursor:
-                if await cursor.fetchone():
-                    return False
-            await connection.execute("DELETE FROM spools WHERE id = ?", (spool_id,))
-            await connection.commit()
-            return True
-
-    async def note_print_start(self, job_id: str, spool_id: int | None) -> None:
-        """Keep the spool a print started with; a print that has a spool already keeps it."""
-        async with self.open_connection() as connection:
-            await connection.execute(
-                """INSERT INTO print_spools (job_id, spool_id, filament_used_g, awaiting_charge)
-                   VALUES (?, ?, 0, 1) ON CONFLICT(job_id) DO NOTHING""",
-                (job_id, spool_id),
-            )
-            await connection.commit()
-
-    async def charge_print(self, job_id: str, grams: float) -> bool:
-        """Take the filament of a print off its spool. Only the first call for a started print does that."""
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                """UPDATE print_spools SET awaiting_charge = 0,
-                   charged_g = COALESCE(MIN(?, (SELECT current_weight_g FROM spools WHERE id = print_spools.spool_id)), ?)
-                   WHERE job_id = ? AND awaiting_charge = 1""",
-                (grams, grams, job_id),
-            )
-            if cursor.rowcount == 0:
-                return False
-            await connection.execute(
-                """UPDATE spools SET current_weight_g = ROUND(MAX(0, current_weight_g - ?), 2)
-                   WHERE id = (SELECT spool_id FROM print_spools WHERE job_id = ?)""",
-                (grams, job_id),
-            )
-            await connection.commit()
-            return True
-
-    async def list_jobs_awaiting_charge(self) -> set[str]:
-        async with (
-            self.open_connection() as connection,
-            connection.execute("SELECT job_id FROM print_spools WHERE awaiting_charge = 1") as cursor,
-        ):
-            return {row[0] for row in await cursor.fetchall()}
-
-    async def link_print_spool(self, job_id: str, spool_id: int | None, filament_used_g: float) -> None:
-        async with self.open_connection() as connection:
-            await _move_charge(connection, job_id, spool_id)
-            await connection.execute(
-                """INSERT INTO print_spools (job_id, spool_id, filament_used_g)
-                   VALUES (?, ?, ?)
-                   ON CONFLICT(job_id) DO UPDATE SET spool_id=excluded.spool_id,
-                   filament_used_g=excluded.filament_used_g""",
-                (job_id, spool_id, filament_used_g),
-            )
-            await connection.commit()
-
-    async def list_print_spools(self) -> list[dict[str, Any]]:
-        async with self.open_connection() as connection:
-            async with connection.execute("SELECT job_id, spool_id, filament_used_g FROM print_spools") as cursor:
-                return [dict(row) for row in await cursor.fetchall()]
-
-    async def get_print_spool(self, job_id: str) -> dict[str, Any] | None:
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                """SELECT ps.*, s.brand, s.material, s.color, s.color_hex, s.cost_per_gram
-                   FROM print_spools ps
-                   LEFT JOIN spools s ON s.id = ps.spool_id
-                   WHERE ps.job_id = ?""",
-                (job_id,),
-            ) as cursor:
-                row = await cursor.fetchone()
-                return dict(row) if row else None
-
     async def list_projects(self) -> list[dict[str, Any]]:
         return await self._read_projects("", (), "")
 
@@ -933,7 +684,7 @@ class Database:
                 (project_id, file_type, filename, label),
             )
             await connection.commit()
-            return await _fetch_inserted_row(connection, "project_files", cursor.lastrowid)
+            return await fetch_inserted_row(connection, "project_files", cursor.lastrowid)
 
     async def get_project_file(self, file_id: int) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
@@ -953,7 +704,7 @@ class Database:
                 (project_id, url, label),
             )
             await connection.commit()
-            return await _fetch_inserted_row(connection, "project_links", cursor.lastrowid)
+            return await fetch_inserted_row(connection, "project_links", cursor.lastrowid)
 
     async def delete_project_link(self, project_id: int, link_id: int) -> bool:
         """Delete a link of the project; whether there was one."""
@@ -1116,7 +867,7 @@ class Database:
                 (job_id, filename, source, int(time.time())),
             )
             await connection.commit()
-            return await _fetch_inserted_row(connection, "print_photos", cursor.lastrowid)
+            return await fetch_inserted_row(connection, "print_photos", cursor.lastrowid)
 
     async def list_print_photos(self, job_id: str) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
