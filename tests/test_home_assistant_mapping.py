@@ -61,8 +61,7 @@ async def test_the_current_power_is_read_from_the_configured_sensor(monkeypatch)
         return {"state": "112.5"}
 
     configure(monkeypatch, ha_power_sensor="sensor.plug_power")
-    monkeypatch.setattr(home_assistant, "get_state", fake_state)
-    assert await home_assistant.get_current_power() == 112.5
+    assert await home_assistant.get_current_power(read_state=fake_state) == 112.5
     assert asked == ["sensor.plug_power"]
 
 
@@ -74,8 +73,7 @@ async def test_the_current_price_is_read_from_the_configured_sensor(monkeypatch)
         return {"state": "0.27"}
 
     configure(monkeypatch, ha_price_sensor="sensor.tariff")
-    monkeypatch.setattr(home_assistant, "get_state", fake_state)
-    assert await home_assistant.get_current_price() == 0.27
+    assert await home_assistant.get_current_price(read_state=fake_state) == 0.27
     assert asked == ["sensor.tariff"]
 
 

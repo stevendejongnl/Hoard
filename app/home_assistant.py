@@ -1,6 +1,6 @@
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -43,20 +43,16 @@ def energy_sensor_ids() -> list[str]:
     return [name.strip() for name in settings.ha_energy_sensors.split(",") if name.strip()]
 
 
-async def get_current_power() -> float:
-    try:
-        data = await get_state(settings.ha_power_sensor)
-        return float(data["state"])
-    except Exception:
-        return 0.0
+async def get_current_power(read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state) -> float:
+    """The power now, in watts. Raises when the sensor cannot be read, so no reading is not a zero."""
+    data = await read_state(settings.ha_power_sensor)
+    return float(data["state"])
 
 
-async def get_current_price() -> float:
-    try:
-        data = await get_state(settings.ha_price_sensor)
-        return float(data["state"])
-    except Exception:
-        return 0.0
+async def get_current_price(read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state) -> float:
+    """The price now, per kWh. Raises when the sensor cannot be read, so no reading is not a zero."""
+    data = await read_state(settings.ha_price_sensor)
+    return float(data["state"])
 
 
 async def get_history(
