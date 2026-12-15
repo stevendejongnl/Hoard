@@ -593,6 +593,27 @@ describe('printer power switch', () => {
     expect(calls.powerSwitches).toEqual([])
   })
 
+  it('says why the switch did not work, and does not read the state again', async () => {
+    const calls = createCalls()
+    let reads = 0
+    const panel = await createPanel(calls, {
+      printerState: { ...printingState, state: 'ready' },
+      switchPower: async () => {
+        throw new HttpError(502, 'Bad Gateway', 'Home Assistant did not answer')
+      },
+      loadSwitches: async () => {
+        reads += 1
+        return []
+      },
+    })
+    const readsAtStart = reads
+    await press(panel, 'button.power-switch')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await panel.updateComplete
+    expect(panel.querySelector('.power-note')?.textContent).toBe('Home Assistant did not answer')
+    expect(reads).toBe(readsAtStart)
+  })
+
   it('cannot be pressed when Home Assistant cannot reach it', async () => {
     const calls = createCalls()
     const panel = await createPanel(calls, { power: { ...power, switch: 'unavailable' } })
