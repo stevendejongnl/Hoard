@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createPushClient } from './notifications'
+import { HttpError } from './api'
+import { createPushClient, requestJsonFromServer } from './notifications'
 import type { PushEnvironment } from './notifications'
 
 interface FakeSubscription {
@@ -32,6 +33,7 @@ class FakeEnvironment implements PushEnvironment {
   registeredWorkers: string[] = []
   rejectRegistration = false
   vapidKey = 'AQAB'
+  failedUrls: string[] = []
 
   supportsPush(): boolean {
     return this.isSupported
@@ -60,6 +62,7 @@ class FakeEnvironment implements PushEnvironment {
 
   async requestJson(url: string, requestOptions?: RequestInit): Promise<{ key?: string }> {
     this.requests.push({ url, requestOptions })
+    if (this.failedUrls.includes(url)) throw new Error('server failed')
     return { key: this.vapidKey }
   }
 
@@ -119,6 +122,34 @@ describe('subscribing', () => {
     environment.permission = 'denied'
     await expect(createPushClient(environment).subscribe()).rejects.toThrow('permission denied')
     expect(environment.requests).toEqual([])
+  })
+})
+
+describe('subscribing when something goes wrong', () => {
+  it('says so, and does not subscribe the browser, when the server has no key', async () => {
+    const environment = new FakeEnvironment()
+    environment.vapidKey = ''
+    await expect(createPushClient(environment).subscribe()).rejects.toThrow('not configured')
+    expect(environment.subscribeOptions).toEqual([])
+  })
+
+  it('drops the subscription of the browser when the server does not accept it', async () => {
+    const environment = new FakeEnvironment()
+    environment.failedUrls = ['/api/push/subscribe']
+    await expect(createPushClient(environment).subscribe()).rejects.toThrow('server failed')
+    expect(environment.existingSubscription?.unsubscribed).toBe(true)
+  })
+})
+
+describe('asking the server for json', () => {
+  it('gives the body of an answer', async () => {
+    const send = async () => new Response('{"key":"abc"}', { status: 200 })
+    expect(await requestJsonFromServer('/api/x', undefined, send)).toEqual({ key: 'abc' })
+  })
+
+  it('fails with an HttpError on an error status, also when the body is not json', async () => {
+    const send = async () => new Response('<html>', { status: 500, statusText: 'Broken' })
+    await expect(requestJsonFromServer('/api/x', undefined, send)).rejects.toBeInstanceOf(HttpError)
   })
 })
 
