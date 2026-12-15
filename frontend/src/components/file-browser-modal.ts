@@ -19,12 +19,17 @@ export class FileBrowserModal extends LitElement {
   /** the file that is selected when the dialog opens */
   @property({ type: String }) initialSelection: string | null = null
   @property({ attribute: false }) loadFiles: () => Promise<GcodeFile[]> = getFiles
-  @property({ attribute: false }) uploadFile: (file: File) => Promise<unknown> = uploadFile
+  @property({ attribute: false }) uploadFile: (file: File, onProgress?: (share: number) => void) => Promise<unknown> = (
+    file,
+    onProgress,
+  ) => uploadFile(file, { onProgress })
 
   @state() private files: GcodeFile[] = []
   @state() private loadState: LoadState = 'loading'
   @state() private searchText = ''
   @state() private selectedName: string | null = null
+  /** the share of a big upload that has been sent; null when no upload is going on */
+  @state() private uploadShare: number | null = null
 
   createRenderRoot() {
     return this
@@ -66,11 +71,17 @@ export class FileBrowserModal extends LitElement {
     const file = input.files?.[0]
     if (!file) return
     try {
-      await this.uploadFile(file)
+      await this.uploadFile(file, (share) => (this.uploadShare = share))
       await this.reload()
     } catch {
       this.loadState = 'error'
+    } finally {
+      this.uploadShare = null
     }
+  }
+
+  private describeUploadButton(): string {
+    return this.uploadShare === null ? 'Upload' : `Uploading ${Math.round(this.uploadShare * 100)}%`
   }
 
   private renderRow(file: GcodeFile): TemplateResult {
@@ -120,7 +131,7 @@ export class FileBrowserModal extends LitElement {
       Files
       <span class="actions">
         <label class="button upload-button"
-          >Upload<input type="file" accept=".gcode,.g" hidden @change=${this.upload}
+          >${this.describeUploadButton()}<input type="file" accept=".gcode,.g" hidden @change=${this.upload}
         /></label>
       </span>
     </div>`

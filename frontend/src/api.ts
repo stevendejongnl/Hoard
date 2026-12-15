@@ -2,6 +2,8 @@ import type { DetectionAlert, DetectionSettings, DetectionStatus, DetectionVerdi
 import type { GcodeFile, HomeAssistantSwitch, PredictResult, PrintRecord, Spool, SystemReport } from './types'
 import type { Project, ProjectFile, ProjectLink, ProjectPrint } from './types'
 import type { PrintJob, PrintPhoto } from './types'
+import { uploadInParts } from './chunked-upload'
+import type { UploadResult } from './chunked-upload'
 import type { TemperatureSample } from './temperature-chart-geometry'
 import type { ControlLayout } from './control-layout'
 import type { BedMesh, ConsoleLine, ControlAccessSnapshot, ControlDevice, ControlStatus, Macro } from './types'
@@ -76,16 +78,44 @@ export const injectThumbnail = (gcodeFilename: string, stlFile: File) => {
   })
 }
 
-export const uploadFile = (file: File) => {
+const BYTES_PER_MEGABYTE = 1024 * 1024
+
+/** The size of one part of a big upload, in bytes; null when the server does not say. */
+export async function getUploadChunkBytes(send: Send = fetch): Promise<number | null> {
+  const { upload_chunk_megabytes: megabytes } = await fetchJson<{ upload_chunk_megabytes?: number }>(
+    '/api/version',
+    undefined,
+    send,
+  )
+  return megabytes ? megabytes * BYTES_PER_MEGABYTE : null
+}
+
+function uploadInOneRequest(file: File, send: Send): Promise<UploadResult> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 60_000)
   const formData = new FormData()
   formData.append('file', file)
-  return fetchJson<{ item: { path: string } }>('/api/files/upload', {
-    method: 'POST',
-    body: formData,
-    signal: controller.signal,
-  }).finally(() => clearTimeout(timeout))
+  return fetchJson<UploadResult>(
+    '/api/files/upload',
+    { method: 'POST', body: formData, signal: controller.signal },
+    send,
+  ).finally(() => clearTimeout(timeout))
+}
+
+export interface UploadOptions {
+  send?: Send
+  /** called with the share of the file that has been sent, from 0 to 1; a file in one request does not report */
+  onProgress?: (share: number) => void
+  makeUploadId?: () => string
+  wait?: (milliseconds: number) => Promise<void>
+}
+
+/** Put a file on the printer: in one request when it fits in one part, and in parts when it does not. */
+export async function uploadFile(file: File, options: UploadOptions = {}): Promise<UploadResult> {
+  const send = options.send ?? fetch
+  const chunkBytes = await getUploadChunkBytes(send).catch(() => null)
+  if (chunkBytes === null || file.size <= chunkBytes) return uploadInOneRequest(file, send)
+  return uploadInParts(file, { ...options, chunkBytes, send })
 }
 
 // History

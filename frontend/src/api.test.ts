@@ -65,7 +65,7 @@ describe('reading json', () => {
 describe('uploading a file', () => {
   const MEGABYTE = 1024 * 1024
 
-  function createPrinterServer(chunkMegabytes: number | undefined = 1) {
+  function createPrinterServer(chunkMegabytes: number | null = 1) {
     const paths: string[] = []
     const send: Send = async (path) => {
       paths.push(path)
@@ -97,7 +97,7 @@ describe('uploading a file', () => {
   })
 
   it('uses one request when the server does not tell the part size', async () => {
-    const { send, paths } = createPrinterServer(undefined)
+    const { send, paths } = createPrinterServer(null)
     await uploadFile(new File([new Uint8Array(MEGABYTE * 2)], 'big.gcode'), { send })
     expect(paths).toEqual(['/api/version', '/api/files/upload'])
   })
