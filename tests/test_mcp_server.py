@@ -2,7 +2,7 @@ import json
 
 from app.mcp.api_request import ApiReply, ApiRequest
 from app.mcp.catalog import ToolDefinition
-from app.mcp.server import MAXIMUM_REPLY_CHARACTERS, McpServer
+from app.mcp.server import MAXIMUM_REPLY_CHARACTERS, ApiCaller, McpServer
 from app.mcp.tokens import McpClient
 
 READER = McpClient(name="laptop", scope="read")
@@ -44,7 +44,7 @@ class FakeAudit:
         self.entries.append((client_name, tool_name, outcome))
 
 
-def create_server(api: FakeApi | None = None, audit: FakeAudit | None = None) -> McpServer:
+def create_server(api: ApiCaller | None = None, audit: FakeAudit | None = None) -> McpServer:
     tools = [
         create_tool("list_spools", "read"),
         create_tool("pause_print", "control"),
@@ -196,3 +196,17 @@ async def test_a_tool_name_that_is_not_a_string_is_invalid_params() -> None:
 async def test_arguments_that_are_not_an_object_are_invalid_params() -> None:
     reply = await create_server().handle(request("tools/call", {"name": "list_spools", "arguments": [1]}), READER)
     assert reply["error"]["code"] == -32602
+
+
+class FailingApi:
+    async def __call__(self, request: ApiRequest) -> ApiReply:
+        raise RuntimeError("boom")
+
+
+async def test_a_failing_api_call_is_a_tool_error_and_is_audited() -> None:
+    audit = FakeAudit()
+    server = create_server(FailingApi(), audit)
+    reply = await call_tool(server, READER, "list_spools")
+    assert reply["result"]["isError"] is True
+    assert "RuntimeError" in reply["result"]["content"][0]["text"]
+    assert audit.entries == [("laptop", "list_spools", "error")]
