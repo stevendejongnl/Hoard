@@ -17,6 +17,18 @@ function waitForPause(callback: () => void): () => void {
   return () => clearTimeout(timer)
 }
 
+const PERCENT_RANGE = { minimum: 0, maximum: 100 }
+const COUNT_RANGE = { minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
+
+/** The whole number in the text, or null when the field is empty, not whole or outside the range. */
+function readWholeNumber(text: string, range: { minimum: number; maximum: number }): number | null {
+  if (text.trim() === '') return null
+  const value = Number(text)
+  if (!Number.isInteger(value)) return null
+  if (value < range.minimum || value > range.maximum) return null
+  return value
+}
+
 /** What the form edits: the same as the settings, but with the limit as a whole percent. */
 interface Draft {
   enabled: boolean
@@ -111,15 +123,26 @@ export class DetectionSettingsForm extends LitElement {
     }
   }
 
+  private changeNumber(name: keyof Draft, text: string): void {
+    const range = name === 'limitPercent' ? PERCENT_RANGE : COUNT_RANGE
+    const value = readWholeNumber(text, range)
+    if (value === null) return
+    this.change({ [name]: value })
+  }
+
   private renderNumber(name: keyof Draft, label: string, unit: string, value: number): TemplateResult {
+    const range = name === 'limitPercent' ? PERCENT_RANGE : COUNT_RANGE
     return html`<label class="detection-setting">
       <span class="parameter-label">${label}</span>
       <input
         class="value-field"
         type="number"
+        min=${range.minimum}
+        max=${name === 'limitPercent' ? range.maximum : nothing}
+        step="1"
         data-field=${name === 'limitPercent' ? 'threshold' : name}
         .value=${String(value)}
-        @input=${(event: Event) => this.change({ [name]: Number((event.target as HTMLInputElement).value) })}
+        @input=${(event: Event) => this.changeNumber(name, (event.target as HTMLInputElement).value)}
       />
       <span class="muted">${unit}</span>
     </label>`
