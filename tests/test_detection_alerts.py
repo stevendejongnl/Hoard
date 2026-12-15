@@ -151,3 +151,10 @@ async def test_the_scores_of_the_labelled_alerts_stop_at_the_limit(database: Dat
     alert_ids = [await store.save(REPORT) for _ in range(3)]
     await database.set_detection_verdicts(alert_ids, "real")
     assert len(await database.list_labelled_detection_scores(limit=2)) == 2
+
+
+async def test_a_verdict_for_a_long_list_of_ids_reaches_every_alert_in_it(database: Database, tmp_path: Path):
+    store = make_store(database, tmp_path)
+    alert_ids = [await store.save(REPORT) for _ in range(5)]
+    await database.set_detection_verdicts([*range(10_000, 11_200), *alert_ids], "false_alarm")
+    assert len(await database.list_detection_alerts(verdict="false_alarm")) == 5

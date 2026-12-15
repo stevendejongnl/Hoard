@@ -255,6 +255,17 @@ async def _create_indexes(connection: aiosqlite.Connection) -> None:
     await connection.execute("CREATE INDEX IF NOT EXISTS idx_project_prints_job_id ON project_prints(job_id)")
 
 
+IDENTIFIERS_PER_STATEMENT = 500
+
+
+def _split_into_statements(identifiers: list[int]) -> list[list[int]]:
+    """The identifiers in groups that fit in one statement, so a long list never meets the limit on parameters."""
+    return [
+        identifiers[start : start + IDENTIFIERS_PER_STATEMENT]
+        for start in range(0, len(identifiers), IDENTIFIERS_PER_STATEMENT)
+    ]
+
+
 def _read_detection_alert(row: aiosqlite.Row) -> dict[str, Any]:
     alert = dict(row)
     alert["detections"] = json.loads(alert["detections"])
@@ -543,11 +554,12 @@ class Database:
                 return [dict(row) for row in await cursor.fetchall()]
 
     async def set_detection_verdicts(self, alert_ids: list[int], verdict: str | None) -> None:
-        placeholders = ",".join("?" for _ in alert_ids)
         async with self.open_connection() as connection:
-            await connection.execute(
-                f"UPDATE detection_alerts SET verdict = ? WHERE id IN ({placeholders})", (verdict, *alert_ids)
-            )
+            for ids in _split_into_statements(alert_ids):
+                placeholders = ",".join("?" for _ in ids)
+                await connection.execute(
+                    f"UPDATE detection_alerts SET verdict = ? WHERE id IN ({placeholders})", (verdict, *ids)
+                )
             await connection.commit()
 
     async def delete_detection_alerts_beyond(self, keep: int) -> list[int]:
@@ -557,8 +569,11 @@ class Database:
                 "SELECT id FROM detection_alerts ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?", (keep,)
             ) as cursor:
                 removed = [row[0] for row in await cursor.fetchall()]
-            placeholders = ",".join("?" for _ in removed)
-            await connection.execute(f"DELETE FROM detection_alerts WHERE id IN ({placeholders})", removed)
+            await connection.execute(
+                "DELETE FROM detection_alerts WHERE id IN "
+                "(SELECT id FROM detection_alerts ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)",
+                (keep,),
+            )
             await connection.commit()
         return removed
 
