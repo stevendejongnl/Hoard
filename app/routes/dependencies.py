@@ -6,6 +6,7 @@ hand-written fake, so a route never reaches for a module-level singleton itself.
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from types import ModuleType
 from typing import Annotated, Any
 
@@ -15,6 +16,7 @@ from fastapi import Depends
 from app import cache, home_assistant
 from app.auto_power_off import AutoPowerOff
 from app.auto_power_off_setup import auto_power_off
+from app.config import settings
 from app.control_access import ControlAccess, control_access
 from app.db import Database as SqliteDatabase
 from app.db import default_database
@@ -76,6 +78,10 @@ def provide_gcode_meta_reader() -> Callable[[str], Awaitable[dict[str, Any]]]:
     return extract_gcode_meta
 
 
+def provide_uploads_directory() -> Path:
+    return Path(settings.uploads_dir)
+
+
 def provide_thumbnail_cache() -> ThumbnailCache:
     return thumbnail_cache
 
@@ -105,3 +111,4 @@ GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(
 ThumbnailStore = Annotated[ThumbnailCache, Depends(provide_thumbnail_cache)]
 HttpClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_http_client_factory)]
 PrinterClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_printer_client_factory)]
+UploadsDirectory = Annotated[Path, Depends(provide_uploads_directory)]

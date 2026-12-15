@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -9,7 +10,7 @@ from app.config import settings
 from app.detection_backends import is_detection_configured, sends_frames_away
 from app.detection_dataset import build_dataset_archive
 from app.detection_settings import InvalidDetectionSettingsError, build_detection_settings
-from app.routes.dependencies import Database
+from app.routes.dependencies import Database, UploadsDirectory
 from app.server_sent_events import SSEHub, hub
 from app.threshold_tuning import suggest_threshold
 
@@ -37,8 +38,8 @@ class VerdictChange(BaseModel):
     verdict: Literal["real", "false_alarm"] | None
 
 
-def frames_directory() -> Path:
-    return Path(settings.uploads_dir) / "detections"
+def frames_directory(uploads_dir: Path) -> Path:
+    return uploads_dir / "detections"
 
 
 async def _read_settings(database: Database) -> dict[str, Any]:
@@ -97,22 +98,25 @@ async def set_verdicts(change: VerdictChange, database: Database) -> dict[str, b
 
 
 @router.get("/alerts/{alert_id}/frame")
-async def get_frame(alert_id: int) -> FileResponse:
-    path = frames_directory() / f"{alert_id}.jpg"
+async def get_frame(alert_id: int, uploads_dir: UploadsDirectory) -> FileResponse:
+    path = frames_directory(uploads_dir) / f"{alert_id}.jpg"
     if not path.exists():
         raise HTTPException(404, "No frame was kept for this alert")
     return FileResponse(path, media_type="image/jpeg")
 
 
-def _read_frame(alert_id: int) -> bytes | None:
-    path = frames_directory() / f"{alert_id}.jpg"
-    return path.read_bytes() if path.exists() else None
+def _frame_reader(uploads_dir: Path) -> Callable[[int], bytes | None]:
+    def read_frame(alert_id: int) -> bytes | None:
+        path = frames_directory(uploads_dir) / f"{alert_id}.jpg"
+        return path.read_bytes() if path.exists() else None
+
+    return read_frame
 
 
 @router.get("/dataset")
-async def download_dataset(database: Database) -> Response:
+async def download_dataset(database: Database, uploads_dir: UploadsDirectory) -> Response:
     """The labelled alerts with their frames, for training a detector of the owner's own."""
-    archive = build_dataset_archive(await database.list_detection_alerts(limit=100_000), _read_frame)
+    archive = build_dataset_archive(await database.list_detection_alerts(limit=100_000), _frame_reader(uploads_dir))
     return Response(
         archive,
         media_type="application/zip",
