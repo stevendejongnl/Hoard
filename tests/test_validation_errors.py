@@ -1,6 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
+from app.validation_errors import describe_error
 from tests.route_fakes import FakeMoonraker, install_fakes
 
 
@@ -57,3 +58,23 @@ async def test_what_a_person_typed_into_a_text_field_is_not_echoed_back(client: 
     text = await refused(client, "macro", {"name": "bad name; M112"})
     assert "M112" not in text
     assert text == "name has a form that is not allowed."
+
+
+def range_error(kind: str, key: str, limit: float, given: float) -> dict:
+    return {"type": kind, "loc": ("body", "size"), "ctx": {key: limit}, "input": given}
+
+
+def test_a_large_limit_and_value_keep_all_their_digits():
+    error = range_error("less_than_equal", "le", 1000000, 1234567)
+    assert describe_error(error) == "size must be at most 1000000 (got 1234567)"
+
+
+def test_a_float_drops_trailing_zeros_but_keeps_its_fraction():
+    error = range_error("greater_than_equal", "ge", 0.5, 0.123456789)
+    assert describe_error(error) == "size must be at least 0.5 (got 0.123456789)"
+    assert describe_error(range_error("greater_than_equal", "ge", 2.0, 1.0)) == "size must be at least 2 (got 1)"
+
+
+def test_a_range_with_a_strict_bound_says_more_than_or_less_than():
+    assert describe_error(range_error("greater_than", "gt", 3, 2)) == "size must be more than 3 (got 2)"
+    assert describe_error(range_error("less_than", "lt", 3, 4)) == "size must be less than 3 (got 4)"
