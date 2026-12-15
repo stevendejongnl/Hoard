@@ -152,3 +152,20 @@ async def test_a_response_that_fails_does_not_stop_the_watcher_or_repeat_the_ale
 async def test_a_printer_state_that_is_not_known_yet_is_idle(state: dict[str, Any]):
     watcher, _, _ = make_watcher([])
     assert (await watcher.check(state)).state == "idle"
+
+
+async def test_a_raised_alert_stays_in_the_status_when_the_detector_goes_down():
+    watcher, detector, _ = make_watcher([0.9, 0.9])
+    await watcher.check(PRINTING)
+    await watcher.check(PRINTING)
+    detector.unavailable = True
+    assert (await watcher.check(PRINTING)).state == "alert"
+
+
+async def test_a_raised_alert_stays_in_the_status_when_detection_is_switched_off():
+    source = FakeSettingsSource()
+    watcher, _, _ = make_watcher([0.9, 0.9], source)
+    await watcher.check(PRINTING)
+    await watcher.check(PRINTING)
+    source.settings = replace(SETTINGS, enabled=False)
+    assert (await watcher.check(PRINTING)).state == "alert"
