@@ -12,9 +12,8 @@ from tests.route_fakes import (
     install_settings,
     override_provider,
     recording_client_factory,
+    refusing_client_factory,
 )
-
-CLOSED_ADDRESS = "http://127.0.0.1:1"
 
 COMMANDS = [
     ("/api/control/restart", "/printer/restart"),
@@ -85,8 +84,10 @@ async def test_an_unknown_switch_is_a_404(client: AsyncClient, provider_override
 
 @pytest.mark.parametrize("action", ["on", "off"])
 async def test_a_switch_that_home_assistant_cannot_reach_is_a_502(client: AsyncClient, provider_overrides, action):
-    install_settings(provider_overrides, ha_switches="Pi=switch.pi", ha_url=CLOSED_ADDRESS)
-    assert (await client.post(f"/api/control/switches/pi/{action}")).status_code == 502
+    install_settings(provider_overrides, ha_switches="Pi=switch.pi")
+    override_provider(provider_overrides, provide_http_client_factory, refusing_client_factory())
+    response = await client.post(f"/api/control/switches/pi/{action}")
+    assert (response.status_code, response.json()["detail"]) == (502, "Home Assistant does not answer")
 
 
 @pytest.mark.parametrize("action", ["on", "off"])
@@ -125,8 +126,10 @@ async def test_the_printer_power_is_switched_through_home_assistant(client: Asyn
 async def test_the_power_switch_is_a_502_when_home_assistant_cannot_be_reached(
     client: AsyncClient, provider_overrides, method, path
 ):
-    install_settings(provider_overrides, ha_url=CLOSED_ADDRESS)
-    assert (await getattr(client, method)(f"/api/control/{path}")).status_code == 502
+    install_settings(provider_overrides)
+    override_provider(provider_overrides, provide_http_client_factory, refusing_client_factory())
+    response = await getattr(client, method)(f"/api/control/{path}")
+    assert (response.status_code, response.json()["detail"]) == (502, "Home Assistant does not answer")
 
 
 async def test_switching_the_printer_off_tells_the_power_so_the_power_off_is_expected(
@@ -151,7 +154,8 @@ async def test_switching_another_switch_leaves_the_printer_power_alone(
 async def test_a_power_off_that_home_assistant_refuses_is_not_noted(
     client: AsyncClient, provider_overrides, printer_power
 ):
-    install_settings(provider_overrides, ha_url=CLOSED_ADDRESS)
+    install_settings(provider_overrides)
+    override_provider(provider_overrides, provide_http_client_factory, refusing_client_factory())
     assert (await client.post("/api/control/power/off")).status_code == 502
     assert printer_power.calls == []
 

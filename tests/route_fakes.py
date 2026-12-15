@@ -228,6 +228,15 @@ def recording_client_factory(requests: list[httpx.Request], state: str = "on"):
     return lambda **options: httpx.AsyncClient(transport=httpx.MockTransport(respond), **options)
 
 
+def refusing_client_factory():
+    """A factory of HTTP clients that cannot connect to anything, as when Home Assistant is down."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("Home Assistant does not answer", request=request)
+
+    return lambda **options: httpx.AsyncClient(transport=httpx.MockTransport(refuse), **options)
+
+
 def printer_files_client_factory(files: dict[str, tuple[bytes, str]]):
     """A factory of HTTP clients that serve the given files of the printer: url path -> (content, content type)."""
 
