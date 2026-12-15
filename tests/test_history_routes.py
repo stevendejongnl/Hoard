@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 import pytest
 from httpx import AsyncClient
 
-from app import db
 from app.routes.history import COST_WINDOW_MARGIN
 from tests.route_fakes import FakeHomeAssistant, FakeInflux, FakeMoonraker, install_fakes
 
@@ -126,13 +125,15 @@ async def test_history_ignores_influx_rows_of_another_file_or_further_away(clien
     assert (record["_source"], record["cost_total"]) == ("moonraker", None)
 
 
-async def test_history_shows_the_spool_the_project_and_the_detail_of_a_print(client: AsyncClient, provider_overrides):
-    spool = await db.create_spool(SPOOL)
-    await db.link_print_spool("a", spool["id"], 12.5)
-    project = await db.create_project("Bracket")
-    await db.add_project_print(project["id"], None, "a", None, None, None)
-    await db.get_or_create_print_job("a")
-    await db.add_print_photo("a", "one.jpg", source="upload")
+async def test_history_shows_the_spool_the_project_and_the_detail_of_a_print(
+    client: AsyncClient, database, provider_overrides
+):
+    spool = await database.create_spool(SPOOL)
+    await database.link_print_spool("a", spool["id"], 12.5)
+    project = await database.create_project("Bracket")
+    await database.add_project_print(project["id"], None, "a", None, None, None)
+    await database.get_or_create_print_job("a")
+    await database.add_print_photo("a", "one.jpg", source="upload")
     install_fakes(provider_overrides, moonraker=moonraker_with([completed_job("a")]), influx=FakeInflux())
     record = (await client.get("/api/history")).json()["records"][0]
     assert record["spool"] == {
@@ -171,9 +172,9 @@ async def test_assigning_an_unknown_spool_is_a_404(client: AsyncClient, provider
 
 
 async def test_assigning_a_spool_links_it_and_rewrites_the_cost_from_the_exact_energy(
-    client: AsyncClient, provider_overrides
+    client: AsyncClient, database, provider_overrides
 ):
-    spool = await db.create_spool(SPOOL)
+    spool = await database.create_spool(SPOOL)
     moonraker = FakeMoonraker({"/server/history/job": {"job": completed_job("a")}})
     influx = FakeInflux()
     install_fakes(
@@ -185,7 +186,7 @@ async def test_assigning_a_spool_links_it_and_rewrites_the_cost_from_the_exact_e
     response = await client.patch("/api/history/a/spool", json={"spool_id": spool["id"]})
     assert response.json() == {"job_id": "a", "spool_id": spool["id"]}
     filament_g = round(5000.0 * 3.141592653589793 * 0.875**2 * 1.24 * 0.001, 2)
-    assert (await db.get_print_spool("a"))["filament_used_g"] == filament_g
+    assert (await database.get_print_spool("a"))["filament_used_g"] == filament_g
     assert influx.deleted == [(datetime.fromtimestamp(END_TIME, tz=UTC), "part.gcode")]
     written = influx.written[0]
     assert written["avg_watts"] == 500.0
@@ -197,10 +198,10 @@ async def test_assigning_a_spool_links_it_and_rewrites_the_cost_from_the_exact_e
 
 
 async def test_assigning_a_spool_keeps_the_linked_filament_weight_of_an_earlier_assignment(
-    client: AsyncClient, provider_overrides
+    client: AsyncClient, database, provider_overrides
 ):
-    spool = await db.create_spool(SPOOL)
-    await db.link_print_spool("a", spool["id"], 7.0)
+    spool = await database.create_spool(SPOOL)
+    await database.link_print_spool("a", spool["id"], 7.0)
     influx = FakeInflux()
     install_fakes(
         provider_overrides,
@@ -213,9 +214,9 @@ async def test_assigning_a_spool_keeps_the_linked_filament_weight_of_an_earlier_
 
 
 async def test_assigning_a_spool_uses_the_average_power_when_there_is_no_energy_reading(
-    client: AsyncClient, provider_overrides
+    client: AsyncClient, database, provider_overrides
 ):
-    spool = await db.create_spool(SPOOL)
+    spool = await database.create_spool(SPOOL)
     influx = FakeInflux()
     install_fakes(
         provider_overrides,
@@ -229,9 +230,9 @@ async def test_assigning_a_spool_uses_the_average_power_when_there_is_no_energy_
 
 
 async def test_assigning_a_spool_keeps_the_link_and_flags_the_costs_as_pending_when_the_recalculation_fails(
-    client: AsyncClient, provider_overrides
+    client: AsyncClient, database, provider_overrides
 ):
-    spool = await db.create_spool(SPOOL)
+    spool = await database.create_spool(SPOOL)
     influx = FakeInflux()
     install_fakes(
         provider_overrides,
@@ -242,12 +243,14 @@ async def test_assigning_a_spool_keeps_the_link_and_flags_the_costs_as_pending_w
     response = await client.patch("/api/history/a/spool", json={"spool_id": spool["id"]})
     assert response.json() == {"job_id": "a", "spool_id": spool["id"], "costs_pending": True}
     assert influx.written == []
-    assert (await db.get_print_spool("a"))["spool_id"] == spool["id"]
+    assert (await database.get_print_spool("a"))["spool_id"] == spool["id"]
 
 
-async def test_recalculating_is_a_502_when_the_cost_recalculation_fails(client: AsyncClient, provider_overrides):
-    spool = await db.create_spool(SPOOL)
-    await db.link_print_spool("a", spool["id"], 10.0)
+async def test_recalculating_is_a_502_when_the_cost_recalculation_fails(
+    client: AsyncClient, database, provider_overrides
+):
+    spool = await database.create_spool(SPOOL)
+    await database.link_print_spool("a", spool["id"], 10.0)
     install_fakes(
         provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}),
@@ -265,9 +268,9 @@ async def test_recalculating_without_a_spool_is_a_400(client: AsyncClient, provi
     assert (response.status_code, response.json()["detail"]) == (400, "No spool assigned — assign a spool first")
 
 
-async def test_recalculating_uses_the_assigned_spool(client: AsyncClient, provider_overrides):
-    spool = await db.create_spool(SPOOL)
-    await db.link_print_spool("a", spool["id"], 10.0)
+async def test_recalculating_uses_the_assigned_spool(client: AsyncClient, database, provider_overrides):
+    spool = await database.create_spool(SPOOL)
+    await database.link_print_spool("a", spool["id"], 10.0)
     influx = FakeInflux()
     install_fakes(
         provider_overrides,
@@ -316,9 +319,11 @@ async def test_restoring_costs_writes_electricity_only_without_a_spool(client: A
     assert influx.deleted == [(datetime.fromtimestamp(END_TIME, tz=UTC), "part.gcode")]
 
 
-async def test_restoring_costs_adds_the_filament_of_the_assigned_spool(client: AsyncClient, provider_overrides):
-    spool = await db.create_spool(SPOOL)
-    await db.link_print_spool("a", spool["id"], 10.0)
+async def test_restoring_costs_adds_the_filament_of_the_assigned_spool(
+    client: AsyncClient, database, provider_overrides
+):
+    spool = await database.create_spool(SPOOL)
+    await database.link_print_spool("a", spool["id"], 10.0)
     influx = FakeInflux()
     install_fakes(
         provider_overrides,

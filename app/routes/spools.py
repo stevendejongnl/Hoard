@@ -1,20 +1,19 @@
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.background_tasks import run_in_background
 from app.database_errors import DuplicateSpoolTagError
 from app.ports import DatabasePort
-from app.recorder import recalculate_spool_prints
 from app.routes.dependencies import Cache, Database
 
 router = APIRouter(prefix="/api/spools", tags=["spools"])
 
 
-def provide_spool_price_recalculator() -> Callable[[int], Coroutine[Any, Any, None]]:
-    return recalculate_spool_prints
+def provide_spool_price_recalculator(request: Request) -> Callable[[int], Coroutine[Any, Any, None]]:
+    return request.app.state.print_recorder.recalculate_spool_prints
 
 
 SpoolPriceRecalculator = Annotated[

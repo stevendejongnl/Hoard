@@ -6,7 +6,6 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.db import default_database
 from app.moonraker import moonraker
 from app.printer_power import printer_power, without_expected_faults
 from app.server_sent_events import hub
@@ -155,9 +154,9 @@ async def check_system_faults(
 
 
 async def watch_system_faults(
+    database: Any,
     interval: int = FAULT_CHECK_SECONDS,
     moonraker_client: Any = moonraker,
-    database: Any = default_database,
     event_hub: Any = hub,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     read_extra_faults: Callable[[], list[Fault]] = list,

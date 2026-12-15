@@ -17,7 +17,6 @@ from fastapi import Depends, Request
 
 from app import cache, home_assistant
 from app.auto_power_off import AutoPowerOff
-from app.auto_power_off_setup import auto_power_off
 from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
 from app.frame_rate import FrameRates, frame_rates
@@ -28,7 +27,7 @@ from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClient
 from app.power_sequence import PowerSequence
 from app.power_sequence_setup import power_sequence
 from app.printer_power import PrinterPower, printer_power
-from app.push_client import PushNotifier, push_notifier
+from app.push_client import PushNotifier
 from app.routes.thumbnail_cache import ThumbnailCache, thumbnail_cache
 from app.upload_limits import UploadLimits
 
@@ -55,8 +54,8 @@ def provide_control_access() -> ControlAccess:
     return control_access
 
 
-def provide_auto_power_off() -> AutoPowerOff:
-    return auto_power_off
+def provide_auto_power_off(request: Request) -> AutoPowerOff:
+    return request.app.state.auto_power_off
 
 
 def provide_frame_rates() -> FrameRates:
@@ -67,8 +66,8 @@ def provide_printer_power() -> PrinterPower:
     return printer_power
 
 
-def provide_push_notifier() -> PushNotifier:
-    return push_notifier
+def provide_push_notifier(request: Request) -> PushNotifier:
+    return request.app.state.push_notifier
 
 
 def provide_power_sequence() -> PowerSequence:

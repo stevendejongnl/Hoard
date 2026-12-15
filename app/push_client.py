@@ -7,7 +7,6 @@ from typing import Any
 from pywebpush import WebPushException, webpush
 
 from app.config import settings
-from app.db import default_database
 
 logger = logging.getLogger(__name__)
 
@@ -20,11 +19,11 @@ class PushNotifier:
 
     def __init__(
         self,
-        database: Any = default_database,
+        database: Any,
         send_message: Callable[..., Any] = webpush,
         app_settings: Any = settings,
     ) -> None:
-        self._database = database
+        self.database = database
         self._send_message = send_message
         self._settings = app_settings
 
@@ -34,12 +33,12 @@ class PushNotifier:
     async def notify(self, title: str, body: str, url: str = "/") -> None:
         if not (self._settings.vapid_public_key and self._settings.vapid_private_key):
             return
-        subscriptions = await self._database.get_push_subscriptions()
+        subscriptions = await self.database.get_push_subscriptions()
         payload = json.dumps({"title": title, "body": body, "url": url})
         for subscription in subscriptions:
             expired = await asyncio.to_thread(self._send, subscription, payload)
             if expired:
-                await self._database.remove_push_subscription(subscription["endpoint"])
+                await self.database.remove_push_subscription(subscription["endpoint"])
 
     def _send(self, subscription: dict, payload: str) -> bool:
         """Send one push message. Returns True if the subscription is dead
@@ -71,14 +70,3 @@ class PushNotifier:
             return True
         logger.warning("push send failed for %s: %s", subscription["endpoint"], exc)
         return False
-
-
-push_notifier = PushNotifier()
-
-
-def vapid_public_key() -> str:
-    return push_notifier.vapid_public_key()
-
-
-async def notify(title: str, body: str, url: str = "/") -> None:
-    await push_notifier.notify(title, body, url)

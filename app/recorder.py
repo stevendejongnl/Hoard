@@ -5,12 +5,12 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from app import cache, home_assistant
 from app.config import settings
-from app.db import default_database
 from app.gcode_meta import extract_gcode_meta
 from app.influx import influx
 from app.moonraker import moonraker
@@ -83,7 +83,7 @@ class PrintRecorder:
         influx_client: Any = influx,
         event_hub: Any = hub,
         home_assistant: Any = home_assistant,
-        database: Any = default_database,
+        database: Any,
         cache_store: Any = cache,
         gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] = extract_gcode_meta,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -97,7 +97,7 @@ class PrintRecorder:
         self._influx = influx_client
         self._hub = event_hub
         self._home_assistant = home_assistant
-        self._database = database
+        self.database = database
         self._cache = cache_store
         self._extract_gcode_meta = gcode_meta_extractor
         self._sleep = sleep
@@ -115,8 +115,8 @@ class PrintRecorder:
         job_id = job.get("job_id", "")
         if not job_id:
             return
-        spool = await self._database.get_active_spool()
-        await self._database.note_print_start(job_id, spool["id"] if spool else None)
+        spool = await self.database.get_active_spool()
+        await self.database.note_print_start(job_id, spool["id"] if spool else None)
 
     async def finish_print(self, job: dict[str, Any]) -> None:
         """Take the filament off the spool, however the print ended, and record the cost of a completed one."""
@@ -132,7 +132,7 @@ class PrintRecorder:
         job_id = job.get("job_id", "")
         if not job_id:
             return
-        if await self._database.charge_print(job_id, await self._used_grams(job)):
+        if await self.database.charge_print(job_id, await self._used_grams(job)):
             await self._cache.invalidate("spools:list")
 
     async def _used_grams(self, job: dict[str, Any]) -> float:
@@ -145,10 +145,10 @@ class PrintRecorder:
 
     async def _spool_of(self, job_id: str) -> dict[str, Any] | None:
         """The spool the print is linked to; a print without a link was printed from the loaded one."""
-        link = await self._database.get_print_spool(job_id)
+        link = await self.database.get_print_spool(job_id)
         if link is None:
-            return await self._database.get_active_spool()
-        return next((spool for spool in await self._database.list_spools() if spool["id"] == link["spool_id"]), None)
+            return await self.database.get_active_spool()
+        return next((spool for spool in await self.database.list_spools() if spool["id"] == link["spool_id"]), None)
 
     # ── One print ─────────────────────────────────────────────────────────────
 
@@ -278,14 +278,14 @@ class PrintRecorder:
         end_timestamp: float = job.get("end_time", 0)
         await self._cache.invalidate_prefix("history:")
         await self._cache.invalidate(f"print:{job_id}")
-        await self._database.link_print_spool(job_id, costs.spool_id, costs.filament_grams)
+        await self.database.link_print_spool(job_id, costs.spool_id, costs.filament_grams)
         # Keep project_prints stats in sync so projects auto-update without manual refresh
-        await self._database.refresh_project_prints_stats(
+        await self.database.refresh_project_prints_stats(
             job_id, costs.duration_seconds, costs.filament_grams, costs.total
         )
         # Store end_time so we can detect stale webcam photos from reconcile runs
         if end_timestamp:
-            await self._database.set_print_end_time(job_id, int(end_timestamp))
+            await self.database.set_print_end_time(job_id, int(end_timestamp))
 
     async def _store_gcode_meta(self, job_id: str, filename: str) -> None:
         """Extract and store gcode metadata while the file is still on the printer."""
@@ -293,7 +293,7 @@ class PrintRecorder:
             gcode_meta = await self._extract_gcode_meta(filename)
             if gcode_meta is None:
                 return
-            await self._database.update_print_job(job_id, {"gcode_meta": json.dumps(gcode_meta)})
+            await self.database.update_print_job(job_id, {"gcode_meta": json.dumps(gcode_meta)})
             log.info("recorder: stored gcode_meta for %s (%d fields)", filename, len(gcode_meta))
         except Exception as exc:
             log.warning("recorder: gcode_meta extraction failed for %s: %s", filename, exc)
@@ -308,7 +308,7 @@ class PrintRecorder:
                 return
             image_bytes = await self._download_snapshot(snapshot_url)
             filename = self._save_snapshot(job_id, image_bytes)
-            await self._database.add_print_photo(job_id, filename, source="webcam")
+            await self.database.add_print_photo(job_id, filename, source="webcam")
             log.info("recorder: saved webcam snapshot for %s → %s", job_id, filename)
         except Exception as exc:
             log.warning("recorder: webcam snapshot failed for %s: %s", job_id, exc)
@@ -366,7 +366,7 @@ class PrintRecorder:
         missing = await self._jobs_missing_cost_data(jobs, influx_index)
 
         # Bulk-store end_time for all historical prints so cleanup can detect stale photos
-        await self._database.bulk_set_print_end_times(_end_times_by_job(jobs))
+        await self.database.bulk_set_print_end_times(_end_times_by_job(jobs))
         await self._remove_stale_webcam_photos()
 
         if not missing:
@@ -379,7 +379,7 @@ class PrintRecorder:
         """Prints that ended while Hoard was away still have to come off their spool."""
         if not jobs:
             return
-        awaiting = await self._database.list_jobs_awaiting_charge()
+        awaiting = await self.database.list_jobs_awaiting_charge()
         for job in jobs:
             if job.get("job_id") in awaiting and job.get("status") != "in_progress":
                 await self._charge_spool(job)
@@ -394,8 +394,8 @@ class PrintRecorder:
 
     async def _jobs_missing_cost_data(self, jobs: list[dict], influx_index: dict[tuple[str, int], dict]) -> list[dict]:
         # Spool assignments let us detect zero-filament-cost issues
-        print_spools = {entry["job_id"]: entry for entry in await self._database._list_all_print_spools()}
-        spools_by_id = {spool["id"]: spool for spool in await self._database.list_spools()}
+        print_spools = {entry["job_id"]: entry for entry in await self.database._list_all_print_spools()}
+        spools_by_id = {spool["id"]: spool for spool in await self.database.list_spools()}
         return [job for job in jobs if self._lacks_cost_data(job, influx_index, print_spools, spools_by_id)]
 
     @staticmethod
@@ -420,7 +420,7 @@ class PrintRecorder:
 
     async def _remove_stale_webcam_photos(self) -> None:
         """Remove webcam photos taken during previous reconcile runs (captured long after print ended)."""
-        deleted = await self._database.cleanup_stale_webcam_photos(grace_s=3600)
+        deleted = await self.database.cleanup_stale_webcam_photos(grace_s=3600)
         if deleted:
             log.info("reconcile: removed %d stale webcam photo(s) from previous reconcile runs", deleted)
 
@@ -451,7 +451,7 @@ class PrintRecorder:
         Triggered when a spool's cost_per_gram is updated.
         """
         try:
-            print_spools = await self._database._list_all_print_spools()
+            print_spools = await self.database._list_all_print_spools()
             job_ids = [entry["job_id"] for entry in print_spools if entry.get("spool_id") == spool_id]
             if not job_ids:
                 return
@@ -494,9 +494,6 @@ class PrintRecorder:
             await self._sleep(interval_s)
 
 
-print_recorder = PrintRecorder()
-
-
 _history_tasks: set[asyncio.Task] = set()
 
 
@@ -507,7 +504,7 @@ async def _run_logged(handle: Callable[[dict[str, Any]], Awaitable[None]], job: 
         log.exception("recorder: handling a history event failed for %s", job.get("job_id"))
 
 
-async def handle_history_changed(params: list[Any], target: Any = None) -> None:
+async def handle_history_changed(params: list[Any], target: Any) -> None:
     """Called by Moonraker WS on notify_history_changed: "added" is the start of a print, "finished" its end."""
     if not params:
         return
@@ -515,7 +512,6 @@ async def handle_history_changed(params: list[Any], target: Any = None) -> None:
     action = event.get("action")
     if action not in ("added", "finished"):
         return
-    target = target or print_recorder
     handle = target.note_print_start if action == "added" else target.finish_print
     task = asyncio.create_task(_run_logged(handle, event.get("job", {})))
     _history_tasks.add(task)
@@ -527,21 +523,5 @@ async def drain_history_tasks() -> None:
     await asyncio.gather(*_history_tasks)
 
 
-async def _try_webcam_snapshot(job_id: str) -> None:
-    await print_recorder.take_webcam_snapshot(job_id)
-
-
-async def startup_reconcile(lookback: int = 1000) -> None:
-    await print_recorder.startup_reconcile(lookback)
-
-
-async def recalculate_spool_prints(spool_id: int) -> None:
-    await print_recorder.recalculate_spool_prints(spool_id)
-
-
-async def periodic_reconcile(interval_s: int = 300) -> None:
-    await print_recorder.periodic_reconcile(interval_s)
-
-
-def register_ws_handlers() -> None:
-    moonraker.on("notify_history_changed", handle_history_changed)
+def register_ws_handlers(print_recorder: Any, moonraker_client: Any = moonraker) -> None:
+    moonraker_client.on("notify_history_changed", partial(handle_history_changed, target=print_recorder))

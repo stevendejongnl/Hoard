@@ -4,7 +4,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app import home_assistant, push_client
+from app import home_assistant
 from app.moonraker import moonraker
 from app.print_progress import blend_progress, file_relative_progress
 
@@ -241,8 +241,8 @@ class PrinterStateTracker:
 
     def __init__(
         self,
+        notifier: Any,
         event_hub: Any = hub,
-        notifier: Any = push_client,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         start_task: Callable[[Any], Any] = asyncio.create_task,
         standby_delay_seconds: float = 8,
@@ -355,18 +355,11 @@ class PrinterStateTracker:
         )
 
 
-printer_state_tracker = PrinterStateTracker()
-
-
-async def _handle_status_update(params: list[Any]) -> None:
-    await printer_state_tracker.handle_status_update(params)
-
-
 async def _handle_klippy_ready(params: list[Any]) -> None:
     """Klipper reconnected — re-seed state immediately."""
     asyncio.create_task(moonraker._seed_initial_state())
 
 
-def register_ws_handlers() -> None:
-    moonraker.on("notify_status_update", _handle_status_update)
-    moonraker.on("notify_klippy_ready", _handle_klippy_ready)
+def register_ws_handlers(tracker: PrinterStateTracker, moonraker_client: Any = moonraker) -> None:
+    moonraker_client.on("notify_status_update", tracker.handle_status_update)
+    moonraker_client.on("notify_klippy_ready", _handle_klippy_ready)

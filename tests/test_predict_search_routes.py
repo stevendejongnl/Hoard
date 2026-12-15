@@ -1,7 +1,6 @@
 import pytest
 from httpx import AsyncClient
 
-from app import db
 from tests.route_fakes import FakeHomeAssistant, FakeMoonraker, install_fakes
 
 SPOOL = {
@@ -46,8 +45,8 @@ async def test_a_prediction_without_a_spool_costs_only_electricity(client: Async
     }
 
 
-async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: AsyncClient, provider_overrides):
-    spool = await db.create_spool({**SPOOL, "active": 1})
+async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: AsyncClient, database, provider_overrides):
+    spool = await database.create_spool({**SPOOL, "active": 1})
     install_fakes(
         provider_overrides,
         moonraker=moonraker_with_metadata({"filament_weight_total": 10.0, "estimated_time": 3600}),
@@ -60,10 +59,10 @@ async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: Asy
 
 
 async def test_a_prediction_uses_the_given_spool_and_the_filament_length_of_cura(
-    client: AsyncClient, provider_overrides
+    client: AsyncClient, database, provider_overrides
 ):
-    await db.create_spool({**SPOOL, "active": 1})
-    other = await db.create_spool({**SPOOL, "material": "PETG", "cost_per_gram": 0.05})
+    await database.create_spool({**SPOOL, "active": 1})
+    other = await database.create_spool({**SPOOL, "material": "PETG", "cost_per_gram": 0.05})
     install_fakes(
         provider_overrides,
         moonraker=moonraker_with_metadata({"filament_total": 1000.0}),
@@ -133,10 +132,10 @@ async def test_an_empty_search_finds_nothing(client: AsyncClient):
     assert (await client.get("/api/search?q=%20")).json() == {"history": [], "spools": [], "projects": []}
 
 
-async def test_the_search_finds_completed_prints_spools_and_projects(client: AsyncClient, provider_overrides):
+async def test_the_search_finds_completed_prints_spools_and_projects(client: AsyncClient, database, provider_overrides):
     install_fakes(provider_overrides, moonraker=history_of("Bracket-v1.gcode", "Vase.gcode"))
-    await db.create_spool(SPOOL)
-    project = await db.create_project("Bracket holder")
+    await database.create_spool(SPOOL)
+    project = await database.create_project("Bracket holder")
     body = (await client.get("/api/search?q=BRACKET")).json()
     assert body["history"] == [{"job_id": "0", "filename": "Bracket-v1.gcode", "time": 100, "duration_s": 5}]
     assert body["spools"] == []
@@ -145,18 +144,18 @@ async def test_the_search_finds_completed_prints_spools_and_projects(client: Asy
     assert [spool["brand"] for spool in spools] == ["Prusament"]
 
 
-async def test_the_search_can_be_limited_to_some_scopes(client: AsyncClient, provider_overrides):
+async def test_the_search_can_be_limited_to_some_scopes(client: AsyncClient, database, provider_overrides):
     moonraker = history_of("Bracket-v1.gcode")
     install_fakes(provider_overrides, moonraker=moonraker)
-    await db.create_project("Bracket holder")
+    await database.create_project("Bracket holder")
     body = (await client.get("/api/search?q=bracket&scope=p")).json()
     assert (body["history"], len(body["projects"])) == ([], 1)
     assert moonraker.asked == []
 
 
-async def test_the_search_looks_in_the_notes_of_a_project(client: AsyncClient):
-    project = await db.create_project("Plain")
-    await db.update_project(project["id"], {"notes": "needs a Gasket"})
+async def test_the_search_looks_in_the_notes_of_a_project(client: AsyncClient, database):
+    project = await database.create_project("Plain")
+    await database.update_project(project["id"], {"notes": "needs a Gasket"})
     assert len((await client.get("/api/search?q=gasket&scope=p")).json()["projects"]) == 1
 
 
@@ -165,17 +164,17 @@ async def test_the_search_limits_each_group_to_ten(client: AsyncClient, provider
     assert len((await client.get("/api/search?q=part&scope=h")).json()["history"]) == 10
 
 
-async def test_a_search_still_answers_when_the_printer_fails(client: AsyncClient, provider_overrides):
+async def test_a_search_still_answers_when_the_printer_fails(client: AsyncClient, database, provider_overrides):
     install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": RuntimeError("down")}))
-    await db.create_project("Bracket")
+    await database.create_project("Bracket")
     body = (await client.get("/api/search?q=bracket")).json()
     assert (body["history"], len(body["projects"])) == ([], 1)
 
 
 @pytest.mark.parametrize("scope", ["h,s", " s , p "])
-async def test_scopes_are_a_comma_separated_list(client: AsyncClient, provider_overrides, scope):
+async def test_scopes_are_a_comma_separated_list(client: AsyncClient, database, provider_overrides, scope):
     install_fakes(provider_overrides, moonraker=history_of("Bracket.gcode"))
-    await db.create_project("Bracket")
+    await database.create_project("Bracket")
     body = (await client.get("/api/search", params={"q": "bracket", "scope": scope})).json()
     assert (len(body["history"]) == 1, len(body["projects"]) == 1) == ("h" in scope, "p" in scope)
 

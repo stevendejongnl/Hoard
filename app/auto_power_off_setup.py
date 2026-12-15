@@ -8,7 +8,6 @@ import httpx
 
 from app.auto_power_off import AutoPowerOff, AutoPowerOffSettings, build_auto_power_off_settings, read_printer_activity
 from app.config import settings
-from app.db import default_database
 from app.moonraker import moonraker
 from app.printer_power import printer_power
 from app.server_sent_events import hub
@@ -18,7 +17,7 @@ HA_TIMEOUT_SECONDS = 10
 
 
 def build_auto_power_off(
-    database: Any = default_database,
+    database: Any,
     event_hub: Any = hub,
     klipper: Any = moonraker,
     power: Any = printer_power,
@@ -49,6 +48,3 @@ def build_auto_power_off(
         power.note_power_cut()
 
     return AutoPowerOff(read_activity, load_settings, power_off, clock)
-
-
-auto_power_off = build_auto_power_off()

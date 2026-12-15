@@ -42,7 +42,7 @@ async def test_two_databases_do_not_see_each_others_rows(tmp_path):
     assert await second.list_spools() == []
 
 
-async def test_a_query_opens_its_connection_through_the_injected_connect_with_the_timeout(tmp_path):
+async def test_a_query_opens_its_connection_through_the_injected_connect_with_the_timeout(tmp_path, database):
     await create_database(tmp_path, "injected.db")
     connect = RecordingConnect()
     database = Database(str(tmp_path / "injected.db"), connect=connect, timeout=2.5)

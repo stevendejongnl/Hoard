@@ -390,10 +390,6 @@ class Database:
         self._connect = connect
         self._timeout = timeout
 
-    def point_at(self, path: str, connect: Callable[..., aiosqlite.Connection]) -> None:
-        self.path = path
-        self._connect = connect
-
     async def initialise(self) -> None:
         async with self._connect(self.path) as connection:
             await connection.execute("PRAGMA journal_mode=WAL")
@@ -1149,17 +1145,3 @@ class Database:
                 for row in await cursor.fetchall():
                     result[row["job_id"]]["photo_count"] = row["photo_count"]
         return result
-
-
-default_database = Database()
-
-
-async def init_db(path: str, connect: Callable[..., aiosqlite.Connection] = aiosqlite.connect) -> None:
-    """Creates and migrates the database at `path` (with `connect`) and makes it the one of the default database."""
-    default_database.point_at(path, connect)
-    await Database(path, connect).initialise()
-
-
-def __getattr__(name: str) -> Any:
-    """The functions of the default database stay available as `db.<function>`, for the callers that use the module."""
-    return getattr(default_database, name)

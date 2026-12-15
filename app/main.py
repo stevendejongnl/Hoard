@@ -8,18 +8,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-import aiosqlite
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import auto_power_off, cache, home_assistant, push_client, recorder, server_sent_events, system_faults
-from app.auto_power_off_setup import auto_power_off as auto_power_off_runner
+from app import auto_power_off, cache, home_assistant, recorder, server_sent_events, system_faults
 from app.chunk_reaper import run_chunk_reaper
 from app.config import settings
 from app.control_access import control_access
-from app.db import Database, default_database
+from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
 from app.influx import influx
@@ -59,6 +57,7 @@ from app.routes import (
 from app.routes.dependencies import AppSettings, provide_chunk_directory
 from app.routes.projects import enrich_existing_links
 from app.server_sent_events import hub
+from app.services import install_services
 from app.validation_errors import refuse_empty_file_name, refuse_invalid_request
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -83,13 +82,14 @@ async def _read_printer_switch_state() -> str:
     return server_sent_events.hub.last_value("power").get("switch", "unknown")
 
 
-def _start_background_tasks(database: Database) -> list[asyncio.Task]:
+def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     """Start the long-running tasks and return the ones that must be cancelled on shutdown."""
+    database = app.state.database
     detection_monitor = build_detection_monitor(
         settings,
         database,
         server_sent_events.hub,
-        push_client.notify,
+        app.state.push_notifier.notify,
         moonraker,
         lambda: server_sent_events.hub.last_value("printer_state"),
     )
@@ -99,9 +99,11 @@ def _start_background_tasks(database: Database) -> list[asyncio.Task]:
         asyncio.create_task(server_sent_events._poll_pi_stats()),
         asyncio.create_task(server_sent_events._poll_printer_state()),
         asyncio.create_task(watch_printer_power(_read_printer_switch_state, printer_power)),
-        asyncio.create_task(auto_power_off.watch_auto_power_off(auto_power_off_runner)),
+        asyncio.create_task(auto_power_off.watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
-            system_faults.watch_system_faults(read_extra_faults=detection_monitor.faults if detection_monitor else list)
+            system_faults.watch_system_faults(
+                database, read_extra_faults=detection_monitor.faults if detection_monitor else list
+            )
         ),
     ]
     if detection_monitor:
@@ -109,8 +111,8 @@ def _start_background_tasks(database: Database) -> list[asyncio.Task]:
     # Full backfill on startup, then quick reconcile every 5 minutes
     cancellable_tasks.extend(
         [
-            asyncio.create_task(_run_logged("startup reconcile", recorder.startup_reconcile())),
-            asyncio.create_task(recorder.periodic_reconcile()),
+            asyncio.create_task(_run_logged("startup reconcile", app.state.print_recorder.startup_reconcile())),
+            asyncio.create_task(app.state.print_recorder.periodic_reconcile()),
             asyncio.create_task(_run_logged("link enrichment", enrich_existing_links(database))),
             asyncio.create_task(_price_recorder_loop()),
             asyncio.create_task(run_chunk_reaper(provide_chunk_directory(), time.time)),
@@ -141,20 +143,17 @@ async def _stop_background_tasks(
     await close_cache()
 
 
-def create_lifespan(app_settings: Any = settings, database: Database | None = None):
-    """The start and the stop of the app, with the settings it reads and the database it keeps passed in."""
-    app_database = database or Database(app_settings.database_path)
+def create_lifespan(app_settings: Any = settings):
+    """The start and the stop of the app, with the settings it reads. The services come from the state of the app."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await app_database.initialise()
-        # The modules that still wire the module singleton at import time read the same file.
-        default_database.point_at(app_database.path, aiosqlite.connect)
+        await app.state.database.initialise()
         await cache.init(app_settings.redis_url)
 
-        server_sent_events.register_ws_handlers()
-        recorder.register_ws_handlers()
-        cancellable_tasks = _start_background_tasks(app_database)
+        server_sent_events.register_ws_handlers(app.state.printer_state_tracker)
+        recorder.register_ws_handlers(app.state.print_recorder)
+        cancellable_tasks = _start_background_tasks(app)
 
         log.info("Hoard started, db=%s", app_settings.database_path)
         yield
@@ -275,9 +274,8 @@ def _mount_static_site(app: FastAPI, static_directory: Path) -> None:
 
 def create_app(app_settings: Any = settings) -> FastAPI:
     """The Hoard app: its routes, the MCP endpoint and the built frontend, from the settings it is given."""
-    database = Database(app_settings.database_path)
-    app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings, database))
-    app.state.database = database
+    app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings))
+    install_services(app, Database(app_settings.database_path))
     app.add_exception_handler(RequestValidationError, refuse_invalid_request)
     app.add_exception_handler(EmptyFileNameError, refuse_empty_file_name)
     for router in _ROUTERS:
