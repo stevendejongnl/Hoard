@@ -146,8 +146,8 @@ def _statistics_request(statistic_ids: list[str], start: datetime, end: datetime
     return {
         "id": 1,
         "type": "recorder/statistics_during_period",
-        "start_time": (start - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
-        "end_time": (end + timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+        "start_time": (start - timedelta(hours=1)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+        "end_time": (end + timedelta(minutes=10)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
         "statistic_ids": statistic_ids,
         "period": "5minute",
         "units": {"energy": "kWh"},

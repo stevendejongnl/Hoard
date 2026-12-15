@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Concatenate, cast
@@ -8,6 +9,8 @@ from influxdb_client import InfluxDBClient, WritePrecision
 from influxdb_client.client.write_api import SYNCHRONOUS
 
 from app.config import settings
+
+log = logging.getLogger(__name__)
 
 
 def run_in_thread[**Parameters, Result](
@@ -105,6 +108,14 @@ class InfluxClient:
         predicate = f'_measurement="print_job" AND filename="{safe}"'
         delete_api.delete(start, stop, predicate, bucket=self._bucket, org=self._org)
 
+    def run_query(self, flux: str) -> list[Any]:
+        """The tables that a query returns, or none when InfluxDB cannot answer. The failure is logged."""
+        try:
+            return list(self._client.query_api().query(flux, org=self._org))
+        except Exception as exc:
+            log.warning("InfluxDB query failed: %s", exc, exc_info=True)
+            return []
+
     @run_in_thread
     def query_history_between(self, start: datetime, stop: datetime) -> list[dict[str, Any]]:
         """The print records between two moments, newest first. Only these records are pivoted, so it stays fast."""
@@ -115,10 +126,7 @@ from(bucket: "{self._bucket}")
   |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
   |> sort(columns: ["_time"], desc: true)
 """
-        try:
-            tables = self._client.query_api().query(flux, org=self._org)
-        except Exception:
-            return []
+        tables = self.run_query(flux)
         return [_row_from_record(record) for table in tables for record in table.records]
 
     @run_in_thread
@@ -131,10 +139,7 @@ from(bucket: "{self._bucket}")
   |> sort(columns: ["_time"], desc: true)
   |> limit(n: {limit}, offset: {offset})
 """
-        try:
-            tables = self._client.query_api().query(flux, org=self._org)
-        except Exception:
-            return []
+        tables = self.run_query(flux)
         results: list[dict[str, Any]] = []
         for table in tables:
             results.extend(_row_from_record(record) for record in table.records)
@@ -144,8 +149,8 @@ from(bucket: "{self._bucket}")
     def query_by_end_time(self, filename: str, end_time_s: float) -> dict[str, Any] | None:
         """Find the InfluxDB record for a specific print using filename + end timestamp (±5 min)."""
         dt = datetime.fromtimestamp(end_time_s, tz=UTC)
-        start = (dt - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        stop = (dt + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        start = _format_flux_time(dt - timedelta(minutes=5))
+        stop = _format_flux_time(dt + timedelta(minutes=5))
         safe = filename.replace("\\", "\\\\").replace('"', '\\"')
         flux = f"""
 from(bucket: "{self._bucket}")
@@ -154,13 +159,9 @@ from(bucket: "{self._bucket}")
   |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
   |> limit(n: 1)
 """
-        try:
-            tables = self._client.query_api().query(flux, org=self._org)
-            for table in tables:
-                for record in table.records:
-                    return _row_from_record(record)
-        except Exception:
-            pass
+        for table in self.run_query(flux):
+            for record in table.records:
+                return _row_from_record(record)
         return None
 
     @run_in_thread
@@ -171,13 +172,9 @@ from(bucket: "{self._bucket}")
   |> filter(fn: (r) => r._measurement == "print_job" and r._field == "cost_total")
   |> count()
 """
-        try:
-            tables = self._client.query_api().query(flux, org=self._org)
-            for table in tables:
-                for record in table.records:
-                    return int(record.get_value())
-        except Exception:
-            pass
+        for table in self.run_query(flux):
+            for record in table.records:
+                return int(record.get_value())
         return 0
 
     @run_in_thread
@@ -198,23 +195,19 @@ from(bucket: "{self._bucket}")
 
         Returns None if no data exists in InfluxDB for this period.
         """
-        start_s = start.strftime("%Y-%m-%dT%H:%M:%SZ")
-        end_s = end.strftime("%Y-%m-%dT%H:%M:%SZ")
+        start_s = _format_flux_time(start)
+        end_s = _format_flux_time(end)
         flux = f"""
 from(bucket: "{self._bucket}")
   |> range(start: {start_s}, stop: {end_s})
   |> filter(fn: (r) => r._measurement == "electricity_price" and r._field == "price")
   |> mean()
 """
-        try:
-            tables = self._client.query_api().query(flux, org=self._org)
-            for table in tables:
-                for record in table.records:
-                    val = record.get_value()
-                    if val is not None:
-                        return float(val)
-        except Exception:
-            pass
+        for table in self.run_query(flux):
+            for record in table.records:
+                val = record.get_value()
+                if val is not None:
+                    return float(val)
         return None
 
     @run_in_thread
@@ -226,13 +219,9 @@ from(bucket: "{self._bucket}")
   |> filter(fn: (r) => r._measurement == "electricity_price" and r._field == "price")
   |> first()
 """
-        try:
-            tables = self._client.query_api().query(flux, org=self._org)
-            for table in tables:
-                for record in table.records:
-                    return record.get_time()
-        except Exception:
-            pass
+        for table in self.run_query(flux):
+            for record in table.records:
+                return record.get_time()
         return None
 
     def close(self) -> None:
