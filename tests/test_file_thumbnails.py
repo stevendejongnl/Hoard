@@ -1,7 +1,8 @@
+import httpx
 import pytest
 from httpx import AsyncClient
 
-from app.routes.dependencies import provide_printer_client_factory
+from app.routes.dependencies import provide_printer_client_factory, provide_thumbnail_cache
 from app.routes.thumbnail_cache import CachedThumbnail, ThumbnailCache
 from tests.route_fakes import FakeMoonraker, install_fakes, override_provider, printer_files_client_factory
 
@@ -47,4 +48,34 @@ async def test_a_thumbnail_cache_forgets_what_is_older_than_an_hour():
     assert cache.find("none.gcode") == CachedThumbnail(None)
     assert cache.find("other.gcode") is None
     now[0] = 3601.0
+    assert cache.find("a.gcode") is None
+
+
+def refusing_client_factory():
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("The printer does not answer", request=request)
+
+    return lambda **options: httpx.AsyncClient(transport=httpx.MockTransport(refuse), **options)
+
+
+async def test_a_printer_that_fails_does_not_cache_the_gcode_thumbnail_as_missing(client: AsyncClient, monkeypatch):
+    cache = ThumbnailCache()
+    override_provider(monkeypatch, provide_thumbnail_cache, cache)
+    moonraker = moonraker_with_thumbnail_path(".thumbs/a.png")
+    moonraker.failure = httpx.ConnectError("The printer restarts")
+    install_fakes(monkeypatch, moonraker=moonraker)
+    await client.get("/api/files/thumbnail/from-gcode?filename=a.gcode")
+    assert cache.find("a.gcode") is None
+    moonraker.failure = None
+    served = {"/server/files/gcodes/.thumbs/a.png": (PNG, "image/png")}
+    override_provider(monkeypatch, provide_printer_client_factory, printer_files_client_factory(served))
+    assert (await client.get("/api/files/thumbnail/from-gcode?filename=a.gcode")).content == PNG
+
+
+async def test_a_thumbnail_download_that_cannot_connect_is_not_cached_as_missing(client: AsyncClient, monkeypatch):
+    cache = ThumbnailCache()
+    override_provider(monkeypatch, provide_thumbnail_cache, cache)
+    install_fakes(monkeypatch, moonraker=moonraker_with_thumbnail_path(".thumbs/a.jpg"))
+    override_provider(monkeypatch, provide_printer_client_factory, refusing_client_factory())
+    await client.get("/api/files/thumbnail?filename=a.gcode")
     assert cache.find("a.gcode") is None
