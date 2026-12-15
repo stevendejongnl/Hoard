@@ -1,9 +1,12 @@
 """The services that need the database: built from one Database and kept on the state of the app."""
 
+from functools import partial
+
 from fastapi import FastAPI
 
 from app.auto_power_off_setup import build_auto_power_off
 from app.cache import RedisCache
+from app.control_access import ControlAccess
 from app.db import Database
 from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient
@@ -27,6 +30,7 @@ def install_services(application: FastAPI, database: Database, cache: CachePort 
     influx = InfluxClient()
     home_assistant = HomeAssistantClient(influx)
     application.state.event_hub = event_hub
+    application.state.control_access = ControlAccess(announce=partial(event_hub.broadcast, "control_access"))
     application.state.influx = influx
     application.state.moonraker = moonraker
     application.state.home_assistant = home_assistant

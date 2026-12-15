@@ -117,6 +117,3 @@ class ControlAccess:
         self.ended[client] = "revoked"
         await self.announce(self.snapshot())
         return True
-
-
-control_access = ControlAccess()

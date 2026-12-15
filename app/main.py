@@ -16,7 +16,6 @@ from fastapi.staticfiles import StaticFiles
 from app import auto_power_off, recorder, server_sent_events, system_faults
 from app.chunk_reaper import run_chunk_reaper
 from app.config import settings
-from app.control_access import control_access
 from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
@@ -200,13 +199,6 @@ _BACKEND_PATH_PREFIXES = {"api", "stream", "mcp"}
 _NO_CACHE_FILES = {"sw.js", "manifest.webmanifest", "index.html"}
 
 
-def _create_access_announcer(event_hub: Any) -> Callable[[dict], Awaitable[None]]:
-    async def announce_control_access(snapshot: dict) -> None:
-        await event_hub.broadcast("control_access", snapshot)
-
-    return announce_control_access
-
-
 def _create_mcp_server_provider(app: FastAPI) -> Callable[[], McpServer]:
     """The MCP server of `app`, built on the first request, when every route of the app is in place."""
     servers: list[McpServer] = []
@@ -218,7 +210,7 @@ def _create_mcp_server_provider(app: FastAPI) -> Callable[[], McpServer]:
                     build_tool_definitions(app.openapi()),
                     InProcessApi(app),
                     version=_APP_VERSION,
-                    control_access=control_access,
+                    control_access=app.state.control_access,
                 )
             )
         return servers[0]
@@ -285,7 +277,6 @@ def create_app(app_settings: Any = settings) -> FastAPI:
     """The Hoard app: its routes, the MCP endpoint and the built frontend, from the settings it is given."""
     app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings))
     install_services(app, Database(app_settings.database_path))
-    control_access.announce = _create_access_announcer(app.state.event_hub)
     app.add_exception_handler(RequestValidationError, refuse_invalid_request)
     app.add_exception_handler(EmptyFileNameError, refuse_empty_file_name)
     for router in _ROUTERS:

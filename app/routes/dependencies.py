@@ -16,7 +16,7 @@ from fastapi import Depends, Request
 
 from app.auto_power_off import AutoPowerOff
 from app.config import Settings, settings
-from app.control_access import ControlAccess, control_access
+from app.control_access import ControlAccess
 from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient
@@ -48,8 +48,8 @@ def provide_home_assistant(request: Request) -> EnergyReadingsPort:
     return request.app.state.home_assistant
 
 
-def provide_control_access() -> ControlAccess:
-    return control_access
+def provide_control_access(request: Request) -> ControlAccess:
+    return request.app.state.control_access
 
 
 def provide_event_hub(request: Request) -> SSEHub:
