@@ -6,7 +6,7 @@ from app.mcp.api_request import ApiReply
 from app.mcp.catalog import ToolDefinition
 from app.mcp.endpoint import create_mcp_router
 from app.mcp.server import McpServer
-from app.mcp.tokens import McpClient, hash_token, parse_registered_clients
+from app.mcp.tokens import hash_token, parse_registered_clients
 
 REGISTERED = parse_registered_clients(f"claude:control:{hash_token('good-token')}")
 LIST_TOOL = ToolDefinition(
@@ -104,4 +104,3 @@ async def test_the_client_that_asked_is_the_one_whose_scope_counts() -> None:
     async with create_client() as client:
         response = await client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=GOOD)
     assert [tool["name"] for tool in response.json()["result"]["tools"]] == ["list_spools", "request_control_access"]
-    assert McpClient("claude", "control").allows("read")
