@@ -4,6 +4,7 @@ import json as _json
 import logging
 import math
 import os
+import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -169,7 +170,8 @@ async def add_file(project_id: int, body: FileAdd, database: Database, cache: Ca
 def _store_upload(contents: bytes, original_name: str | None) -> str:
     uploads_dir = Path(settings.uploads_dir)
     uploads_dir.mkdir(parents=True, exist_ok=True)
-    stored_path = str(uploads_dir / f"{uuid.uuid4().hex[:8]}_{original_name}")
+    base_name = re.split(r"[\\/]", original_name or "")[-1] or "file"
+    stored_path = str(uploads_dir / f"{uuid.uuid4().hex[:8]}_{base_name}")
     with open(stored_path, "wb") as stored_file:
         stored_file.write(contents)
     return stored_path
