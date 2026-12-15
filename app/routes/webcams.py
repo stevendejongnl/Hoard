@@ -16,11 +16,9 @@ router = APIRouter(prefix="/api/webcams", tags=["webcams"])
 
 @contextmanager
 def _translate_webcam_errors() -> Iterator[None]:
-    """An index outside the list is a 404, a printer or a camera that fails is a 502."""
+    """A printer or a camera that fails is a 502."""
     try:
         yield
-    except IndexError:
-        raise HTTPException(404, "Webcam not found")
     except HTTPException:
         raise
     except Exception as exc:
@@ -40,7 +38,10 @@ async def _resolved_cams(moonraker: MoonrakerClient) -> list[dict]:
 
 
 async def _find_webcam_url(moonraker: MoonrakerClient, index: int, field: str, missing_message: str) -> str:
-    url = (await _resolved_cams(moonraker))[index].get(field, "")
+    cams = await _resolved_cams(moonraker)
+    if not 0 <= index < len(cams):
+        raise HTTPException(404, "Webcam not found")
+    url = cams[index].get(field, "")
     if not url:
         raise HTTPException(404, missing_message)
     return url
