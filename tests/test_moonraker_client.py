@@ -1,4 +1,3 @@
-import json
 from types import SimpleNamespace
 from typing import Any
 
@@ -85,46 +84,6 @@ async def test_a_partial_download_asks_for_a_byte_range_and_accepts_partial_cont
 async def test_the_history_job_is_unwrapped_from_the_job_key() -> None:
     client, _http_client = build_client(FakeResponse({"result": {"job": {"job_id": "x"}}}))
     assert await client.get_history_job("x") == {"job_id": "x"}
-
-
-class RecordingHandlers:
-    def __init__(self) -> None:
-        self.calls: list[list[Any]] = []
-        self.fail = False
-
-    async def __call__(self, params: list[Any]) -> None:
-        self.calls.append(params)
-        if self.fail:
-            raise RuntimeError("handler failed")
-
-
-async def test_a_notification_goes_to_the_handlers_of_its_method() -> None:
-    client = MoonrakerClient(app_settings=SETTINGS)
-    handler, other = RecordingHandlers(), RecordingHandlers()
-    client.on("notify_history_changed", handler)
-    client.on("notify_other", other)
-    await client._dispatch(json.dumps({"method": "notify_history_changed", "params": [{"action": "added"}]}))
-    assert handler.calls == [[{"action": "added"}]]
-    assert other.calls == []
-
-
-async def test_the_subscription_result_is_handled_as_a_status_update() -> None:
-    client = MoonrakerClient(app_settings=SETTINGS)
-    handler = RecordingHandlers()
-    client.on("notify_status_update", handler)
-    await client._dispatch(json.dumps({"result": {"status": {"extruder": {}}}}))
-    assert handler.calls == [[{"extruder": {}}]]
-
-
-async def test_a_failing_handler_and_invalid_json_do_not_stop_the_dispatch() -> None:
-    client = MoonrakerClient(app_settings=SETTINGS)
-    failing, following = RecordingHandlers(), RecordingHandlers()
-    failing.fail = True
-    client.on("notify_history_changed", failing)
-    client.on("notify_history_changed", following)
-    await client._dispatch("not json")
-    await client._dispatch(json.dumps({"method": "notify_history_changed", "params": [1]}))
-    assert following.calls == [[1]]
 
 
 async def test_a_get_returns_a_list_answer_whole() -> None:

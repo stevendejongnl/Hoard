@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 from websockets.exceptions import ConnectionClosed
 from websockets.protocol import State
 
@@ -58,17 +59,19 @@ class ScriptedConnection:
 class Harness:
     """Connects to the next scripted socket and stops the client at the first reconnect pause after the script."""
 
-    def __init__(self, *sockets: ScriptedSocket | Exception) -> None:
+    def __init__(self, *sockets: ScriptedSocket | Exception, http_client_factory: Any = None) -> None:
         self.script = list(sockets)
         self.reconnect_pauses = 0
         self.watchdog_pauses = 0
         self.watchdog_advances: list[float] = []
         self.seconds = 1000.0
+        self.seed_at_once = http_client_factory is not None
         self.client = MoonrakerClient(
             app_settings=SETTINGS,
             connect=self.connect,
             sleep=self.sleep,
             clock=lambda: self.seconds,
+            http_client_factory=http_client_factory,
         )
 
     def connect(self, address: str, **keywords: Any) -> ScriptedConnection:
@@ -81,6 +84,8 @@ class Harness:
         if seconds == 5:
             self.reconnect_pauses += 1
             await self.stop_when_the_script_is_done()
+            return
+        if seconds == 2 and self.seed_at_once:
             return
         if seconds == 30 and self.watchdog_advances:
             self.watchdog_pauses += 1
@@ -176,3 +181,63 @@ async def test_stop_closes_the_open_connection_and_ends_the_reconnect_loop() -> 
     await run
     assert socket.state is State.CLOSED
     assert harness.reconnect_pauses == 0
+
+
+async def test_the_subscription_result_is_handled_as_a_status_update() -> None:
+    answer = json.dumps({"result": {"status": {"extruder": {}}}})
+    harness = Harness(ScriptedSocket([answer], ending=ConnectionClosed(None, None)))
+    recorder = Recorder()
+    harness.client.on("notify_status_update", recorder)
+    await harness.run()
+    assert recorder.calls == [[{"extruder": {}}]]
+
+
+async def test_a_failing_handler_and_invalid_json_do_not_stop_the_frames_after_them() -> None:
+    frames = ["not json", NOTIFICATION, NOTIFICATION]
+    harness = Harness(ScriptedSocket(frames, ending=ConnectionClosed(None, None)))
+    calls: list[list[Any]] = []
+
+    async def fails_once(params: list[Any]) -> None:
+        calls.append(params)
+        if len(calls) == 1:
+            raise RuntimeError("handler failed")
+
+    recorder = Recorder()
+    harness.client.on("notify_history_changed", fails_once)
+    harness.client.on("notify_history_changed", recorder)
+    await harness.run()
+    assert len(calls) == 2
+    assert len(recorder.calls) == 2
+
+
+async def test_the_subscription_asks_for_the_file_position_next_to_the_slicer_progress() -> None:
+    socket = ScriptedSocket([], ending=ConnectionClosed(None, None))
+    await Harness(socket).run()
+    subscribed = json.loads(socket.sent[0])["params"]["objects"]
+    assert {"virtual_sdcard", "display_status"} <= set(subscribed)
+
+
+async def test_the_first_state_is_queried_once_connected_and_handled_as_a_status_update() -> None:
+    queries: list[dict[str, Any]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        queries.append(dict(request.url.params))
+        return httpx.Response(200, json={"result": {"status": {"print_stats": {"state": "standby"}}}})
+
+    harness = Harness(
+        ScriptedSocket([]), http_client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    )
+    received = asyncio.Event()
+    calls: list[list[Any]] = []
+
+    async def handler(params: list[Any]) -> None:
+        calls.append(params)
+        received.set()
+
+    harness.client.on("notify_status_update", handler)
+    run = asyncio.create_task(harness.run())
+    await asyncio.wait_for(received.wait(), timeout=5)
+    await harness.client.stop()
+    await run
+    assert calls == [[{"print_stats": {"state": "standby"}}]]
+    assert {"virtual_sdcard", "display_status"} <= set(queries[0])
