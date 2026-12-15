@@ -531,6 +531,17 @@ class Database:
             ) as cursor:
                 return [_read_detection_alert(row) for row in await cursor.fetchall()]
 
+    async def list_labelled_detection_scores(self, limit: int = 500) -> list[dict[str, Any]]:
+        """The verdict and the score of the newest labelled alerts, newest first, without reading the detections."""
+        async with self.open_connection() as connection:
+            connection.row_factory = aiosqlite.Row
+            async with connection.execute(
+                "SELECT verdict, score FROM detection_alerts WHERE verdict IS NOT NULL "
+                "ORDER BY created_at DESC, id DESC LIMIT ?",
+                (limit,),
+            ) as cursor:
+                return [dict(row) for row in await cursor.fetchall()]
+
     async def set_detection_verdicts(self, alert_ids: list[int], verdict: str | None) -> None:
         placeholders = ",".join("?" for _ in alert_ids)
         async with self.open_connection() as connection:

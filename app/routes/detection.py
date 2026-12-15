@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -55,7 +56,7 @@ async def get_detection(database: Database, event_hub: EventHub, settings: AppSe
     configured = is_detection_configured(settings)
     announced = event_hub.last_value("detection")
     current = await _read_settings(database)
-    suggestion = suggest_threshold(await database.list_detection_alerts(limit=500), current["threshold"])
+    suggestion = suggest_threshold(await database.list_labelled_detection_scores(), current["threshold"])
     return {
         "configured": configured,
         "frames_leave_network": sends_frames_away(settings),
@@ -115,7 +116,8 @@ def _frame_reader(uploads_dir: Path) -> Callable[[int], bytes | None]:
 @router.get("/dataset")
 async def download_dataset(database: Database, uploads_dir: UploadsDirectory) -> Response:
     """The labelled alerts with their frames, for training a detector of the owner's own."""
-    archive = build_dataset_archive(await database.list_detection_alerts(limit=100_000), _frame_reader(uploads_dir))
+    alerts = await database.list_detection_alerts(limit=100_000)
+    archive = await asyncio.to_thread(build_dataset_archive, alerts, _frame_reader(uploads_dir))
     return Response(
         archive,
         media_type="application/zip",
