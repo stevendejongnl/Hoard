@@ -6,9 +6,19 @@ from app.auto_power_off import AutoPowerOff
 from app.cache import RedisCache
 from app.db import Database
 from app.frame_rate import FrameRates
+from app.moonraker import MoonrakerClient
+from app.power_sequence import PowerSequence
+from app.printer_power import PrinterPower
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
-from app.routes.dependencies import provide_cache, provide_frame_rates, provide_thumbnail_cache
+from app.routes.dependencies import (
+    provide_cache,
+    provide_frame_rates,
+    provide_moonraker,
+    provide_power_sequence,
+    provide_printer_power,
+    provide_thumbnail_cache,
+)
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import PrinterStateTracker
 from app.services import install_services
@@ -98,3 +108,28 @@ def test_the_providers_hand_out_the_thumbnail_cache_and_the_frame_rates_of_the_a
     request = Request({"type": "http", "app": application})
     assert provide_thumbnail_cache(request) is application.state.thumbnail_cache
     assert provide_frame_rates(request) is application.state.frame_rates
+
+
+def test_the_moonraker_client_the_printer_power_and_the_power_sequence_are_built_once_and_kept_on_the_state():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    assert isinstance(application.state.moonraker, MoonrakerClient)
+    assert isinstance(application.state.printer_power, PrinterPower)
+    assert isinstance(application.state.power_sequence, PowerSequence)
+
+
+def test_installing_again_builds_a_new_moonraker_client():
+    application = FastAPI()
+    install_services(application, Database("first.db"))
+    first_client = application.state.moonraker
+    install_services(application, Database("second.db"))
+    assert application.state.moonraker is not first_client
+
+
+def test_the_providers_hand_out_the_moonraker_client_the_printer_power_and_the_power_sequence_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    request = Request({"type": "http", "app": application})
+    assert provide_moonraker(request) is application.state.moonraker
+    assert provide_printer_power(request) is application.state.printer_power
+    assert provide_power_sequence(request) is application.state.power_sequence

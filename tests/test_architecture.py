@@ -165,3 +165,35 @@ def test_the_cache_module_has_no_module_level_state_or_global_statement():
     tree = parse_module(APP_DIRECTORY / "cache.py")
     assert not [node for node in ast.walk(tree) if isinstance(node, ast.Global)]
     assert module_level_instances(tree, ("RedisCache",)) == []
+
+
+def imports_a_name(tree: ast.AST, dotted_names: tuple[str, ...]) -> bool:
+    return bool(imported_names(tree) & set(dotted_names))
+
+
+def test_the_rules_see_an_imported_instance_in_source_text():
+    tree = ast.parse(
+        "from app.moonraker import moonraker as default_moonraker\nfrom app.moonraker import MoonrakerClient\n"
+    )
+    assert imports_a_name(tree, ("app.moonraker.moonraker",))
+    assert not imports_a_name(ast.parse("from app.moonraker import MoonrakerClient\n"), ("app.moonraker.moonraker",))
+
+
+def test_no_module_outside_the_root_creates_or_imports_a_moonraker_instance():
+    created = modules_outside_the_root_that(lambda tree: module_level_instances(tree, ("MoonrakerClient",)))
+    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.moonraker.moonraker",)))
+    assert created == set()
+    assert imported == set()
+
+
+def test_no_module_outside_the_root_creates_or_imports_a_printer_power_or_power_sequence_instance():
+    created = modules_outside_the_root_that(
+        lambda tree: module_level_instances(tree, ("PrinterPower", "PowerSequence"))
+    )
+    imported = modules_outside_the_root_that(
+        lambda tree: imports_a_name(
+            tree, ("app.printer_power.printer_power", "app.power_sequence_setup.power_sequence")
+        )
+    )
+    assert created == set()
+    assert imported == set()
