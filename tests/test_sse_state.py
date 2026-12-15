@@ -74,6 +74,7 @@ def build_handler(world: World):
         notifier=world.notifier,
         sleep=world.sleep,
         start_task=world.create_task,
+        fetch_file_metadata=world.fetch_file_metadata,
     )
     return tracker.handle_status_update
 

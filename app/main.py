@@ -26,8 +26,7 @@ from app.mcp.catalog import build_tool_definitions
 from app.mcp.endpoint import create_mcp_router
 from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, parse_registered_clients
-from app.moonraker import moonraker
-from app.printer_power import printer_power, watch_printer_power
+from app.printer_power import watch_printer_power
 from app.routes import (
     auto_power_off as auto_power_off_routes,
 )
@@ -85,6 +84,8 @@ async def _read_printer_switch_state() -> str:
 def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     """Start the long-running tasks and return the ones that must be cancelled on shutdown."""
     database = app.state.database
+    moonraker = app.state.moonraker
+    printer_power = app.state.printer_power
     detection_monitor = build_detection_monitor(
         settings,
         database,
@@ -96,13 +97,16 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     cancellable_tasks = [
         asyncio.create_task(moonraker.connect_ws()),
         asyncio.create_task(server_sent_events._poll_ha()),
-        asyncio.create_task(server_sent_events._poll_pi_stats()),
-        asyncio.create_task(server_sent_events._poll_printer_state()),
+        asyncio.create_task(server_sent_events._poll_pi_stats(moonraker_client=moonraker)),
+        asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
         asyncio.create_task(watch_printer_power(_read_printer_switch_state, printer_power)),
         asyncio.create_task(auto_power_off.watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
             system_faults.watch_system_faults(
-                database, read_extra_faults=detection_monitor.faults if detection_monitor else list
+                database,
+                moonraker,
+                printer_power.is_expected_off,
+                read_extra_faults=detection_monitor.faults if detection_monitor else list,
             )
         ),
     ]
@@ -151,13 +155,13 @@ def create_lifespan(app_settings: Any = settings):
         await app.state.database.initialise()
         await app.state.cache.connect(app_settings.redis_url)
 
-        server_sent_events.register_ws_handlers(app.state.printer_state_tracker)
-        recorder.register_ws_handlers(app.state.print_recorder)
+        server_sent_events.register_ws_handlers(app.state.printer_state_tracker, app.state.moonraker)
+        recorder.register_ws_handlers(app.state.print_recorder, app.state.moonraker)
         cancellable_tasks = _start_background_tasks(app)
 
         log.info("Hoard started, db=%s", app_settings.database_path)
         yield
-        await _stop_background_tasks(cancellable_tasks, moonraker.stop, influx.close, app.state.cache.close)
+        await _stop_background_tasks(cancellable_tasks, app.state.moonraker.stop, influx.close, app.state.cache.close)
 
     return lifespan
 

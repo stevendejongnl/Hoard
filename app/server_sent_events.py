@@ -2,10 +2,10 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Any
 
 from app import home_assistant
-from app.moonraker import moonraker
 from app.print_progress import blend_progress, file_relative_progress
 
 log = logging.getLogger(__name__)
@@ -62,7 +62,8 @@ hub = SSEHub()
 
 async def _poll_printer_state(
     interval: int = 10,
-    moonraker_client: Any = moonraker,
+    *,
+    moonraker_client: Any,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll Moonraker REST every 10s as a fallback so live status is always accurate.
@@ -149,7 +150,8 @@ def _pi_stats_payload(data: dict[str, Any], disk_percent: float) -> dict[str, An
 
 async def _poll_pi_stats(
     interval: int = 30,
-    moonraker_client: Any = moonraker,
+    *,
+    moonraker_client: Any,
     event_hub: Any = hub,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
@@ -246,7 +248,8 @@ class PrinterStateTracker:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         start_task: Callable[[Any], Any] = asyncio.create_task,
         standby_delay_seconds: float = 8,
-        fetch_file_metadata: Callable[[str], Awaitable[dict[str, Any]]] = moonraker.get_file_metadata,
+        *,
+        fetch_file_metadata: Callable[[str], Awaitable[dict[str, Any]]],
     ) -> None:
         self._hub = event_hub
         self._notifier = notifier
@@ -355,11 +358,11 @@ class PrinterStateTracker:
         )
 
 
-async def _handle_klippy_ready(params: list[Any]) -> None:
+async def _handle_klippy_ready(moonraker_client: Any, params: list[Any]) -> None:
     """Klipper reconnected — re-seed state immediately."""
-    asyncio.create_task(moonraker._seed_initial_state())
+    asyncio.create_task(moonraker_client._seed_initial_state())
 
 
-def register_ws_handlers(tracker: PrinterStateTracker, moonraker_client: Any = moonraker) -> None:
+def register_ws_handlers(tracker: PrinterStateTracker, moonraker_client: Any) -> None:
     moonraker_client.on("notify_status_update", tracker.handle_status_update)
-    moonraker_client.on("notify_klippy_ready", _handle_klippy_ready)
+    moonraker_client.on("notify_klippy_ready", partial(_handle_klippy_ready, moonraker_client))

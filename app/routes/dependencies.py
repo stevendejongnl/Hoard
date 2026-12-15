@@ -22,11 +22,10 @@ from app.control_access import ControlAccess, control_access
 from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient, influx
-from app.moonraker import MoonrakerClient, moonraker
+from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.power_sequence import PowerSequence
-from app.power_sequence_setup import power_sequence
-from app.printer_power import PrinterPower, printer_power
+from app.printer_power import PrinterPower
 from app.push_client import PushNotifier
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.upload_limits import UploadLimits
@@ -38,8 +37,8 @@ def provide_settings() -> Settings:
     return settings
 
 
-def provide_moonraker() -> PrinterClientPort:
-    return moonraker
+def provide_moonraker(request: Request) -> PrinterClientPort:
+    return request.app.state.moonraker
 
 
 def provide_influx() -> InfluxClient:
@@ -62,16 +61,16 @@ def provide_frame_rates(request: Request) -> FrameRates:
     return request.app.state.frame_rates
 
 
-def provide_printer_power() -> PrinterPower:
-    return printer_power
+def provide_printer_power(request: Request) -> PrinterPower:
+    return request.app.state.printer_power
 
 
 def provide_push_notifier(request: Request) -> PushNotifier:
     return request.app.state.push_notifier
 
 
-def provide_power_sequence() -> PowerSequence:
-    return power_sequence
+def provide_power_sequence(request: Request) -> PowerSequence:
+    return request.app.state.power_sequence
 
 
 def provide_now() -> datetime:

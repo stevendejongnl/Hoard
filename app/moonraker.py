@@ -287,6 +287,3 @@ class MoonrakerClient:
                     await handler(params)
                 except Exception as exc:
                     log.error("Handler %s error: %s", method, exc)
-
-
-moonraker = MoonrakerClient()

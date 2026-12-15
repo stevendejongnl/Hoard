@@ -6,8 +6,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.moonraker import moonraker
-from app.printer_power import printer_power, without_expected_faults
+from app.printer_power import without_expected_faults
 from app.server_sent_events import hub
 from app.system_readings import read_host
 
@@ -155,12 +154,12 @@ async def check_system_faults(
 
 async def watch_system_faults(
     database: Any,
+    moonraker_client: Any,
+    is_expected_off: Callable[[], bool],
     interval: int = FAULT_CHECK_SECONDS,
-    moonraker_client: Any = moonraker,
     event_hub: Any = hub,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     read_extra_faults: Callable[[], list[Fault]] = list,
-    is_expected_off: Callable[[], bool] = printer_power.is_expected_off,
 ) -> None:
     """Runs all the time, so a fault that clears overnight is still in the history."""
 

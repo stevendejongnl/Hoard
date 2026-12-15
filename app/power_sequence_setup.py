@@ -7,9 +7,7 @@ import httpx
 
 from app import home_assistant
 from app.config import settings
-from app.moonraker import moonraker
 from app.power_sequence import PowerSequence
-from app.printer_power import printer_power
 from app.server_sent_events import hub
 from app.switches import SwitchDefinition, configured_switches
 
@@ -50,10 +48,11 @@ class HomeAssistantSwitches:
             response.raise_for_status()
 
 
-power_sequence = PowerSequence(
-    configured_switches,
-    switches=HomeAssistantSwitches(),
-    klipper=moonraker,
-    printer_power=printer_power,
-    read_print_state=lambda: hub.last_value("printer_state").get("state", "standby"),
-)
+def build_power_sequence(klipper: Any, power: Any, reader: Any = home_assistant, event_hub: Any = hub) -> PowerSequence:
+    return PowerSequence(
+        configured_switches,
+        switches=HomeAssistantSwitches(reader),
+        klipper=klipper,
+        printer_power=power,
+        read_print_state=lambda: event_hub.last_value("printer_state").get("state", "standby"),
+    )

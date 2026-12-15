@@ -6,8 +6,6 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.moonraker import moonraker
-
 log = logging.getLogger(__name__)
 
 RESTART_PATH = "/printer/firmware_restart"
@@ -29,7 +27,7 @@ def without_expected_faults(faults: list[dict[str, Any]], expected_off: bool) ->
 class PrinterPower:
     def __init__(
         self,
-        klipper: Any = moonraker,
+        klipper: Any,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         attempts: int = READY_ATTEMPTS,
         clock: Callable[[], float] = time.monotonic,
@@ -112,6 +110,3 @@ async def watch_printer_power(
             log.warning("Printer switch read error: %s", exc)
             power.observe("unknown")
         await sleep(interval)
-
-
-printer_power = PrinterPower()

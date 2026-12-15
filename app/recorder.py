@@ -13,7 +13,6 @@ from app import home_assistant
 from app.config import settings
 from app.gcode_meta import extract_gcode_meta
 from app.influx import influx
-from app.moonraker import moonraker
 from app.ports import CachePort
 from app.server_sent_events import hub
 
@@ -80,13 +79,13 @@ class PrintRecorder:
     def __init__(
         self,
         *,
-        moonraker_client: Any = moonraker,
+        moonraker_client: Any,
         influx_client: Any = influx,
         event_hub: Any = hub,
         home_assistant: Any = home_assistant,
         database: Any,
         cache_store: CachePort,
-        gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] = extract_gcode_meta,
+        gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         start_task: Callable[[Any], Any] = asyncio.create_task,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -100,7 +99,7 @@ class PrintRecorder:
         self._home_assistant = home_assistant
         self.database = database
         self._cache = cache_store
-        self._extract_gcode_meta = gcode_meta_extractor
+        self._extract_gcode_meta = gcode_meta_extractor or partial(extract_gcode_meta, moonraker=moonraker_client)
         self._sleep = sleep
         self._start_task = start_task
         self._now = now
@@ -524,5 +523,5 @@ async def drain_history_tasks() -> None:
     await asyncio.gather(*_history_tasks)
 
 
-def register_ws_handlers(print_recorder: Any, moonraker_client: Any = moonraker) -> None:
+def register_ws_handlers(print_recorder: Any, moonraker_client: Any) -> None:
     moonraker_client.on("notify_history_changed", partial(handle_history_changed, target=print_recorder))

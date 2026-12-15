@@ -51,7 +51,7 @@ def make_auto_power_off(database: Database, app_settings: Settings, requests: li
     clock = FakeClock()
     hub = FakeHub({"state": "standby"}, {"switch": "on"})
     factory = recording_client_factory(requests)
-    auto = build_auto_power_off(database, hub, FakeKlipper(), power or FakePrinterPower(), app_settings, factory, clock)
+    auto = build_auto_power_off(database, FakeKlipper(), power or FakePrinterPower(), hub, app_settings, factory, clock)
     return auto, clock
 
 
@@ -119,7 +119,7 @@ async def test_a_refused_turn_off_does_not_open_the_grace_window_of_a_power_cut(
     power = FakePrinterPower()
     hub = FakeHub({"state": "standby"}, {"switch": "on"})
     clock = FakeClock()
-    auto = build_auto_power_off(database, hub, FakeKlipper(), power, PRINTER_ONLY, refusing_factory, clock)
+    auto = build_auto_power_off(database, FakeKlipper(), power, hub, PRINTER_ONLY, refusing_factory, clock)
     await auto.check()
     clock.now = 31 * 60
     with pytest.raises(httpx.HTTPStatusError):
