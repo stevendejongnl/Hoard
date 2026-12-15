@@ -200,4 +200,14 @@ describe('the request of an assistant, when the printer cannot be reached', () =
     await settle(prompt)
     expect(prompt.querySelector('.control-access-dialog')).not.toBeNull()
   })
+
+  it('says why taking access back failed, also without a request on screen', async () => {
+    const { prompt } = await mount({ pending: [], granted: [{ client: 'claude', expires_at: NOW + 600 }] })
+    prompt.takeBack = async () => {
+      throw new HttpError(500, 'Server Error', 'Could not take the access back')
+    }
+    press(prompt, 'Take back')
+    await settle(prompt)
+    expect(prompt.querySelector('[role="alert"]')?.textContent).toContain('Could not take the access back')
+  })
 })
