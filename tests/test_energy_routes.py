@@ -52,3 +52,20 @@ async def test_a_start_without_a_time_zone_is_refused(client, monkeypatch):
     install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(), moonraker=FakeMoonraker())
     response = await client.get("/api/control/energy", params={"since": "2026-12-01T00:00:00"})
     assert response.status_code == 422
+
+
+class BrokenHomeAssistant(FakeHomeAssistant):
+    async def energy_used_kwh(self, start: datetime, end: datetime) -> float | None:
+        raise ConnectionError("Home Assistant is down")
+
+
+async def test_an_energy_figure_that_cannot_be_read_is_logged(client, monkeypatch, caplog):
+    energy = await read_energy(client, monkeypatch, BrokenHomeAssistant(), printing("standby", 0))
+    assert energy == {"today": None, "print": None}
+    assert "Home Assistant is down" in caplog.text
+
+
+async def test_a_print_start_that_cannot_be_read_is_logged(client, monkeypatch, caplog):
+    moonraker = FakeMoonraker({PRINT_PATH: ConnectionError("printer is off")})
+    await read_energy(client, monkeypatch, WindowedHomeAssistant(), moonraker)
+    assert "printer is off" in caplog.text
