@@ -170,6 +170,38 @@ describe('detection settings', () => {
     expect(saved[0].threshold).toBe(0.7)
   })
 
+  it.each([
+    ['threshold', ''],
+    ['threshold', '150'],
+    ['threshold', '-5'],
+    ['interval_seconds', ''],
+    ['interval_seconds', '0'],
+    ['required_frames', ''],
+    ['window_size', ''],
+    ['window_size', '2.5'],
+  ])('saves nothing while %s holds "%s"', async (name, value) => {
+    const { form, saved, scheduled } = await createForm()
+    type(form, name, value)
+    await endPause(form, scheduled)
+    expect(saved).toEqual([])
+    expect(scheduled).toEqual([])
+  })
+
+  it('saves the new value once an emptied field is typed again', async () => {
+    const { form, saved, scheduled } = await createForm()
+    type(form, 'interval_seconds', '')
+    type(form, 'interval_seconds', '30')
+    await endPause(form, scheduled)
+    expect(saved.map((changes) => changes.interval_seconds)).toEqual([30])
+  })
+
+  it('has a lowest and a highest value on the fields', async () => {
+    const { form } = await createForm()
+    expect(field(form, 'threshold').getAttribute('min')).toBe('0')
+    expect(field(form, 'threshold').getAttribute('max')).toBe('100')
+    expect(field(form, 'interval_seconds').getAttribute('min')).toBe('1')
+  })
+
   it('saves nothing when nothing was changed', async () => {
     const { form, saved } = await createForm()
     form.remove()
