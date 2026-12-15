@@ -112,16 +112,21 @@ async def avg_power_over(start: datetime, end: datetime) -> float:
     return time_weighted_avg(states, window_end=end)
 
 
-async def avg_price_over(start: datetime, end: datetime) -> float:
+async def avg_price_over(
+    start: datetime,
+    end: datetime,
+    influx_client: Any = influx,
+    read_history: Callable[[str, datetime, datetime], Awaitable[list[dict[str, Any]]]] = get_history,
+) -> float:
     """Return average electricity price for a window.
 
     Priority: InfluxDB (full history) → HA history (recent 10 days) → 0.
     """
-    influx_price = await influx.query_avg_price_between(start, end)
-    if influx_price and influx_price > 0.001:
+    influx_price = await influx_client.query_avg_price_between(start, end)
+    if influx_price is not None:
         return influx_price
 
-    states = await get_history(settings.ha_price_sensor, start, end)
+    states = await read_history(settings.ha_price_sensor, start, end)
     return time_weighted_avg(states, window_end=end)
 
 
@@ -224,8 +229,11 @@ async def energy_used_kwh(start: datetime, end: datetime) -> float | None:
     return None
 
 
-async def record_current_price(now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
+async def record_current_price(
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    read_price: Callable[[], Awaitable[float]] = get_current_price,
+    influx_client: Any = influx,
+) -> None:
     """Write the price that the price sensor shows now to InfluxDB, so a later cost can look it up."""
-    price = await get_current_price()
-    if price > 0:
-        await influx.write_electricity_price(now(), price)
+    price = await read_price()
+    await influx_client.write_electricity_price(now(), price)
