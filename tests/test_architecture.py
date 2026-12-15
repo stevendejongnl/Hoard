@@ -24,15 +24,7 @@ FORBIDDEN_FOR_PURE_MODULES = ("fastapi", "httpx", "aiosqlite", "app.routes")
 SQL_DRIVERS = ("aiosqlite", "sqlite3")
 
 # The route modules that still import the database module (for a type), or a SQL driver, or open a connection.
-ROUTES_THAT_IMPORT_THE_DATABASE_MODULE = {
-    "dependencies.py",
-    "history.py",
-    "predict.py",
-    "prints.py",
-    "projects.py",
-    "search.py",
-    "spools.py",
-}
+ROUTES_THAT_IMPORT_THE_DATABASE_MODULE: set[str] = set()
 ROUTES_THAT_IMPORT_A_SQL_DRIVER: set[str] = set()
 ROUTES_THAT_OPEN_A_CONNECTION: set[str] = set()
 
