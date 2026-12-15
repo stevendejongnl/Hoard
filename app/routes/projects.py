@@ -136,9 +136,17 @@ async def get_project(project_id: int, database: Database, cache: Cache) -> dict
     return await cache.get_or_set(f"project:{project_id}", fetch_project, ttl=300)
 
 
+def _changed_project_fields(body: ProjectUpdate) -> dict[str, Any]:
+    """The fields to store: a null is ignored, except for the notes, where an empty value clears them."""
+    data = {key: value for key, value in body.model_dump().items() if value is not None}
+    if "notes" in body.model_fields_set:
+        data["notes"] = body.notes or None
+    return data
+
+
 @router.patch("/{project_id}")
 async def update_project(project_id: int, body: ProjectUpdate, database: Database, cache: Cache) -> dict[str, Any]:
-    data = {key: value for key, value in body.model_dump().items() if value is not None}
+    data = _changed_project_fields(body)
     if not data:
         raise HTTPException(422, "No fields to update")
     result = await database.update_project(project_id, data)
