@@ -5,9 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.background_tasks import run_in_background
-from app.database_errors import DuplicateSpoolTagError
 from app.ports import DatabasePort
 from app.routes.dependencies import Cache, Database
+from app.spools.contracts import DuplicateSpoolTagError
 
 router = APIRouter(prefix="/api/spools", tags=["spools"])
 

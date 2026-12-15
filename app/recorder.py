@@ -8,9 +8,9 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from app.filament import grams_of_job
 from app.gcode_meta import extract_gcode_meta
 from app.ports import CachePort
+from app.spools.contracts import grams_of_job
 
 log = logging.getLogger(__name__)
 

@@ -6,11 +6,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.filament import describe_print_spool, grams_of_job, grams_of_length
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort
 from app.routes.dependencies import Cache, Database, HomeAssistant, Influx, Moonraker
+from app.spools.contracts import describe_print_spool, grams_of_job, grams_of_length
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 

@@ -10,11 +10,11 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
-from app.filament import describe_print_spool, grams_of_job
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort
 from app.routes.dependencies import Cache, Database, GcodeMetaReader, Influx, Moonraker, PhotosDirectory
+from app.spools.contracts import describe_print_spool, grams_of_job
 
 router = APIRouter(tags=["prints"])
 

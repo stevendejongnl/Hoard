@@ -5,11 +5,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.filament import MM_TO_GRAMS
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort, EnergyReadingsPort
 from app.routes.dependencies import Database, HomeAssistant, Moonraker
 from app.routes.error_response import METADATA_FAILED, PRINTER_FAILURE_RESPONSES, hide_failure
+from app.spools.contracts import MM_TO_GRAMS
 
 router = APIRouter(prefix="/api/predict", tags=["predict"])
 logger = logging.getLogger(__name__)

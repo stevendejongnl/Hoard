@@ -2,8 +2,8 @@
 
 import pytest
 
-from app.database_errors import DuplicateSpoolTagError
 from app.db import Database
+from app.spools.contracts import DuplicateSpoolTagError
 from tests.database_registry import create_initialised_database
 
 SPOOL = {

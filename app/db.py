@@ -8,7 +8,7 @@ from typing import Any
 
 import aiosqlite
 
-from app.database_errors import DuplicateSpoolTagError
+from app.spools.contracts import DuplicateSpoolTagError
 
 
 async def _table_has_column(connection: aiosqlite.Connection, table: str, column: str) -> bool:

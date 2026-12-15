@@ -14,7 +14,6 @@ from pydantic import BaseModel, field_validator, model_validator
 
 from app.background_tasks import run_in_background
 from app.enrichment import fetch_og
-from app.filament import grams_of_job
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort
@@ -31,6 +30,7 @@ from app.routes.error_response import (
     PRINTER_FAILURE_RESPONSES,
     hide_failure,
 )
+from app.spools.contracts import grams_of_job
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
