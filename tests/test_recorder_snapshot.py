@@ -93,3 +93,26 @@ async def test_recalculating_a_spool_records_every_print_that_used_it() -> None:
     ((_, written),) = world.journal.named("influx.write_print_job")
     assert written["job_id"] == "a"
     assert written["timestamp"] == datetime.fromtimestamp(END, tz=UTC)
+
+
+async def test_a_second_snapshot_in_the_same_second_keeps_the_first_photo(tmp_path) -> None:
+    _journal, _requested = await take_snapshot([{"snapshot_url": "/webcam/snapshot"}], tmp_path)
+    journal, _requested = await take_snapshot([{"snapshot_url": "/webcam/snapshot"}], tmp_path)
+    ((arguments, _),) = journal.named("db.add_print_photo")
+    assert arguments[1] != "webcam_1234.jpg"
+    assert (tmp_path / "photos" / "job1" / "webcam_1234.jpg").exists()
+    assert (tmp_path / "photos" / "job1" / arguments[1]).exists()
+
+
+async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path) -> None:
+    journal = Journal()
+    target = recorder.PrintRecorder(
+        moonraker_client=SnapshotMoonraker(journal, [{"snapshot_url": "/webcam/snapshot"}]),
+        database=PhotoDatabase(journal),
+        http_client_factory=lambda: FakeHttpClient([]),
+        epoch_seconds=lambda: 1234.9,
+        app_settings=SimpleNamespace(database_path=str(tmp_path / "data" / "hoard.db")),
+    )
+    await target.take_webcam_snapshot("../../escaped")
+    assert journal.named("db.add_print_photo") == []
+    assert not (tmp_path / "escaped").exists()
