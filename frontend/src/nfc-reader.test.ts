@@ -26,6 +26,25 @@ class FakeReader implements NdefReaderLike {
   }
 }
 
+class CountingSignal extends EventTarget {
+  aborted = false
+  activeListeners = 0
+
+  addEventListener(
+    name: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: AddEventListenerOptions | boolean,
+  ): void {
+    this.activeListeners += 1
+    super.addEventListener(name, listener, options)
+  }
+
+  removeEventListener(name: string, listener: EventListenerOrEventListenerObject | null): void {
+    this.activeListeners -= 1
+    super.removeEventListener(name, listener)
+  }
+}
+
 describe('tag ids', () => {
   it('are written in lower case without surrounding spaces', () => {
     expect(normalizeTagId(' 04:A2:2B:1C ')).toBe('04:a2:2b:1c')
@@ -77,6 +96,24 @@ describe('reading the next tag', () => {
     controller.abort()
     await expect(reading).rejects.toThrow('Scanning stopped')
     expect(reader.scans[0].aborted).toBe(true)
+  })
+
+  it('fails at once when the stop signal is already aborted', async () => {
+    const reader = new FakeReader()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(readNextTag(() => reader, controller.signal)).rejects.toThrow('Scanning stopped')
+  })
+
+  it('stops listening to the stop signal once a tag was read', async () => {
+    const reader = new FakeReader()
+    const signal = new CountingSignal()
+    const reading = readNextTag(() => reader, signal as unknown as AbortSignal)
+    await Promise.resolve()
+    await Promise.resolve()
+    reader.emitReading('04:A2:2B')
+    await reading
+    expect(signal.activeListeners).toBe(0)
   })
 })
 
