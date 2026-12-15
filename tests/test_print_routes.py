@@ -124,6 +124,17 @@ async def test_the_detail_reads_the_gcode_metadata_once_and_keeps_it(client: Asy
     assert asked == ["part.gcode"]
 
 
+async def test_the_detail_asks_the_printer_for_the_job_once(client: AsyncClient, provider_overrides):
+    async def read_gcode_meta(filename: str) -> dict:
+        return {"operator": "steven"}
+
+    moonraker = moonraker_with_job()
+    install_fakes(provider_overrides, moonraker=moonraker, influx=FakeInflux())
+    override_provider(provider_overrides, provide_gcode_meta_reader, read_gcode_meta)
+    await client.get("/api/prints/a")
+    assert [path for path, _ in moonraker.asked].count("/server/history/job") == 1
+
+
 async def test_the_detail_does_not_fail_when_the_gcode_metadata_cannot_be_read(client: AsyncClient, provider_overrides):
     async def read_gcode_meta(filename: str) -> dict:
         raise RuntimeError("no header")
