@@ -1,20 +1,16 @@
 import importlib.util
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 import pytest
 
 from app import home_assistant
-from app.config import Settings, settings
+from app.config import Settings
 from app.routes import control
 from tests.route_fakes import FakeHomeAssistant, FakePrinterPower, recording_client_factory
 from tests.settings_fakes import isolated_settings
-
-
-def configure(monkeypatch, **names: str) -> None:
-    for name, value in names.items():
-        monkeypatch.setattr(settings, name, value)
 
 
 class FakeInflux:
@@ -29,97 +25,102 @@ class FakeInflux:
         self.written.append((moment, price))
 
 
-def test_the_sensors_and_the_switch_have_defaults_for_a_plain_setup(monkeypatch) -> None:
-    for name in ("HA_POWER_SENSOR", "HA_PRICE_SENSOR", "HA_POWER_SWITCH", "HA_ENERGY_SENSORS"):
-        monkeypatch.delenv(name, raising=False)
-    defaults = Settings(_env_file=None)
+def test_the_sensors_and_the_switch_have_defaults_for_a_plain_setup() -> None:
+    defaults = isolated_settings()
     assert defaults.ha_power_sensor == "sensor.3d_printer_power"
     assert defaults.ha_price_sensor == "sensor.electricity_price_all_in"
     assert defaults.ha_power_switch == "switch.3d_printer"
     assert defaults.ha_energy_sensors == "sensor.3d_printer_energy"
 
 
-def test_the_names_come_from_the_environment(monkeypatch) -> None:
-    monkeypatch.setenv("HA_POWER_SENSOR", "sensor.plug_power")
-    monkeypatch.setenv("HA_PRICE_SENSOR", "sensor.tariff")
-    monkeypatch.setenv("HA_POWER_SWITCH", "switch.plug")
-    monkeypatch.setenv("HA_ENERGY_SENSORS", "sensor.plug_energy")
-    mapped = Settings(_env_file=None)
+def test_the_names_come_from_the_environment_file(tmp_path: Path) -> None:
+    environment_file = tmp_path / ".env"
+    environment_file.write_text(
+        "HA_POWER_SENSOR=sensor.plug_power\nHA_PRICE_SENSOR=sensor.tariff\n"
+        "HA_POWER_SWITCH=switch.plug\nHA_ENERGY_SENSORS=sensor.plug_energy\n"
+    )
+    mapped = Settings(_env_file=environment_file)
     assert (mapped.ha_power_sensor, mapped.ha_price_sensor) == ("sensor.plug_power", "sensor.tariff")
     assert (mapped.ha_power_switch, mapped.ha_energy_sensors) == ("switch.plug", "sensor.plug_energy")
 
 
-def test_the_energy_sensors_are_a_comma_separated_list_oldest_first(monkeypatch) -> None:
-    configure(monkeypatch, ha_energy_sensors=" sensor.old_plug , sensor.new_plug ,, ")
-    assert home_assistant.energy_sensor_ids() == ["sensor.old_plug", "sensor.new_plug"]
+def test_the_energy_sensors_are_a_comma_separated_list_oldest_first() -> None:
+    app_settings = isolated_settings(ha_energy_sensors=" sensor.old_plug , sensor.new_plug ,, ")
+    assert home_assistant.energy_sensor_ids(app_settings) == ["sensor.old_plug", "sensor.new_plug"]
 
 
-async def test_the_current_power_is_read_from_the_configured_sensor(monkeypatch) -> None:
+async def test_the_current_power_is_read_from_the_configured_sensor() -> None:
     asked: list[str] = []
 
     async def fake_state(entity_id: str) -> dict:
         asked.append(entity_id)
         return {"state": "112.5"}
 
-    configure(monkeypatch, ha_power_sensor="sensor.plug_power")
-    assert await home_assistant.get_current_power(read_state=fake_state) == 112.5
+    app_settings = isolated_settings(ha_power_sensor="sensor.plug_power")
+    assert await home_assistant.get_current_power(read_state=fake_state, app_settings=app_settings) == 112.5
     assert asked == ["sensor.plug_power"]
 
 
-async def test_the_current_price_is_read_from_the_configured_sensor(monkeypatch) -> None:
+async def test_the_current_price_is_read_from_the_configured_sensor() -> None:
     asked: list[str] = []
 
     async def fake_state(entity_id: str) -> dict:
         asked.append(entity_id)
         return {"state": "0.27"}
 
-    configure(monkeypatch, ha_price_sensor="sensor.tariff")
-    assert await home_assistant.get_current_price(read_state=fake_state) == 0.27
+    app_settings = isolated_settings(ha_price_sensor="sensor.tariff")
+    assert await home_assistant.get_current_price(read_state=fake_state, app_settings=app_settings) == 0.27
     assert asked == ["sensor.tariff"]
 
 
-async def test_the_power_history_is_read_from_the_configured_sensor(monkeypatch) -> None:
+async def test_the_power_history_is_read_from_the_configured_sensor() -> None:
     asked: list[str] = []
 
     async def fake_history(entity_id: str, start, end) -> list:
         asked.append(entity_id)
         return []
 
-    configure(monkeypatch, ha_power_sensor="sensor.plug_power")
-    monkeypatch.setattr(home_assistant, "get_history", fake_history)
-    await home_assistant.avg_power_over(datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC))
+    await home_assistant.avg_power_over(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+        read_history=fake_history,
+        app_settings=isolated_settings(ha_power_sensor="sensor.plug_power"),
+    )
     assert asked == ["sensor.plug_power"]
 
 
-async def test_the_price_history_is_read_from_the_configured_sensor_when_influx_has_none(monkeypatch) -> None:
+async def test_the_price_history_is_read_from_the_configured_sensor_when_influx_has_none() -> None:
     asked: list[str] = []
 
     async def fake_history(entity_id: str, start, end) -> list:
         asked.append(entity_id)
         return []
 
-    configure(monkeypatch, ha_price_sensor="sensor.tariff")
     await home_assistant.avg_price_over(
         datetime(2026, 1, 1, tzinfo=UTC),
         datetime(2026, 1, 2, tzinfo=UTC),
         influx_client=FakeInflux(average_price=None),
         read_history=fake_history,
+        app_settings=isolated_settings(ha_price_sensor="sensor.tariff"),
     )
     assert asked == ["sensor.tariff"]
 
 
-async def test_the_energy_statistics_ask_for_the_configured_sensors(monkeypatch) -> None:
+async def test_the_energy_statistics_ask_for_the_configured_sensors() -> None:
     asked: list[list[str]] = []
 
     async def fake_statistics(statistic_ids: list[str], start, end) -> dict:
         asked.append(statistic_ids)
         return {}
 
-    configure(monkeypatch, ha_energy_sensors="sensor.old_plug,sensor.new_plug")
-    monkeypatch.setattr(home_assistant, "_ws_statistics_during_period", fake_statistics)
-    assert (
-        await home_assistant.energy_used_kwh(datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC)) is None
+    app_settings = isolated_settings(ha_energy_sensors="sensor.old_plug,sensor.new_plug")
+    energy = await home_assistant.energy_used_kwh(
+        datetime(2026, 1, 1, tzinfo=UTC),
+        datetime(2026, 1, 2, tzinfo=UTC),
+        read_statistics=fake_statistics,
+        app_settings=app_settings,
     )
+    assert energy is None
     assert asked == [["sensor.old_plug", "sensor.new_plug"]]
 
 

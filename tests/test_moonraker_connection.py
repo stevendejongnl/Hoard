@@ -1,9 +1,9 @@
 import httpx
 import pytest
 
-from app.config import settings
 from app.moonraker import MoonrakerClient
 from app.moonraker_connection import ConnectionBreaker, GuardedTransport, PrinterUnreachableError
+from tests.settings_fakes import isolated_settings
 
 OPEN_SECONDS = 5.0
 CLOSED_ADDRESS = "http://127.0.0.1:1"
@@ -116,9 +116,9 @@ async def test_a_slow_answer_does_not_open_the_breaker_because_the_printer_was_r
     assert not breaker.is_open()
 
 
-async def test_the_moonraker_client_fails_at_once_while_the_printer_is_known_to_be_off(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "moonraker_url", CLOSED_ADDRESS)
-    client = MoonrakerClient(breaker=ConnectionBreaker())
+async def test_the_moonraker_client_fails_at_once_while_the_printer_is_known_to_be_off() -> None:
+    app_settings = isolated_settings(moonraker_url=CLOSED_ADDRESS)
+    client = MoonrakerClient(app_settings=app_settings, breaker=ConnectionBreaker())
     with pytest.raises(PrinterUnreachableError):
         await client.get("/server/info")
     assert client.breaker.is_open()
