@@ -180,3 +180,12 @@ async def test_reassigning_keeps_the_measured_electricity_and_updates_the_projec
     assert (written["avg_watts"], written["avg_eur_per_kwh"], written["cost_electricity"]) == (190.0, 0.4, 0.18)
     assert (written["cost_filament"], written["cost_total"]) == (1.0, 1.18)
     assert (await db.get_project(project["id"]))["total_cost"] == 1.18
+
+
+async def test_reassigning_refunds_only_what_the_charge_took_off_an_almost_empty_spool(client: AsyncClient):
+    nearly_empty = (await client.post("/api/spools", json={**PLA, "current_weight_g": 5, "active": True})).json()
+    other = (await client.post("/api/spools", json=PETG)).json()
+    await db.note_print_start("job1", nearly_empty["id"])
+    await db.charge_print("job1", 10.0)
+    await db.link_print_spool("job1", other["id"], 10.0)
+    assert (await read_spool(nearly_empty["id"]))["current_weight_g"] == 5
