@@ -143,3 +143,22 @@ def test_the_system_load_is_rounded():
     objects = {**PI_READINGS["objects"], "system_stats": {"sysload": 0.04443359375}}
     rows = read_rows(find_section(build_sections({**PI_READINGS, "objects": objects}), "host"))
     assert rows["System load"] == "0.04"
+
+
+def test_a_reading_that_is_not_a_number_hides_its_row_instead_of_failing():
+    readings = {
+        "objects": {
+            "extruder": {"temperature": "n/a", "target": "off"},
+            "heater_bed": {"temperature": 60.0, "target": "off"},
+            "fan": {"speed": "unknown", "rpm": "none"},
+            "heater_fan hotend": {"speed": 0.5, "rpm": "none"},
+            "toolhead": {"max_velocity": "fast"},
+        },
+        "proc_stats": {"cpu_temp": float("nan")},
+    }
+    sections = build_sections(readings)
+    assert find_section(sections, "temperatures") is not None
+    assert read_rows(find_section(sections, "temperatures")) == {"Heater bed": "60.0 °C"}
+    assert read_rows(find_section(sections, "fans")) == {"Heater fan hotend": "50 %"}
+    assert find_section(sections, "motion") is None
+    assert find_section(sections, "host") is None
