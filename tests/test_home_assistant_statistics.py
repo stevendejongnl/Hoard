@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -150,3 +151,22 @@ def test_the_statistics_window_is_converted_to_utc() -> None:
     )
     assert request["start_time"] == "2026-01-01T11:00:00+00:00"
     assert request["end_time"] == "2026-01-01T13:10:00+00:00"
+
+
+class SilentWebSocket(FakeWebSocket):
+    """Accepts the login and then never answers the statistics request."""
+
+    async def recv(self) -> str:
+        if self.replies:
+            return self.replies.pop(0)
+        await asyncio.Event().wait()
+        return ""
+
+
+async def test_a_websocket_that_stops_answering_gives_no_statistics_after_the_timeout() -> None:
+    connection = FakeConnection(SilentWebSocket(SUCCESS[:2]))
+    app_settings = SimpleNamespace(ha_url="https://home.example", ha_token="secret-token")
+    answer = home_assistant._ws_statistics_during_period(
+        ["sensor.energy"], START, END, connect=connection, app_settings=app_settings, timeout_seconds=0.05
+    )
+    assert await asyncio.wait_for(answer, timeout=2) == {}
