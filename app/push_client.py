@@ -12,6 +12,7 @@ from app.db import default_database
 logger = logging.getLogger(__name__)
 
 _GONE_STATUS_CODES = (404, 410)
+_SEND_TIMEOUT_SECONDS = 10
 
 
 class PushNotifier:
@@ -54,9 +55,13 @@ class PushNotifier:
                 data=payload,
                 vapid_private_key=self._settings.vapid_private_key,
                 vapid_claims={"sub": self._settings.vapid_subject},
+                timeout=_SEND_TIMEOUT_SECONDS,
             )
         except WebPushException as exc:
             return self._is_gone(subscription, exc)
+        except Exception as exc:
+            logger.warning("push send failed for %s: %s", subscription["endpoint"], exc)
+            return False
         return False
 
     @staticmethod
