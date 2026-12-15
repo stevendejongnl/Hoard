@@ -4,10 +4,9 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from app.config import settings
 from app.db import default_database
-from app.main import app
 from app.routes.detection import provide_event_hub
+from tests.route_fakes import ProviderOverrides, install_settings, override_provider
 
 
 class FakeHub:
@@ -19,9 +18,9 @@ class FakeHub:
 
 
 @pytest.fixture
-def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
+def hub(provider_overrides: ProviderOverrides) -> FakeHub:
     fake = FakeHub()
-    monkeypatch.setitem(app.dependency_overrides, provide_event_hub, lambda: fake)
+    override_provider(provider_overrides, provide_event_hub, fake)
     return fake
 
 
@@ -37,43 +36,45 @@ async def add_alert(score: float = 0.8, verdict: str | None = None, uploads_dire
     return alert_id
 
 
-async def test_without_a_detector_the_status_is_off(client: AsyncClient, hub: FakeHub, monkeypatch):
-    monkeypatch.setattr(settings, "detector_url", "")
+async def test_without_a_detector_the_status_is_off(client: AsyncClient, hub: FakeHub, provider_overrides):
+    install_settings(provider_overrides, detector_url="")
     body = (await client.get("/api/detection")).json()
     assert (body["configured"], body["state"]) == (False, "off")
 
 
-async def test_with_a_detector_the_status_is_what_the_watcher_announced(client: AsyncClient, hub: FakeHub, monkeypatch):
-    monkeypatch.setattr(settings, "detector_url", "http://detector:3333")
+async def test_with_a_detector_the_status_is_what_the_watcher_announced(
+    client: AsyncClient, hub: FakeHub, provider_overrides
+):
+    install_settings(provider_overrides, detector_url="http://detector:3333")
     hub.last = {"state": "watching", "score": 0.2}
     body = (await client.get("/api/detection")).json()
     assert (body["configured"], body["state"], body["score"]) == (True, "watching", 0.2)
 
 
-async def test_a_detector_in_the_network_does_not_send_frames_away(client: AsyncClient, hub: FakeHub, monkeypatch):
-    monkeypatch.setattr(settings, "detector_backend", "obico")
+async def test_a_detector_in_the_network_does_not_send_frames_away(
+    client: AsyncClient, hub: FakeHub, provider_overrides
+):
+    install_settings(provider_overrides, detector_backend="obico")
     assert (await client.get("/api/detection")).json()["frames_leave_network"] is False
 
 
 @pytest.mark.parametrize("backend", ["vision", "chained"])
 async def test_a_vision_model_sends_frames_away_and_the_status_says_so(
-    client: AsyncClient, hub: FakeHub, monkeypatch, backend: str
+    client: AsyncClient, hub: FakeHub, provider_overrides, backend: str
 ):
-    monkeypatch.setattr(settings, "detector_backend", backend)
+    install_settings(provider_overrides, detector_backend=backend)
     assert (await client.get("/api/detection")).json()["frames_leave_network"] is True
 
 
 async def test_the_vision_backend_is_configured_by_its_key_and_not_by_a_detector_address(
-    client: AsyncClient, hub: FakeHub, monkeypatch
+    client: AsyncClient, hub: FakeHub, provider_overrides
 ):
-    monkeypatch.setattr(settings, "detector_backend", "vision")
-    monkeypatch.setattr(settings, "detector_url", "")
-    monkeypatch.setattr(settings, "vision_api_key", "key")
+    install_settings(provider_overrides, detector_backend="vision", detector_url="", vision_api_key="key")
     assert (await client.get("/api/detection")).json()["configured"] is True
 
 
-async def test_the_status_never_shows_the_detector_address(client: AsyncClient, hub: FakeHub, monkeypatch):
-    monkeypatch.setattr(settings, "detector_url", "http://detector:3333")
+async def test_the_status_never_shows_the_detector_address(client: AsyncClient, hub: FakeHub, provider_overrides):
+    install_settings(provider_overrides, detector_url="http://detector:3333")
     assert "detector:3333" not in (await client.get("/api/detection")).text
 
 

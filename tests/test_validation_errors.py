@@ -6,9 +6,9 @@ from tests.route_fakes import FakeMoonraker, install_fakes
 
 
 @pytest.fixture(autouse=True)
-def printer(monkeypatch) -> FakeMoonraker:
+def printer(provider_overrides) -> FakeMoonraker:
     moonraker = FakeMoonraker({"/printer/objects/query": {"status": {"print_stats": {"state": "standby"}}}})
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     return moonraker
 
 
