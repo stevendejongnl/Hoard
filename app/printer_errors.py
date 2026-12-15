@@ -21,7 +21,7 @@ def explain_klipper(klipper: dict) -> str:
     state = klipper["state"]
     if state == "startup":
         return STARTING_TEXT
-    reason = next(iter(klipper.get("message", "").strip().splitlines()), "")
+    reason = next(iter((klipper.get("message") or "").strip().splitlines()), "")
     cause = f": {reason.rstrip('.')}." if reason else "."
     return f"Klipper is {state}{cause} Restart Klipper or run a firmware restart, then try again."
 
