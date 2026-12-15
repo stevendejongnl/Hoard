@@ -30,7 +30,7 @@ def _format_flux_time(moment: datetime) -> str:
 
 
 def _escape_tag(value: str) -> str:
-    return value.replace(" ", r"\ ").replace(",", r"\,").replace("=", r"\=")
+    return value.replace("\\", "\\\\").replace("\n", " ").replace(" ", r"\ ").replace(",", r"\,").replace("=", r"\=")
 
 
 def _print_job_tags(filename: str, spool_id: int | None, material: str | None, job_id: str | None) -> dict[str, str]:
