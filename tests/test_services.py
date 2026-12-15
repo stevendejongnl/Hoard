@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 
 from app.auto_power_off import AutoPowerOff
 from app.cache import RedisCache
+from app.control_access import ControlAccess
 from app.db import Database
 from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient
@@ -15,6 +16,7 @@ from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.dependencies import (
     provide_cache,
+    provide_control_access,
     provide_event_hub,
     provide_frame_rates,
     provide_home_assistant,
@@ -209,3 +211,32 @@ def test_the_services_that_announce_events_hold_the_event_hub_of_the_app():
     state = application.state
     assert state.printer_state_tracker._hub is state.event_hub
     assert state.print_recorder._hub is state.event_hub
+
+
+def test_the_control_access_is_built_once_and_kept_on_the_state_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    assert isinstance(application.state.control_access, ControlAccess)
+
+
+def test_installing_again_builds_a_new_control_access():
+    application = FastAPI()
+    install_services(application, Database("first.db"))
+    first_access = application.state.control_access
+    install_services(application, Database("second.db"))
+    assert application.state.control_access is not first_access
+
+
+def test_the_provider_hands_out_the_control_access_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    request = Request({"type": "http", "app": application})
+    assert provide_control_access(request) is application.state.control_access
+
+
+async def test_a_request_for_control_access_is_announced_on_the_event_hub_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    await application.state.control_access.request("claude", "level the bed")
+    announced = application.state.event_hub.last_value("control_access")
+    assert [item["client"] for item in announced["pending"]] == ["claude"]

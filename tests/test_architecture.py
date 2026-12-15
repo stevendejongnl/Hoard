@@ -118,6 +118,7 @@ SINGLETON_CLASSES = (
     "ThumbnailCache",
     "FrameRates",
     "SSEHub",
+    "ControlAccess",
 )
 
 
@@ -231,6 +232,8 @@ def test_no_module_outside_the_root_creates_or_imports_an_influx_instance():
     assert imported == set()
 
 
-def test_no_module_outside_the_root_imports_the_event_hub_instance():
-    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.server_sent_events.hub",)))
+def test_no_module_outside_the_root_imports_the_event_hub_or_control_access_instance():
+    imported = modules_outside_the_root_that(
+        lambda tree: imports_a_name(tree, ("app.server_sent_events.hub", "app.control_access.control_access"))
+    )
     assert imported == set()
