@@ -192,7 +192,7 @@ async def test_downloading_a_stored_file(client: AsyncClient):
 async def test_downloading_a_gcode_file_or_one_missing_from_the_disk_is_a_404(client: AsyncClient):
     project_id = await create_project(client)
     gcode = (await client.post(f"/api/projects/{project_id}/files", json={"type": "gcode", "filename": "a"})).json()
-    ghost = (await client.post(f"/api/projects/{project_id}/files", json={"type": "stl", "filename": "/nope"})).json()
+    ghost = await db.add_project_file(project_id, "stl", "/nope", None)
     first = await client.get(f"/api/projects/{project_id}/files/{gcode['id']}/download")
     second = await client.get(f"/api/projects/{project_id}/files/{ghost['id']}/download")
     assert (first.status_code, first.json()["detail"]) == (404, "File not found")
@@ -206,3 +206,13 @@ async def test_deleting_the_cover_link_clears_the_cover(client: AsyncClient):
     await client.delete(f"/api/projects/{project_id}/links/{link['id']}")
     project = await db.get_project(project_id)
     assert (project["cover_url"], project["cover_link_id"]) == (None, None)
+
+
+async def test_adding_a_file_by_path_only_accepts_gcode(client: AsyncClient, tmp_path):
+    project_id = await create_project(client)
+    secret = tmp_path / "secret.db"
+    secret.write_bytes(b"secret")
+    response = await client.post(f"/api/projects/{project_id}/files", json={"type": "stl", "filename": str(secret)})
+    assert response.status_code == 422
+    assert (await client.get(f"/api/projects/{project_id}")).json()["files"] == []
+    assert secret.exists()
