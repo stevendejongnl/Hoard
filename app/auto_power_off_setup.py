@@ -7,9 +7,8 @@ from typing import Any
 import httpx
 
 from app.auto_power_off import AutoPowerOff, AutoPowerOffSettings, build_auto_power_off_settings, read_printer_activity
+from app.home_assistant_switches import HomeAssistantSwitches
 from app.switches import read_switch_definitions
-
-HA_TIMEOUT_SECONDS = 10
 
 
 def build_auto_power_off(
@@ -21,6 +20,8 @@ def build_auto_power_off(
     http_client_factory: Callable[..., httpx.AsyncClient] = httpx.AsyncClient,
     clock: Callable[[], float] = time.time,
 ) -> AutoPowerOff:
+    switches = HomeAssistantSwitches(None, app_settings, http_client_factory)
+
     async def read_activity():
         return await read_printer_activity(
             klipper, lambda: event_hub.last_value("printer_state"), lambda: event_hub.last_value("power")
@@ -33,14 +34,7 @@ def build_auto_power_off(
         """Only the printer's own switch: what it needs, such as the Pi, stays on."""
         definitions = read_switch_definitions(app_settings.ha_switches, app_settings.ha_power_switch)
         printer = next(definition for definition in definitions if definition.is_printer)
-        async with http_client_factory() as client:
-            response = await client.post(
-                f"{app_settings.ha_url}/api/services/homeassistant/turn_off",
-                headers={"Authorization": f"Bearer {app_settings.ha_token}"},
-                json={"entity_id": printer.entity_id},
-                timeout=HA_TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
+        await switches.turn_off(printer)
         power.note_power_cut()
 
     return AutoPowerOff(read_activity, load_settings, power_off, clock)
