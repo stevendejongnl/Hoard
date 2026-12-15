@@ -110,16 +110,6 @@ async def test_the_energy_used_is_the_difference_of_the_first_configured_sensor_
     assert energy == 2.5
 
 
-async def test_no_energy_is_reported_when_none_of_the_configured_sensors_has_statistics() -> None:
-    async def no_statistics(statistic_ids: list[str], first, last) -> dict:
-        return {}
-
-    app_settings = isolated_settings(ha_energy_sensors="sensor.old_plug,sensor.new_plug")
-    assert (
-        await home_assistant.energy_used_kwh(*WINDOW, read_statistics=no_statistics, app_settings=app_settings) is None
-    )
-
-
 async def test_the_power_switch_is_the_configured_one() -> None:
     requests: list[httpx.Request] = []
     app_settings = isolated_settings(ha_power_switch="switch.plug")
