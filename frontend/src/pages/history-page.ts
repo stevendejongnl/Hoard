@@ -1,7 +1,15 @@
 import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { assignSpool, describeLoadFailure, getHistory, getProjects, getSpools, linkProjectPrint } from '../api'
+import {
+  HttpError,
+  assignSpool,
+  describeLoadFailure,
+  getHistory,
+  getProjects,
+  getSpools,
+  linkProjectPrint,
+} from '../api'
 import { renderIcon } from '../icons'
 import {
   filterPrints,
@@ -79,6 +87,7 @@ export class HistoryPage extends LitElement {
   @state() private projects: ProjectChoice[] = []
   @state() private loadState: LoadState = 'loading'
   @state() private loadFailureMessage = ''
+  @state() private actionFailure = ''
   @state() private filters: PrintFilters = NO_FILTERS
   @state() private sort: PrintSort = 'newest'
   @state() private selectedJobId: string | null = null
@@ -105,11 +114,16 @@ export class HistoryPage extends LitElement {
   }
 
   private async loadChoices(): Promise<void> {
+    this.spools = await this.loadSpools().catch(() => [])
+    this.projects = await this.loadProjects().catch(() => [])
+  }
+
+  private async attempt(change: () => Promise<unknown>): Promise<void> {
     try {
-      this.spools = await this.loadSpools()
-      this.projects = await this.loadProjects()
-    } catch {
-      this.spools = []
+      await change()
+      this.actionFailure = ''
+    } catch (error) {
+      this.actionFailure = (error instanceof HttpError && error.detail) || 'That did not work. Try again.'
     }
   }
 
@@ -178,7 +192,7 @@ export class HistoryPage extends LitElement {
     const spoolId = Number((event.target as HTMLSelectElement).value)
     this.assigningJobId = null
     if (!spoolId) return
-    await this.assignSpoolToPrint(readJobId(record), spoolId)
+    await this.attempt(() => this.assignSpoolToPrint(readJobId(record), spoolId))
     await this.reloadLoaded()
   }
 
@@ -186,7 +200,7 @@ export class HistoryPage extends LitElement {
     const projectId = Number((event.target as HTMLSelectElement).value)
     this.isChoosingProject = false
     if (!projectId) return
-    await this.linkPrintToProject(projectId, readJobId(record))
+    await this.attempt(() => this.linkPrintToProject(projectId, readJobId(record)))
     await this.reloadLoaded()
   }
 
@@ -441,13 +455,17 @@ export class HistoryPage extends LitElement {
     </div>`
   }
 
+  private renderActionFailure(): TemplateResult | typeof nothing {
+    return this.actionFailure ? html`<div class="history-failure" role="alert">${this.actionFailure}</div>` : nothing
+  }
+
   private renderMain(): TemplateResult {
     return html`<section class="history-main" aria-label="Main">
       <div class="history-title-strip">
         <span class="history-title">Print history</span>
         <span class="history-count monospace muted">${this.total} prints</span>
       </div>
-      ${this.renderTable()} ${this.renderFooter()}
+      ${this.renderActionFailure()} ${this.renderTable()} ${this.renderFooter()}
     </section>`
   }
 
