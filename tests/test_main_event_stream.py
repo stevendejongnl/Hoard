@@ -1,7 +1,5 @@
-import asyncio
-
-from app.main import _event_stream
-from app.server_sent_events import hub
+from app.main import _event_stream, stream
+from app.server_sent_events import SSEHub, hub
 
 
 class FakeRequest:
@@ -13,16 +11,30 @@ class FakeRequest:
 
 
 async def test_event_stream_yields_queued_messages_until_the_client_disconnects():
-    queue: asyncio.Queue[str] = asyncio.Queue()
-    queue.put_nowait("data: one\n\n")
-    queue.put_nowait("data: two\n\n")
-    messages = [message async for message in _event_stream(FakeRequest([False, False, True]), queue)]
-    assert messages == ["data: one\n\n", "data: two\n\n"]
+    event_hub = SSEHub()
+    event_hub._cache = {"temps": {"a": 1}, "power": {"b": 2}}
+    messages = [message async for message in _event_stream(FakeRequest([False, False, True]), event_hub)]
+    assert messages == ['event: temps\ndata: {"a": 1}\n\n', 'event: power\ndata: {"b": 2}\n\n']
 
 
 async def test_event_stream_unsubscribes_the_queue_when_it_ends():
-    queue = hub.subscribe()
-    assert queue in hub._queues
-    async for _ in _event_stream(FakeRequest([True]), queue):
-        pass
-    assert queue not in hub._queues
+    event_hub = SSEHub()
+    async for _ in _event_stream(FakeRequest([False, True]), event_hub):
+        assert event_hub.client_count == 1
+    assert event_hub.client_count == 0
+
+
+async def test_a_stream_that_is_never_read_does_not_subscribe():
+    before = hub.client_count
+    await stream(FakeRequest([True]))
+    assert hub.client_count == before
+
+
+async def test_a_slow_client_keeps_only_the_newest_messages():
+    event_hub = SSEHub(queue_size=2)
+    queue = event_hub.subscribe()
+    for number in range(3):
+        await event_hub.broadcast("temps", {"number": number})
+    assert queue.qsize() == 2
+    assert '"number": 1' in queue.get_nowait()
+    assert '"number": 2' in queue.get_nowait()
