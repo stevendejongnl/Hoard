@@ -219,4 +219,34 @@ describe('choosing a result', () => {
     await press(modal, 'Enter')
     expect(calls.visited).toEqual(['/prints/job-1'])
   })
+
+  it('says the print history is not available next to the results that were found', async () => {
+    const modal = await createModal(createCalls(), {
+      runSearch: async () => ({ ...payload, history: [], history_unavailable: true }),
+    })
+    modal.open()
+    await typeQuery(modal, 'door')
+    expect(modal.querySelector('.search-result')).not.toBeNull()
+    expect(modal.querySelector('.search-hint')?.textContent).toBe('The print history is not available right now')
+  })
+
+  it('says the print history is not available when nothing else is found', async () => {
+    const modal = await createModal(createCalls(), {
+      runSearch: async () => ({ history: [], spools: [], projects: [], history_unavailable: true }),
+    })
+    modal.open()
+    await typeQuery(modal, 'zzz')
+    expect(modal.querySelector('.search-hint')?.textContent).toBe(
+      'No results for "zzz". The print history is not available right now',
+    )
+  })
+
+  it('shows no notice when the history was read', async () => {
+    const modal = await createModal(createCalls(), {
+      runSearch: async () => ({ ...payload, history_unavailable: false }),
+    })
+    modal.open()
+    await typeQuery(modal, 'door')
+    expect(modal.querySelector('.search-hint')).toBeNull()
+  })
 })
