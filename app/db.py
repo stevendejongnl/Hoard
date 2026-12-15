@@ -381,6 +381,33 @@ async def _remove_orphan_project_rows(connection: aiosqlite.Connection) -> None:
     )
 
 
+async def _load_settings(database: "Database", table: str) -> dict[str, Any]:
+    """The key and value pairs of a settings table. The table name comes from the code, never from a request."""
+    async with (
+        database.open_connection() as connection,
+        connection.execute(f"SELECT key, value FROM {table}") as cursor,
+    ):
+        return {key: json.loads(value) for key, value in await cursor.fetchall()}
+
+
+async def _store_settings(database: "Database", table: str, values: dict[str, Any]) -> None:
+    async with database.open_connection() as connection:
+        await connection.executemany(
+            f"INSERT INTO {table} (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [(key, json.dumps(value)) for key, value in values.items()],
+        )
+        await connection.commit()
+
+
+async def _fetch_inserted_row(connection: aiosqlite.Connection, table: str, row_id: int | None) -> dict[str, Any]:
+    """The row an insert made, read back by its id. A row that is missing is an error, also under python -O."""
+    async with connection.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,)) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        raise LookupError(f"The row that was inserted into {table} is gone")
+    return dict(row)
+
+
 class Database:
     """The SQLite database of Hoard. Every query opens its own connection through `connect`, so how connections are
     made can be injected: a test or another caller creates its own Database for its own file."""
@@ -471,36 +498,16 @@ class Database:
             await connection.commit()
 
     async def get_detection_settings(self) -> dict[str, Any]:
-        async with (
-            self.open_connection() as connection,
-            connection.execute("SELECT key, value FROM detection_settings") as cursor,
-        ):
-            return {key: json.loads(value) for key, value in await cursor.fetchall()}
+        return await _load_settings(self, "detection_settings")
 
     async def save_detection_settings(self, values: dict[str, Any]) -> None:
-        async with self.open_connection() as connection:
-            await connection.executemany(
-                "INSERT INTO detection_settings (key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                [(key, json.dumps(value)) for key, value in values.items()],
-            )
-            await connection.commit()
+        await _store_settings(self, "detection_settings", values)
 
     async def get_auto_power_off_settings(self) -> dict[str, Any]:
-        async with (
-            self.open_connection() as connection,
-            connection.execute("SELECT key, value FROM auto_power_off_settings") as cursor,
-        ):
-            return {key: json.loads(value) for key, value in await cursor.fetchall()}
+        return await _load_settings(self, "auto_power_off_settings")
 
     async def save_auto_power_off_settings(self, values: dict[str, Any]) -> None:
-        async with self.open_connection() as connection:
-            await connection.executemany(
-                "INSERT INTO auto_power_off_settings (key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                [(key, json.dumps(value)) for key, value in values.items()],
-            )
-            await connection.commit()
+        await _store_settings(self, "auto_power_off_settings", values)
 
     async def add_detection_alert(
         self, created_at: int, filename: str, score: float, detections: list[dict[str, Any]]
@@ -656,10 +663,7 @@ class Database:
                 {**data, "active": data.get("active", 0), "tag_id": data.get("tag_id"), "created_at": int(time.time())},
             )
             await connection.commit()
-            async with connection.execute("SELECT * FROM spools WHERE id = ?", (cursor.lastrowid,)) as lookup_cursor:
-                row = await lookup_cursor.fetchone()
-                assert row is not None
-                return dict(row)
+            return await _fetch_inserted_row(connection, "spools", cursor.lastrowid)
 
     async def find_spool_by_tag(self, tag_id: str) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
@@ -862,12 +866,7 @@ class Database:
                 (project_id, file_type, filename, label),
             )
             await connection.commit()
-            async with connection.execute(
-                "SELECT * FROM project_files WHERE id = ?", (cursor.lastrowid,)
-            ) as lookup_cursor:
-                row = await lookup_cursor.fetchone()
-                assert row is not None
-                return dict(row)
+            return await _fetch_inserted_row(connection, "project_files", cursor.lastrowid)
 
     async def get_project_file(self, file_id: int) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
@@ -889,12 +888,7 @@ class Database:
                 (project_id, url, label),
             )
             await connection.commit()
-            async with connection.execute(
-                "SELECT * FROM project_links WHERE id = ?", (cursor.lastrowid,)
-            ) as lookup_cursor:
-                row = await lookup_cursor.fetchone()
-                assert row is not None
-                return dict(row)
+            return await _fetch_inserted_row(connection, "project_links", cursor.lastrowid)
 
     async def delete_project_link(self, project_id: int, link_id: int) -> bool:
         """Delete a link of the project; whether there was one."""
@@ -1062,12 +1056,7 @@ class Database:
                 (job_id, filename, source, int(time.time())),
             )
             await connection.commit()
-            async with connection.execute(
-                "SELECT * FROM print_photos WHERE id = ?", (cursor.lastrowid,)
-            ) as lookup_cursor:
-                row = await lookup_cursor.fetchone()
-                assert row is not None
-                return dict(row)
+            return await _fetch_inserted_row(connection, "print_photos", cursor.lastrowid)
 
     async def list_print_photos(self, job_id: str) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
