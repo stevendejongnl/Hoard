@@ -34,6 +34,7 @@ export class SearchModal extends LitElement {
   @state() private cursor = 0
 
   private debounceTimer = 0
+  private latestSearchNumber = 0
 
   createRenderRoot() {
     return this
@@ -60,6 +61,7 @@ export class SearchModal extends LitElement {
   }
 
   open(): void {
+    this.latestSearchNumber++
     this.isOpen = true
     this.query = ''
     this.groups = []
@@ -69,6 +71,7 @@ export class SearchModal extends LitElement {
   }
 
   private close(): void {
+    this.latestSearchNumber++
     this.isOpen = false
     this.query = ''
     this.groups = []
@@ -77,6 +80,7 @@ export class SearchModal extends LitElement {
   private changeQuery(event: Event): void {
     this.query = (event.target as HTMLInputElement).value
     this.cursor = 0
+    this.latestSearchNumber++
     clearTimeout(this.debounceTimer)
     if (parseSearchQuery(this.query).text === '') {
       this.groups = []
@@ -88,10 +92,14 @@ export class SearchModal extends LitElement {
 
   private async search(): Promise<void> {
     const { text, scope } = parseSearchQuery(this.query)
+    const searchNumber = ++this.latestSearchNumber
     try {
-      this.groups = buildSearchGroups(await this.runSearch(text, scope))
+      const found = await this.runSearch(text, scope)
+      if (searchNumber !== this.latestSearchNumber) return
+      this.groups = buildSearchGroups(found)
       this.searchState = this.groups.length > 0 ? 'found' : 'empty'
     } catch {
+      if (searchNumber !== this.latestSearchNumber) return
       this.groups = []
       this.searchState = 'failed'
     }
@@ -110,7 +118,7 @@ export class SearchModal extends LitElement {
   private handleKey(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      this.cursor = Math.min(this.cursor + 1, this.countResults() - 1)
+      this.cursor = Math.max(0, Math.min(this.cursor + 1, this.countResults() - 1))
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault()
