@@ -117,6 +117,8 @@ class McpServer:
             return None
         identifier = message["id"]
         params = message.get("params") or {}
+        if not isinstance(params, dict):
+            return create_error(identifier, INVALID_PARAMS, "params must be an object")
         if method == "tools/call":
             return await self.call_tool(identifier, params, client)
         handler = {"initialize": self.initialize, "ping": self.ping, "tools/list": self.list_tools}.get(method)
@@ -158,6 +160,10 @@ class McpServer:
         return create_tool_result(*explain_answer(state))
 
     async def call_tool(self, identifier, params: dict, client: McpClient) -> dict:
+        if not isinstance(params.get("name", ""), str):
+            return create_error(identifier, INVALID_PARAMS, "name must be a string")
+        if not isinstance(params.get("arguments") or {}, dict):
+            return create_error(identifier, INVALID_PARAMS, "arguments must be an object")
         if params.get("name") == ACCESS_TOOL_NAME:
             return create_result(identifier, await self.ask_for_access(params.get("arguments") or {}, client))
         tool = self.tools.get(params.get("name", ""))
