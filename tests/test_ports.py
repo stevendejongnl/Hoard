@@ -1,6 +1,7 @@
 from typing import get_type_hints
 
-from app import cache, home_assistant
+from app import home_assistant
+from app.cache import RedisCache
 from app.db import Database
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
@@ -56,6 +57,6 @@ def test_the_providers_are_annotated_with_the_ports():
     assert return_type(dependencies.provide_cache) is CachePort
 
 
-def test_the_cache_and_home_assistant_modules_follow_their_ports():
-    assert isinstance(cache, CachePort)
+def test_the_redis_cache_and_the_home_assistant_module_follow_their_ports():
+    assert isinstance(RedisCache(), CachePort)
     assert isinstance(home_assistant, EnergyReadingsPort)

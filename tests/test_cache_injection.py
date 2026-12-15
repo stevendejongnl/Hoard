@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app import cache
+from app.cache import RedisCache
 
 
 class FakeRedis:
@@ -43,7 +43,7 @@ async def test_get_or_set_treats_unreadable_cached_json_as_a_miss():
     async def produce():
         return "fresh"
 
-    assert await cache.get_or_set("key", produce, ttl=30, client=fake) == "fresh"
+    assert await RedisCache(client=fake).get_or_set("key", produce, ttl=30) == "fresh"
     assert json.loads(fake.stored["key"]) == "fresh"
 
 
@@ -55,25 +55,31 @@ async def test_init_connects_with_the_injected_factory_and_pings():
         received.append((url, options))
         return fake
 
-    await cache.init(url="redis://example:1", connect=connect)
-    try:
-        assert received == [("redis://example:1", {"decode_responses": True})]
-        assert fake.pinged
-    finally:
-        cache._redis = None
+    await RedisCache().connect(url="redis://example:1", connect=connect)
+    assert received == [("redis://example:1", {"decode_responses": True})]
+    assert fake.pinged
 
 
 async def test_init_disables_caching_when_the_connection_fails():
     def connect(url, **options):
         raise ConnectionError("refused")
 
-    await cache.init(url="redis://example:1", connect=connect)
-    assert cache._redis is None
+    store = RedisCache()
+    await store.connect(url="redis://example:1", connect=connect)
+    loads: list[str] = []
+
+    async def produce():
+        loads.append("live")
+        return "live"
+
+    assert await store.get_or_set("key", produce, ttl=30) == "live"
+    assert await store.get_or_set("key", produce, ttl=30) == "live"
+    assert loads == ["live", "live"]
 
 
 async def test_init_needs_the_url_and_does_not_read_it_from_the_settings():
     with pytest.raises(TypeError):
-        await cache.init(connect=lambda url, **options: FakeRedis())
+        await RedisCache().connect(connect=lambda url, **options: FakeRedis())
 
 
 class PingFailingRedis(FakeRedis):
@@ -101,11 +107,34 @@ class PatternRecordingRedis(FakeRedis):
 
 async def test_init_closes_the_client_when_the_ping_fails():
     fake = PingFailingRedis()
-    await cache.init(url="redis://example:1", connect=lambda url, **options: fake)
+    await RedisCache().connect(url="redis://example:1", connect=lambda url, **options: fake)
     assert fake.closed
 
 
 async def test_invalidate_prefix_escapes_glob_characters_of_the_prefix():
     fake = PatternRecordingRedis()
-    await cache.invalidate_prefix("a*b?c[d]", client=fake)
+    await RedisCache(client=fake).invalidate_prefix("a*b?c[d]")
     assert fake.patterns == ["a\\*b\\?c\\[d\\]*"]
+
+
+async def test_close_closes_the_connected_client_and_stops_caching():
+    fake = ClosingRedis()
+    store = RedisCache()
+    await store.connect(url="redis://example:1", connect=lambda url, **options: fake)
+    await store.close()
+    assert fake.closed
+    await store.invalidate("key")
+    assert fake.deleted == []
+
+
+class ClosingRedis(FakeRedis):
+    def __init__(self):
+        super().__init__()
+        self.closed = False
+        self.deleted: list[str] = []
+
+    async def aclose(self):
+        self.closed = True
+
+    async def delete(self, *keys):
+        self.deleted.extend(keys)

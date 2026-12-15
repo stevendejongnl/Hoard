@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app import cache
+from app.cache import RedisCache
 from tests.cache_fakes import FakeRedis
 
 
@@ -24,7 +24,7 @@ async def test_get_or_set_miss_calls_fn_and_stores():
     redis = FakeRedis()
     load = RecordingLoad({"data": "value"})
 
-    result = await cache.get_or_set("key:1", load, ttl=60, client=redis)
+    result = await RedisCache(client=redis).get_or_set("key:1", load, ttl=60)
 
     assert result == {"data": "value"}
     assert redis.stored == {"key:1": json.dumps({"data": "value"})}
@@ -37,7 +37,7 @@ async def test_get_or_set_hit_returns_cached():
     redis = FakeRedis({"key:1": json.dumps({"data": "cached"})})
     load = RecordingLoad({"data": "live"})
 
-    result = await cache.get_or_set("key:1", load, ttl=60, client=redis)
+    result = await RedisCache(client=redis).get_or_set("key:1", load, ttl=60)
 
     assert result == {"data": "cached"}
     assert load.count == 0
@@ -49,7 +49,7 @@ async def test_get_or_set_redis_error_falls_through():
     redis = FakeRedis(read_error=Exception("connection refused"))
     load = RecordingLoad({"data": "live"})
 
-    result = await cache.get_or_set("key:1", load, ttl=60, client=redis)
+    result = await RedisCache(client=redis).get_or_set("key:1", load, ttl=60)
 
     assert result == {"data": "live"}
     assert load.count == 1
@@ -59,7 +59,7 @@ async def test_get_or_set_redis_error_falls_through():
 async def test_invalidate_deletes_keys():
     redis = FakeRedis({"key:1": "1", "key:2": "2", "key:3": "3"})
 
-    await cache.invalidate("key:1", "key:2", client=redis)
+    await RedisCache(client=redis).invalidate("key:1", "key:2")
 
     assert list(redis.stored) == ["key:3"]
 
@@ -68,7 +68,7 @@ async def test_invalidate_deletes_keys():
 async def test_invalidate_prefix_deletes_matching_keys():
     redis = FakeRedis({"history:20:0": "a", "history:50:0": "b", "other:1": "c"})
 
-    await cache.invalidate_prefix("history:", client=redis)
+    await RedisCache(client=redis).invalidate_prefix("history:")
 
     assert list(redis.stored) == ["other:1"]
 
@@ -77,7 +77,7 @@ async def test_invalidate_prefix_deletes_matching_keys():
 async def test_invalidate_prefix_noop_when_no_keys():
     redis = FakeRedis({"other:1": "c"})
 
-    await cache.invalidate_prefix("history:", client=redis)
+    await RedisCache(client=redis).invalidate_prefix("history:")
 
     assert list(redis.stored) == ["other:1"]
 
@@ -85,8 +85,7 @@ async def test_invalidate_prefix_noop_when_no_keys():
 @pytest.mark.asyncio
 async def test_invalidate_noop_when_redis_none():
     """invalidate() is safe when Redis is not initialized."""
-    await cache.close()
-    await cache.invalidate("key:1")  # must not raise
+    await RedisCache().invalidate("key:1")  # must not raise
 
 
 @pytest.mark.asyncio
@@ -94,7 +93,7 @@ async def test_get_or_set_still_answers_when_the_store_fails_but_the_read_works(
     redis = FakeRedis(write_error=ConnectionError("read only"))
     load = RecordingLoad("live")
 
-    assert await cache.get_or_set("key:1", load, ttl=60, client=redis) == "live"
+    assert await RedisCache(client=redis).get_or_set("key:1", load, ttl=60) == "live"
     assert redis.set_attempts == ["key:1"]
     assert redis.stored == {}
 
@@ -103,7 +102,7 @@ async def test_get_or_set_still_answers_when_the_store_fails_but_the_read_works(
 async def test_a_failing_invalidate_does_not_raise_and_leaves_the_keys():
     redis = FakeRedis({"key:1": "1"}, write_error=ConnectionError("down"))
 
-    await cache.invalidate("key:1", client=redis)
+    await RedisCache(client=redis).invalidate("key:1")
 
     assert redis.stored == {"key:1": "1"}
 
@@ -112,15 +111,14 @@ async def test_a_failing_invalidate_does_not_raise_and_leaves_the_keys():
 async def test_a_failing_invalidate_prefix_does_not_raise_and_leaves_the_keys():
     redis = FakeRedis({"history:1": "1"}, write_error=ConnectionError("down"))
 
-    await cache.invalidate_prefix("history:", client=redis)
+    await RedisCache(client=redis).invalidate_prefix("history:")
 
     assert redis.stored == {"history:1": "1"}
 
 
 @pytest.mark.asyncio
 async def test_get_or_set_without_any_client_still_produces_the_value():
-    await cache.close()
     load = RecordingLoad("live")
 
-    assert await cache.get_or_set("key:1", load, ttl=60) == "live"
+    assert await RedisCache().get_or_set("key:1", load, ttl=60) == "live"
     assert load.count == 1

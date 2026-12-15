@@ -106,3 +106,55 @@ def test_a_route_imports_a_sql_driver_only_where_it_is_allowed():
 def test_a_route_opens_a_database_connection_only_where_it_is_allowed():
     found = route_names_that(opens_a_connection)
     assert found == ROUTES_THAT_OPEN_A_CONNECTION
+
+
+# The composition root builds the cache, the recorder, the state tracker and the push notifier, once per app.
+COMPOSITION_ROOT = {"services.py"}
+SINGLETON_CLASSES = ("RedisCache", "PrintRecorder", "PrinterStateTracker", "PushNotifier")
+
+
+def app_module_paths() -> list[Path]:
+    return sorted(path for path in APP_DIRECTORY.rglob("*.py") if path.name != "__init__.py")
+
+
+def module_level_instances(tree: ast.Module, class_names: tuple[str, ...]) -> list[str]:
+    """The names bound at module level to a call of one of the classes."""
+    found: list[str] = []
+    for node in tree.body:
+        if not isinstance(node, ast.Assign | ast.AnnAssign) or not isinstance(node.value, ast.Call):
+            continue
+        function = node.value.func
+        called = function.id if isinstance(function, ast.Name) else getattr(function, "attr", "")
+        if called in class_names:
+            found.append(called)
+    return found
+
+
+def modules_outside_the_root_that(rule) -> set[str]:
+    return {
+        str(path.relative_to(APP_DIRECTORY))
+        for path in app_module_paths()
+        if path.name not in COMPOSITION_ROOT and rule(parse_module(path))
+    }
+
+
+def test_the_rules_see_a_module_level_instance_in_source_text():
+    tree = ast.parse("store = RedisCache()\nnotifier: PushNotifier = PushNotifier(db)\nother = Thing()\n")
+    assert module_level_instances(tree, SINGLETON_CLASSES) == ["RedisCache", "PushNotifier"]
+    assert module_level_instances(ast.parse("def build():\n    return RedisCache()\n"), SINGLETON_CLASSES) == []
+
+
+def test_no_module_outside_the_root_defines_an_instance_of_a_singleton_class():
+    found = modules_outside_the_root_that(lambda tree: module_level_instances(tree, SINGLETON_CLASSES))
+    assert found == set()
+
+
+def test_only_the_composition_root_imports_the_cache_module():
+    found = modules_outside_the_root_that(lambda tree: imports_any(tree, ("app.cache",)))
+    assert found == set()
+
+
+def test_the_cache_module_has_no_module_level_state_or_global_statement():
+    tree = parse_module(APP_DIRECTORY / "cache.py")
+    assert not [node for node in ast.walk(tree) if isinstance(node, ast.Global)]
+    assert module_level_instances(tree, ("RedisCache",)) == []
