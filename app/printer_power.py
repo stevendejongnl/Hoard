@@ -41,6 +41,7 @@ class PrinterPower:
         self._clock = clock
         self._grace_seconds = grace_seconds
         self._switch_state = "unknown"
+        self._last_known_state = "unknown"
         self._grace_until = 0.0
         self._recovery: asyncio.Task[bool] | None = None
 
@@ -57,8 +58,10 @@ class PrinterPower:
 
     def observe(self, switch_state: str) -> None:
         """The state of the printer's switch. A printer that gets power again is brought back, whoever switched it."""
-        came_on = self._switch_state == "off" and switch_state == "on"
+        came_on = self._last_known_state == "off" and switch_state == "on"
         self._switch_state = switch_state
+        if switch_state != "unknown":
+            self._last_known_state = switch_state
         if came_on:
             self._recovery = asyncio.create_task(self.wait_until_ready())
 
