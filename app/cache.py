@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -15,18 +16,34 @@ async def init(
     connect: Callable[..., aioredis.Redis] = aioredis.from_url,
 ) -> None:
     global _redis
+    client: aioredis.Redis | None = None
     try:
-        _redis = connect(url, decode_responses=True)
-        await _redis.ping()
-        log.info("cache: Redis connected at %s", url)
+        client = connect(url, decode_responses=True)
+        await client.ping()
     except Exception as exc:
         log.warning("cache: Redis unavailable, caching disabled: %s", exc)
+        if client is not None:
+            await _close_quietly(client)
         _redis = None
+        return
+    _redis = client
+    log.info("cache: Redis connected at %s", url)
+
+
+async def _close_quietly(client: aioredis.Redis) -> None:
+    try:
+        await client.aclose()
+    except Exception as exc:
+        log.warning("cache: closing the failed client raised: %s", exc)
+
+
+def _escape_glob(text: str) -> str:
+    return re.sub(r"([\\*?\[\]])", r"\\\1", text)
 
 
 async def close() -> None:
     global _redis
-    if _redis:
+    if _redis is not None:
         await _redis.aclose()
         _redis = None
 
@@ -85,7 +102,7 @@ async def invalidate_prefix(prefix: str, client: aioredis.Redis | None = None) -
     if active_client is None:
         return
     try:
-        keys = [key async for key in active_client.scan_iter(f"{prefix}*")]
+        keys = [key async for key in active_client.scan_iter(f"{_escape_glob(prefix)}*")]
         if keys:
             await active_client.delete(*keys)
     except Exception as exc:
