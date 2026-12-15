@@ -110,7 +110,7 @@ def _start_background_tasks() -> list[asyncio.Task]:
 
 
 async def _stop_background_tasks(cancellable_tasks: list[asyncio.Task]) -> None:
-    moonraker.stop()
+    await moonraker.stop()
     for task in cancellable_tasks:
         task.cancel()
     influx.close()

@@ -8,6 +8,7 @@ from urllib.parse import quote
 import httpx
 import websockets
 from websockets.exceptions import ConnectionClosed
+from websockets.protocol import State
 
 from app.config import settings
 from app.moonraker_connection import CONNECT_TIMEOUT_SECONDS, ConnectionBreaker, GuardedTransport
@@ -51,6 +52,7 @@ class MoonrakerClient:
         self._running = False
         self._req_id = 0
         self._last_msg_at: float = 0.0
+        self._connection_tasks: set[asyncio.Task[None]] = set()
 
     def http_client(self, timeout: httpx.Timeout = DEFAULT_TIMEOUT) -> httpx.AsyncClient:
         """A client for the printer's host: it fails at once while the printer is known to be off."""
@@ -185,8 +187,8 @@ class MoonrakerClient:
                     self._last_msg_at = self._clock()
                     log.info("Moonraker WS connected")
                     await self._subscribe(ws)
-                    asyncio.create_task(self._seed_initial_state())
-                    asyncio.create_task(self._watchdog(ws))
+                    self._start_connection_task(self._seed_initial_state())
+                    self._start_connection_task(self._watchdog(ws))
                     async for raw in ws:
                         self._last_msg_at = self._clock()
                         if isinstance(raw, str):
@@ -197,12 +199,24 @@ class MoonrakerClient:
                 log.warning("Moonraker WS error: %s, reconnecting in 5s", exc)
             finally:
                 self._ws = None
+                await self._cancel_connection_tasks()
             if self._running:
                 await self._sleep(5)
 
+    def _start_connection_task(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(work)
+        self._connection_tasks.add(task)
+        task.add_done_callback(self._connection_tasks.discard)
+
+    async def _cancel_connection_tasks(self) -> None:
+        tasks = list(self._connection_tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
     async def _watchdog(self, ws: websockets.ClientConnection) -> None:
         """Force-close the WS if no message arrives for 90s — catches silent subscription loss after Klipper restarts."""
-        while ws.state.value == 1:  # OPEN
+        while ws.state is State.OPEN:
             await self._sleep(30)
             idle = self._clock() - self._last_msg_at
             if idle > 90:
@@ -210,10 +224,10 @@ class MoonrakerClient:
                 await ws.close()
                 return
 
-    def stop(self) -> None:
+    async def stop(self) -> None:
         self._running = False
         if self._ws:
-            asyncio.create_task(self._ws.close())
+            await self._ws.close()
 
     async def _subscribe(self, ws: websockets.ClientConnection) -> None:
         self._req_id += 1
