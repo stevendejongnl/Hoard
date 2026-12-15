@@ -43,20 +43,24 @@ async def get_state(entity_id: str, http_client_factory: Callable[[], Any] = htt
         return r.json()
 
 
-def energy_sensor_ids() -> list[str]:
+def energy_sensor_ids(app_settings: Settings = settings) -> list[str]:
     """The configured energy sensors, oldest first."""
-    return [name.strip() for name in settings.ha_energy_sensors.split(",") if name.strip()]
+    return [name.strip() for name in app_settings.ha_energy_sensors.split(",") if name.strip()]
 
 
-async def get_current_power(read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state) -> float:
+async def get_current_power(
+    read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state, app_settings: Settings = settings
+) -> float:
     """The power now, in watts. Raises when the sensor cannot be read, so no reading is not a zero."""
-    data = await read_state(settings.ha_power_sensor)
+    data = await read_state(app_settings.ha_power_sensor)
     return float(data["state"])
 
 
-async def get_current_price(read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state) -> float:
+async def get_current_price(
+    read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state, app_settings: Settings = settings
+) -> float:
     """The price now, per kWh. Raises when the sensor cannot be read, so no reading is not a zero."""
-    data = await read_state(settings.ha_price_sensor)
+    data = await read_state(app_settings.ha_price_sensor)
     return float(data["state"])
 
 
@@ -112,8 +116,13 @@ def time_weighted_avg(states: list[dict[str, Any]], window_end: datetime | None 
     return weighted_sum / total_weight if total_weight > 0 else 0.0
 
 
-async def avg_power_over(start: datetime, end: datetime) -> float:
-    states = await get_history(settings.ha_power_sensor, start, end)
+async def avg_power_over(
+    start: datetime,
+    end: datetime,
+    read_history: Callable[[str, datetime, datetime], Awaitable[list[dict[str, Any]]]] = get_history,
+    app_settings: Settings = settings,
+) -> float:
+    states = await read_history(app_settings.ha_power_sensor, start, end)
     return time_weighted_avg(states, window_end=end)
 
 
@@ -122,6 +131,7 @@ async def avg_price_over(
     end: datetime,
     influx_client: Any = influx,
     read_history: Callable[[str, datetime, datetime], Awaitable[list[dict[str, Any]]]] = get_history,
+    app_settings: Settings = settings,
 ) -> float:
     """Return average electricity price for a window.
 
@@ -131,7 +141,7 @@ async def avg_price_over(
     if influx_price is not None:
         return influx_price
 
-    states = await read_history(settings.ha_price_sensor, start, end)
+    states = await read_history(app_settings.ha_price_sensor, start, end)
     return time_weighted_avg(states, window_end=end)
 
 
@@ -224,15 +234,23 @@ def _energy_delta(points: Any, start_ms: float, end_ms: float) -> float | None:
     return max(0.0, round(sum_at_end - sum_before, 4))
 
 
-async def energy_used_kwh(start: datetime, end: datetime) -> float | None:
+async def energy_used_kwh(
+    start: datetime,
+    end: datetime,
+    read_statistics: Callable[[list[str], datetime, datetime], Awaitable[dict[str, Any]]] | None = None,
+    app_settings: Settings = settings,
+) -> float | None:
     """Get exact kWh used between start and end using HA long-term statistics.
 
     Queries the configured energy entities (a plug that was renamed over the years keeps its old sensors in
     the list) via the WebSocket API.
     Returns None if no statistics cover the period.
     """
-    sensor_ids = energy_sensor_ids()
-    all_stats = await _ws_statistics_during_period(sensor_ids, start, end)
+    sensor_ids = energy_sensor_ids(app_settings)
+    if read_statistics is None:
+        all_stats = await _ws_statistics_during_period(sensor_ids, start, end, app_settings=app_settings)
+    else:
+        all_stats = await read_statistics(sensor_ids, start, end)
 
     # Try each entity; use the first one that brackets the print window
     for entity_id in sensor_ids:
