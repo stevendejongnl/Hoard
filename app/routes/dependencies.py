@@ -6,6 +6,7 @@ hand-written fake, so a route never reaches for a module-level singleton itself.
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from types import ModuleType
 from typing import Annotated, Any
@@ -78,8 +79,10 @@ def provide_cache() -> ModuleType:
     return cache
 
 
-def provide_gcode_meta_reader() -> Callable[[str], Awaitable[dict[str, Any]]]:
-    return extract_gcode_meta
+def provide_gcode_meta_reader(
+    moonraker: MoonrakerClient = Depends(provide_moonraker),
+) -> Callable[[str], Awaitable[dict[str, Any]]]:
+    return partial(extract_gcode_meta, moonraker=moonraker)
 
 
 def provide_uploads_directory() -> Path:

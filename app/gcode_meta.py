@@ -4,7 +4,8 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from app.moonraker import moonraker
+from app.moonraker import MoonrakerClient
+from app.moonraker import moonraker as default_moonraker
 
 log = logging.getLogger(__name__)
 
@@ -195,7 +196,7 @@ def map_moonraker_meta(data: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-async def extract_gcode_meta(filename: str) -> dict[str, Any]:
+async def extract_gcode_meta(filename: str, moonraker: MoonrakerClient = default_moonraker) -> dict[str, Any]:
     """Extract gcode metadata for a file.
 
     Priority (highest wins): custom '; meta:' comments > gcode header > Moonraker metadata.

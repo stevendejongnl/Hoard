@@ -1,4 +1,5 @@
-from app.gcode_meta import _MM_TO_GRAMS, map_moonraker_meta, parse_custom_meta, parse_gcode_header
+from app.gcode_meta import _MM_TO_GRAMS, extract_gcode_meta, map_moonraker_meta, parse_custom_meta, parse_gcode_header
+from tests.route_fakes import FakeMoonraker
 
 
 def test_parse_custom_meta_basic():
@@ -207,3 +208,24 @@ def test_map_moonraker_meta_filament_weight_total_is_already_grams():
 def test_map_moonraker_meta_prefers_the_length_over_the_weight():
     result = map_moonraker_meta({"filament_total": 12215.1, "filament_weight_total": 25.0})
     assert result["filament_weight_g"] == round(12215.1 * _MM_TO_GRAMS, 2)
+
+
+async def test_extracting_meta_lets_a_custom_comment_win_over_the_header_and_the_printer():
+    printer = FakeMoonraker()
+    printer.metadata = {"layer_height": 0.3, "slicer": "FromPrinter", "layer_count": 7}
+    printer.gcode = b";Layer height: 0.2\n; meta:slicer=FromComment\n"
+    meta = await extract_gcode_meta("a.gcode", moonraker=printer)
+    assert (meta["layer_height"], meta["slicer"], meta["layer_count"]) == (0.2, "FromComment", 7)
+
+
+async def test_extracting_meta_keeps_the_header_when_the_printer_metadata_fails():
+    printer = FakeMoonraker()
+    printer.failure = RuntimeError("down")
+    printer.gcode = b";Layer height: 0.2\n"
+    assert (await extract_gcode_meta("a.gcode", moonraker=printer))["layer_height"] == 0.2
+
+
+async def test_extracting_meta_is_empty_when_the_printer_answers_nothing():
+    printer = FakeMoonraker()
+    printer.failure = RuntimeError("down")
+    assert await extract_gcode_meta("a.gcode", moonraker=printer) == {}
