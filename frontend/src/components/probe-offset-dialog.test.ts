@@ -27,6 +27,8 @@ interface Setup {
   probing?: ControlStatus
   pending?: PendingConfig
   failWith?: Error
+  /** the status read fails from this read on (1 is the first) */
+  failStatusFromRead?: number
 }
 
 afterEach(() => {
@@ -47,7 +49,12 @@ async function mount(setup: Setup = {}) {
   const calls: string[] = []
   let current = setup.status ?? COOL_AND_HOMED
   const dialog = document.createElement('probe-offset-dialog') as ProbeOffsetDialog
-  dialog.loadStatus = async () => current
+  let reads = 0
+  dialog.loadStatus = async () => {
+    reads += 1
+    if (setup.failStatusFromRead !== undefined && reads >= setup.failStatusFromRead) throw new Error('offline')
+    return current
+  }
   dialog.loadProbeOffset = async () => PROBE
   dialog.loadPending = async () => setup.pending ?? MEASURED
   dialog.send = async (route, body) => {
@@ -204,5 +211,24 @@ describe('the probe offset dialog, with a babystep', () => {
   it('offers no babystep to apply when there is none', async () => {
     const { dialog } = await mount({ status: { ...COOL_AND_HOMED, z_offset: 0 } })
     expect(() => findButton(dialog, 'Apply the babystep to the probe offset')).toThrow()
+  })
+})
+
+describe('the probe offset dialog, when the status cannot be read', () => {
+  it('leaves the starting phase and can be cancelled when the wait for the probe fails', async () => {
+    const { dialog, calls } = await mount({ failStatusFromRead: 2 })
+    await press(dialog, 'Start calibration')
+    expect(dialog.textContent).toContain('Could not read the printer')
+    expect(findButton(dialog, 'Cancel').disabled).toBe(false)
+    await press(dialog, 'Cancel')
+    expect(calls).toEqual(['close'])
+  })
+
+  it('says so and keeps measuring when the read after a move fails', async () => {
+    const { dialog } = await mount({ failStatusFromRead: 3 })
+    await press(dialog, 'Start calibration')
+    await press(dialog, 'Lower 0.1 mm')
+    expect(dialog.textContent).toContain('Could not read the printer')
+    expect(findButton(dialog, 'Accept this height')).toBeTruthy()
   })
 })
