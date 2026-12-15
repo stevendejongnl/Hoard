@@ -33,8 +33,8 @@ ROUTES_THAT_IMPORT_THE_DATABASE_MODULE = {
     "search.py",
     "spools.py",
 }
-ROUTES_THAT_IMPORT_A_SQL_DRIVER = {"spools.py"}
-ROUTES_THAT_OPEN_A_CONNECTION = {"projects.py"}
+ROUTES_THAT_IMPORT_A_SQL_DRIVER: set[str] = set()
+ROUTES_THAT_OPEN_A_CONNECTION: set[str] = set()
 
 
 def parse_module(path: Path) -> ast.Module:
