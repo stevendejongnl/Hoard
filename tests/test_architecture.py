@@ -1,0 +1,115 @@
+"""The import rules of the layers, checked on the syntax tree of every module under app/.
+
+A rule lists the violations that exist today as an allowlist. The allowlist can only shrink: a module that no
+longer breaks a rule must leave the list, and a new violation fails the test.
+"""
+
+import ast
+from pathlib import Path
+
+APP_DIRECTORY = Path(__file__).resolve().parent.parent / "app"
+
+# Modules with the rules of the domain only: no web framework, no HTTP client, no database driver, no routes.
+PURE_MODULES = (
+    "frame_rate",
+    "gcode_meta",
+    "power_sequence",
+    "print_progress",
+    "probe_offset",
+    "switches",
+    "threshold_tuning",
+)
+FORBIDDEN_FOR_PURE_MODULES = ("fastapi", "httpx", "aiosqlite", "app.routes")
+SQL_DRIVERS = ("aiosqlite", "sqlite3")
+
+# The route modules that still import the database module (for a type), or a SQL driver, or open a connection.
+ROUTES_THAT_IMPORT_THE_DATABASE_MODULE = {
+    "dependencies.py",
+    "history.py",
+    "predict.py",
+    "prints.py",
+    "projects.py",
+    "search.py",
+    "spools.py",
+}
+ROUTES_THAT_IMPORT_A_SQL_DRIVER = {"spools.py"}
+ROUTES_THAT_OPEN_A_CONNECTION = {"projects.py"}
+
+
+def parse_module(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(), filename=str(path))
+
+
+def imported_names(tree: ast.AST) -> set[str]:
+    """Every module a file imports, as dotted names. `from app import db` counts as `app` and `app.db`."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        if isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return names
+
+
+def is_inside(name: str, package: str) -> bool:
+    return name == package or name.startswith(f"{package}.")
+
+
+def imports_any(tree: ast.AST, packages: tuple[str, ...]) -> bool:
+    return any(is_inside(name, package) for name in imported_names(tree) for package in packages)
+
+
+def opens_a_connection(tree: ast.AST) -> bool:
+    return any(isinstance(node, ast.Attribute) and node.attr == "open_connection" for node in ast.walk(tree))
+
+
+def route_files() -> list[Path]:
+    return sorted((APP_DIRECTORY / "routes").glob("*.py"))
+
+
+def route_names_that(rule) -> set[str]:
+    return {path.name for path in route_files() if rule(parse_module(path))}
+
+
+def pure_module_violations() -> dict[str, bool]:
+    return {
+        name: imports_any(parse_module(APP_DIRECTORY / f"{name}.py"), FORBIDDEN_FOR_PURE_MODULES)
+        for name in PURE_MODULES
+    }
+
+
+def test_the_rules_see_an_import_in_source_text():
+    tree = ast.parse("import httpx\nfrom app import db\nfrom app.routes.spools import router\n")
+    assert imports_any(tree, ("httpx",))
+    assert imports_any(tree, ("app.db",))
+    assert imports_any(tree, ("app.routes",))
+    assert not imports_any(tree, ("fastapi",))
+
+
+def test_the_rules_see_an_open_connection_in_source_text():
+    assert opens_a_connection(ast.parse("async with database.open_connection() as connection: ..."))
+    assert not opens_a_connection(ast.parse("await database.list_spools()"))
+
+
+def test_the_pure_modules_exist():
+    assert [name for name in PURE_MODULES if not (APP_DIRECTORY / f"{name}.py").exists()] == []
+
+
+def test_a_pure_module_imports_no_framework_client_driver_or_route():
+    assert [name for name, violates in pure_module_violations().items() if violates] == []
+
+
+def test_a_route_imports_the_database_module_only_where_it_is_allowed():
+    found = route_names_that(lambda tree: imports_any(tree, ("app.db",)))
+    assert found == ROUTES_THAT_IMPORT_THE_DATABASE_MODULE
+
+
+def test_a_route_imports_a_sql_driver_only_where_it_is_allowed():
+    found = route_names_that(lambda tree: imports_any(tree, SQL_DRIVERS))
+    assert found == ROUTES_THAT_IMPORT_A_SQL_DRIVER
+
+
+def test_a_route_opens_a_database_connection_only_where_it_is_allowed():
+    found = route_names_that(opens_a_connection)
+    assert found == ROUTES_THAT_OPEN_A_CONNECTION
