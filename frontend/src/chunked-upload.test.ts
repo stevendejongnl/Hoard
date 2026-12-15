@@ -128,6 +128,21 @@ describe('uploading in parts', () => {
     expect(recorded.filter((request) => request.method === 'POST')).toHaveLength(4)
   })
 
+  it('shows the message of the server when a part fails', async () => {
+    const { send } = createServer(2, [1, 2, 3])
+    await expect(
+      uploadInParts(fileOf('AAAABB'), { chunkBytes: 4, send, makeUploadId: fixedId, wait: noWait }),
+    ).rejects.toThrow('Part 1 of 2 failed: 502 broken')
+  })
+
+  it('still names the status when the answer of a failed part has no message', async () => {
+    const send = async (path: string) =>
+      path.includes('cancel') ? new Response('{}') : new Response('gateway down', { status: 504 })
+    await expect(
+      uploadInParts(fileOf('AAAABB'), { chunkBytes: 4, send, makeUploadId: fixedId, wait: noWait }),
+    ).rejects.toThrow('Part 1 of 2 failed: 504')
+  })
+
   it('still reports the failure of the part when the cancel fails too', async () => {
     const { send } = createServer(2, [1, 2, 3], true)
     await expect(
