@@ -100,7 +100,12 @@ async def test_a_filename_with_a_path_or_a_leading_dot_is_a_400(client: AsyncCli
 
 async def test_only_gcode_files_are_accepted(client: AsyncClient):
     response = await send_chunk(client, b"x", index=0, total=1, filename="part.stl")
-    assert (response.status_code, response.json()["detail"]) == (400, "Only .gcode files are allowed")
+    assert (response.status_code, response.json()["detail"]) == (400, "Only .gcode and .g files are allowed")
+
+
+async def test_a_file_that_ends_in_dot_g_is_accepted_like_in_the_file_browser(client: AsyncClient):
+    response = await send_chunk(client, b"x", index=0, total=1, filename="part.g")
+    assert response.status_code == 200
 
 
 @pytest.mark.parametrize("total", [0, 51])
