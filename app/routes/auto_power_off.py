@@ -3,7 +3,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.auto_power_off import MAX_IDLE_MINUTES, InvalidAutoPowerOffSettingsError, build_auto_power_off_settings
+from app.auto_power_off import (
+    MAX_IDLE_MINUTES,
+    AutoPowerOffSettings,
+    InvalidAutoPowerOffSettingsError,
+    build_auto_power_off_settings,
+)
 from app.routes.dependencies import AutoPowerOffControl, Database
 
 router = APIRouter(prefix="/api/control/auto-power-off", tags=["control"])
@@ -11,15 +16,23 @@ router = APIRouter(prefix="/api/control/auto-power-off", tags=["control"])
 
 class SettingsChange(BaseModel):
     enabled: bool | None = None
-    idle_minutes: int | None = None
+    idle_minutes: int | None = Field(default=None, ge=1, le=MAX_IDLE_MINUTES)
 
 
 class Postponement(BaseModel):
     minutes: int = Field(ge=1, le=MAX_IDLE_MINUTES)
 
 
+def read_stored_settings(stored: dict[str, Any]) -> AutoPowerOffSettings:
+    """The stored settings, or the defaults when what is stored makes no sense."""
+    try:
+        return build_auto_power_off_settings(stored)
+    except InvalidAutoPowerOffSettingsError:
+        return AutoPowerOffSettings()
+
+
 async def _show(database: Database, auto_power_off: AutoPowerOffControl) -> dict[str, Any]:
-    settings = build_auto_power_off_settings(await database.get_auto_power_off_settings())
+    settings = read_stored_settings(await database.get_auto_power_off_settings())
     return {
         "enabled": settings.enabled,
         "idle_minutes": settings.idle_minutes,

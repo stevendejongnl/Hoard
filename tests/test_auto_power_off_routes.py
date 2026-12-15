@@ -58,7 +58,7 @@ async def test_the_idle_time_and_the_switch_are_changed_and_kept(client: AsyncCl
 async def test_an_idle_time_that_makes_no_sense_is_a_422_with_the_reason(client: AsyncClient, auto_power_off):
     response = await client.put("/api/control/auto-power-off", json={"idle_minutes": 0})
     assert response.status_code == 422
-    assert "greater than or equal to 1" in str(response.json())
+    assert "at least 1" in str(response.json())
 
 
 async def test_postponing_moves_the_time_of_the_power_off_by_the_given_minutes(
@@ -97,7 +97,9 @@ async def test_an_idle_time_of_more_than_a_day_is_a_422(client: AsyncClient, aut
 
 
 def test_the_schema_of_the_change_carries_the_limits_of_the_idle_time():
-    schema = app.openapi()["components"]["schemas"]["SettingsChange"]["properties"]["idle_minutes"]
+    schema = app.openapi()["components"]["schemas"]["app__routes__auto_power_off__SettingsChange"]["properties"][
+        "idle_minutes"
+    ]
     limits = {(option.get("minimum"), option.get("maximum")) for option in schema["anyOf"]}
     assert (1, 1440) in limits
 
