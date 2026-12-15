@@ -46,6 +46,8 @@ def test_a_manifest_lists_each_image_with_its_tier():
         {"images": [{"tier": "obvious"}]},
         {"images": [{"file": "a.jpg"}]},
         {"images": [{"file": "a.jpg", "tier": "very-hard"}]},
+        {"images": [{"file": 7, "tier": "obvious"}]},
+        {"images": [{"file": "", "tier": "obvious"}]},
     ],
 )
 def test_a_manifest_that_makes_no_sense_is_refused(data: dict[str, Any]):
@@ -66,6 +68,12 @@ async def test_every_image_is_judged_from_its_address_under_the_base():
     results = await evaluate(detector, images, "http://images:8099/")
     assert detector.asked == ["http://images:8099/a.jpg", "http://images:8099/b.jpg"]
     assert [result.score for result in results] == [0.9, 0.1]
+
+
+async def test_a_file_name_with_a_space_or_a_hash_is_quoted_in_the_address():
+    detector = FakeDetector({"a%20b%231.jpg": 0.4})
+    await evaluate(detector, [LabelledImage("a b#1.jpg", "good")], "http://images:8099")
+    assert detector.asked == ["http://images:8099/a%20b%231.jpg"]
 
 
 async def test_an_image_without_detections_scores_zero():
