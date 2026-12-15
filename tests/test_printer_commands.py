@@ -416,6 +416,21 @@ async def test_the_status_is_a_502_when_the_printer_does_not_answer(client: Asyn
     assert (response.status_code, response.json()["detail"]) == (502, "offline")
 
 
+async def test_the_status_of_a_printer_without_a_heater_bed_is_a_502_that_names_it(client: AsyncClient, monkeypatch):
+    partial = {"status": {key: value for key, value in STATUS_OBJECTS["status"].items() if key != "heater_bed"}}
+    moonraker = FakeMoonraker({STATE_PATH: partial, "/printer/objects/list": STATUS_LIST})
+    install_fakes(monkeypatch, moonraker=moonraker)
+    response = await client.get("/api/control/status")
+    assert (response.status_code, response.json()["detail"]) == (502, "The printer did not report heater_bed.")
+
+
+async def test_a_print_state_that_the_printer_leaves_out_is_a_502_and_not_a_crash(client: AsyncClient, monkeypatch):
+    moonraker = FakeMoonraker({STATE_PATH: {"status": {}}})
+    install_fakes(monkeypatch, moonraker=moonraker)
+    response = await client.get("/api/control/lock")
+    assert (response.status_code, response.json()["detail"]) == (502, "The printer did not report print_stats.")
+
+
 async def test_a_named_fan_is_set_with_its_name(client: AsyncClient, monkeypatch):
     response, moonraker = await command(client, monkeypatch, "standby", "fan", {"percent": 40, "name": "aux"})
     assert response.status_code == 200
