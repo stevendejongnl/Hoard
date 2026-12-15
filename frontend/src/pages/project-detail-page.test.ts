@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import './project-detail-page'
 import type { ProjectDetailPage } from './project-detail-page'
+import { HttpError } from '../api'
 import type { Project, ProjectLink } from '../types'
 
 function createProject(overrides: Partial<Project>): Project {
@@ -43,7 +44,7 @@ class FakeProjectApi {
   readProjectIdentifier = () => 7
 
   loadProject = async () => {
-    if (this.loadFails) throw new Error('404 Not Found')
+    if (this.loadFails) throw new HttpError(404, 'Not Found')
     return this.project
   }
 
@@ -89,7 +90,9 @@ async function mountPage(api: FakeProjectApi): Promise<ProjectDetailPage> {
   page.navigate = api.navigate
   document.body.appendChild(page)
   mountedPages.push(page)
-  await vi.waitFor(() => expect(page.querySelector('.project-heading, .project-missing')).not.toBeNull())
+  await vi.waitFor(() =>
+    expect(page.querySelector('.project-heading, .project-missing, .project-load-failure')).not.toBeNull(),
+  )
   return page
 }
 
@@ -256,6 +259,76 @@ describe('project-detail-page', () => {
       await vi.waitFor(() => expect(api.removedLinks).toEqual([[1, false]]))
       await page.updateComplete
       expect(page.querySelector('.project-cover')).not.toBeNull()
+    })
+  })
+
+  describe('when a request fails', () => {
+    const offline = async (): Promise<never> => {
+      throw new Error('offline')
+    }
+    const readFailure = (page: ProjectDetailPage) => page.querySelector('.project-failure')?.textContent?.trim()
+
+    it('says the project could not be loaded, and not that it is gone, on a server error', async () => {
+      const api = new FakeProjectApi()
+      api.loadProject = async () => {
+        throw new HttpError(502, 'Bad Gateway')
+      }
+      const page = await mountPage(api)
+      expect(page.querySelector('.project-missing')).toBeNull()
+      expect(page.querySelector('.project-load-failure')).not.toBeNull()
+    })
+
+    it('says so when the delete fails, and stays on the page', async () => {
+      const api = new FakeProjectApi()
+      const page = await mountPage(api)
+      page.deleteProject = offline
+      ;(page.querySelector('.delete-project-button') as HTMLElement).click()
+      await vi.waitFor(() => expect(readFailure(page)).toBe('That did not work. Try again.'))
+      expect(api.visitedPaths).toEqual([])
+    })
+
+    it('says so when adding a link fails', async () => {
+      const api = new FakeProjectApi()
+      api.textAnswers = ['https://example.com/part']
+      const page = await mountPage(api)
+      page.addLink = offline
+      ;(page.querySelector('.add-link-button') as HTMLElement).click()
+      await vi.waitFor(() => expect(readFailure(page)).toBe('That did not work. Try again.'))
+      expect(page.querySelectorAll('.link-row')).toHaveLength(0)
+    })
+
+    it('says so when removing a link fails, and keeps the link', async () => {
+      const api = new FakeProjectApi()
+      api.project = createProject({ links: [createLink(1, 'https://a.example/')] })
+      const page = await mountPage(api)
+      page.removeLink = offline
+      ;(page.querySelector('.link-remove') as HTMLElement).click()
+      await vi.waitFor(() => expect(readFailure(page)).toBe('That did not work. Try again.'))
+      expect(page.querySelectorAll('.link-row')).toHaveLength(1)
+    })
+
+    it('says so when the reload after a print change fails', async () => {
+      const api = new FakeProjectApi()
+      const page = await mountPage(api)
+      page.loadProject = offline
+      page.querySelector('project-prints-panel')?.dispatchEvent(new CustomEvent('prints-changed', { bubbles: true }))
+      await vi.waitFor(() => expect(readFailure(page)).toBe('That did not work. Try again.'))
+      expect(page.querySelector('.project-heading')).not.toBeNull()
+    })
+
+    it('keeps notes that changed while a link was being removed', async () => {
+      const api = new FakeProjectApi()
+      api.project = createProject({ links: [createLink(1, 'https://a.example/')] })
+      const page = await mountPage(api)
+      let finish: () => void = () => undefined
+      page.removeLink = () => new Promise((resolve) => void (finish = () => resolve(undefined)))
+      ;(page.querySelector('.link-remove') as HTMLElement).click()
+      page
+        .querySelector('markdown-editor')
+        ?.dispatchEvent(new CustomEvent('notes-changed', { detail: { value: 'edited meanwhile' }, bubbles: true }))
+      finish()
+      await vi.waitFor(() => expect(page.querySelectorAll('.link-row')).toHaveLength(0))
+      expect((page.querySelector('markdown-editor') as unknown as { value: string }).value).toBe('edited meanwhile')
     })
   })
 })
