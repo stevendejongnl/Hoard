@@ -9,10 +9,15 @@ export function findRequiredSwitch(
   return switches.find((candidate) => candidate.key === item.requires)
 }
 
-/** Every switch that needs this one, directly or through others, the deepest first. */
-export function findDependentSwitches(switches: HomeAssistantSwitch[], key: string): HomeAssistantSwitch[] {
-  const children = switches.filter((candidate) => candidate.requires === key)
-  return children.flatMap((child) => [...findDependentSwitches(switches, child.key), child])
+/** Every switch that needs this one, directly or through others, the deepest first. A circle is followed once. */
+export function findDependentSwitches(
+  switches: HomeAssistantSwitch[],
+  key: string,
+  visitedKeys: Set<string> = new Set([key]),
+): HomeAssistantSwitch[] {
+  const children = switches.filter((candidate) => candidate.requires === key && !visitedKeys.has(candidate.key))
+  children.forEach((child) => visitedKeys.add(child.key))
+  return children.flatMap((child) => [...findDependentSwitches(switches, child.key, visitedKeys), child])
 }
 
 /** "A", "A and B", "A, B and C". */
