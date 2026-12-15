@@ -5,10 +5,10 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, HTTPException, Response
 
-from app.config import settings
+from app.config import Settings
 from app.home_assistant import get_printer_switch_state
 from app.moonraker import MoonrakerClient
-from app.routes.dependencies import HomeAssistant, HttpClientFactory, Moonraker, PrinterPowerControl
+from app.routes.dependencies import AppSettings, HomeAssistant, HttpClientFactory, Moonraker, PrinterPowerControl
 from app.routes.printer_failure import explain_failure
 from app.switches import SwitchDefinition, configured_switches, find_dependents, find_printer_switch, find_switch
 
@@ -17,17 +17,17 @@ router = APIRouter(prefix="/api/control", tags=["control"])
 CreateClient = Callable[..., httpx.AsyncClient]
 
 
-def _ha_headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {settings.ha_token}"}
+def _ha_headers(app_settings: Settings) -> dict[str, str]:
+    return {"Authorization": f"Bearer {app_settings.ha_token}"}
 
 
 async def _ha_service(
-    domain: str, service: str, entity_id: str, create_client: CreateClient = httpx.AsyncClient
+    domain: str, service: str, entity_id: str, create_client: CreateClient, app_settings: Settings
 ) -> None:
     async with create_client() as client:
         response = await client.post(
-            f"{settings.ha_url}/api/services/{domain}/{service}",
-            headers=_ha_headers(),
+            f"{app_settings.ha_url}/api/services/{domain}/{service}",
+            headers=_ha_headers(app_settings),
             json={"entity_id": entity_id},
             timeout=10,
         )
@@ -54,57 +54,64 @@ def describe_switch(definition: SwitchDefinition, state: str) -> dict:
 
 
 @router.get("/switches")
-async def list_switches(home_assistant: HomeAssistant) -> list[dict]:
-    definitions = configured_switches()
+async def list_switches(home_assistant: HomeAssistant, app_settings: AppSettings) -> list[dict]:
+    definitions = configured_switches(app_settings)
     states = await asyncio.gather(
         *(read_switch_state(home_assistant, definition.entity_id) for definition in definitions)
     )
     return [describe_switch(definition, state) for definition, state in zip(definitions, states, strict=True)]
 
 
-def find_switch_or_404(key: str) -> SwitchDefinition:
-    definition = find_switch(key)
+def find_switch_or_404(key: str, app_settings: Settings) -> SwitchDefinition:
+    definition = find_switch(key, app_settings)
     if definition is None:
         raise HTTPException(404, "Switch not found")
     return definition
 
 
-async def refuse_without_required_switch(definition: SwitchDefinition, home_assistant: HomeAssistant) -> None:
-    required = find_switch(definition.requires) if definition.requires else None
+async def refuse_without_required_switch(
+    definition: SwitchDefinition, home_assistant: HomeAssistant, app_settings: Settings
+) -> None:
+    required = find_switch(definition.requires, app_settings) if definition.requires else None
     if required is None:
         return
     if await read_switch_state(home_assistant, required.entity_id) != "on":
         raise HTTPException(409, f"Needs {required.label}")
 
 
-async def call_switch_service(create_client: CreateClient, definition: SwitchDefinition, service: str) -> None:
+async def call_switch_service(
+    create_client: CreateClient, definition: SwitchDefinition, service: str, app_settings: Settings
+) -> None:
     try:
-        await _ha_service("homeassistant", service, definition.entity_id, create_client)
+        await _ha_service("homeassistant", service, definition.entity_id, create_client, app_settings)
     except Exception as exc:
         raise HTTPException(502, str(exc)) from exc
 
 
 async def turn_switch_on(
-    definition: SwitchDefinition, create_client: CreateClient, home_assistant: HomeAssistant
+    definition: SwitchDefinition, create_client: CreateClient, home_assistant: HomeAssistant, app_settings: Settings
 ) -> dict:
-    await refuse_without_required_switch(definition, home_assistant)
-    await call_switch_service(create_client, definition, "turn_on")
+    await refuse_without_required_switch(definition, home_assistant, app_settings)
+    await call_switch_service(create_client, definition, "turn_on", app_settings)
     return {"state": "on"}
 
 
 async def find_dependents_that_are_on(
-    definition: SwitchDefinition, home_assistant: HomeAssistant
+    definition: SwitchDefinition, home_assistant: HomeAssistant, app_settings: Settings
 ) -> list[SwitchDefinition]:
-    dependents = find_dependents(configured_switches(), definition.key)
+    dependents = find_dependents(configured_switches(app_settings), definition.key)
     states = await asyncio.gather(*(read_switch_state(home_assistant, item.entity_id) for item in dependents))
     return [item for item, state in zip(dependents, states, strict=True) if state == "on"]
 
 
 async def cut_switch_power(
-    definition: SwitchDefinition, create_client: CreateClient, printer_power: PrinterPowerControl
+    definition: SwitchDefinition,
+    create_client: CreateClient,
+    printer_power: PrinterPowerControl,
+    app_settings: Settings,
 ) -> None:
     """A printer switch that went off is noted at once, so a later failure leaves no unexpected fault."""
-    await call_switch_service(create_client, definition, "turn_off")
+    await call_switch_service(create_client, definition, "turn_off", app_settings)
     if definition.is_printer:
         printer_power.note_power_cut()
 
@@ -114,45 +121,59 @@ async def turn_switch_off(
     create_client: CreateClient,
     home_assistant: HomeAssistant,
     printer_power: PrinterPowerControl,
+    app_settings: Settings,
 ) -> dict:
     """What needs this switch goes off first; one that does not stops the switch from going off."""
-    dependents = await find_dependents_that_are_on(definition, home_assistant)
+    dependents = await find_dependents_that_are_on(definition, home_assistant, app_settings)
     for dependent in dependents:
-        await cut_switch_power(dependent, create_client, printer_power)
-    await cut_switch_power(definition, create_client, printer_power)
+        await cut_switch_power(dependent, create_client, printer_power, app_settings)
+    await cut_switch_power(definition, create_client, printer_power, app_settings)
     return {"state": "off", "also_off": [dependent.key for dependent in dependents]}
 
 
 @router.post("/switches/{key}/on")
-async def switch_on(key: str, create_client: HttpClientFactory, home_assistant: HomeAssistant) -> dict:
-    return await turn_switch_on(find_switch_or_404(key), create_client, home_assistant)
+async def switch_on(
+    key: str, create_client: HttpClientFactory, home_assistant: HomeAssistant, app_settings: AppSettings
+) -> dict:
+    return await turn_switch_on(find_switch_or_404(key, app_settings), create_client, home_assistant, app_settings)
 
 
 @router.post("/switches/{key}/off")
 async def switch_off(
-    key: str, create_client: HttpClientFactory, home_assistant: HomeAssistant, printer_power: PrinterPowerControl
+    key: str,
+    create_client: HttpClientFactory,
+    home_assistant: HomeAssistant,
+    printer_power: PrinterPowerControl,
+    app_settings: AppSettings,
 ) -> dict:
-    return await turn_switch_off(find_switch_or_404(key), create_client, home_assistant, printer_power)
+    return await turn_switch_off(
+        find_switch_or_404(key, app_settings), create_client, home_assistant, printer_power, app_settings
+    )
 
 
 @router.get("/power")
-async def power_state(create_client: HttpClientFactory) -> dict:
+async def power_state(create_client: HttpClientFactory, app_settings: AppSettings) -> dict:
     try:
-        return {"state": await get_printer_switch_state(create_client)}
+        return {"state": await get_printer_switch_state(create_client, app_settings)}
     except Exception as exc:
         raise HTTPException(502, str(exc)) from exc
 
 
 @router.post("/power/on")
-async def power_on(create_client: HttpClientFactory, home_assistant: HomeAssistant) -> dict:
-    return await turn_switch_on(find_printer_switch(), create_client, home_assistant)
+async def power_on(create_client: HttpClientFactory, home_assistant: HomeAssistant, app_settings: AppSettings) -> dict:
+    return await turn_switch_on(find_printer_switch(app_settings), create_client, home_assistant, app_settings)
 
 
 @router.post("/power/off")
 async def power_off(
-    create_client: HttpClientFactory, home_assistant: HomeAssistant, printer_power: PrinterPowerControl
+    create_client: HttpClientFactory,
+    home_assistant: HomeAssistant,
+    printer_power: PrinterPowerControl,
+    app_settings: AppSettings,
 ) -> dict:
-    return await turn_switch_off(find_printer_switch(), create_client, home_assistant, printer_power)
+    return await turn_switch_off(
+        find_printer_switch(app_settings), create_client, home_assistant, printer_power, app_settings
+    )
 
 
 async def _command_printer(moonraker: MoonrakerClient, path: str, answer: dict | None = None, **data: str) -> dict:
@@ -243,13 +264,16 @@ async def cancel_print(moonraker: Moonraker) -> dict:
 
 
 async def power_on_for_print(
-    create_client: CreateClient, home_assistant: HomeAssistant, printer_power: PrinterPowerControl
+    create_client: CreateClient,
+    home_assistant: HomeAssistant,
+    printer_power: PrinterPowerControl,
+    app_settings: Settings,
 ) -> None:
     """A printer that is off is switched on first, and the print waits until Klipper is ready."""
-    printer = find_printer_switch()
+    printer = find_printer_switch(app_settings)
     if await read_switch_state(home_assistant, printer.entity_id) != "off":
         return
-    await turn_switch_on(printer, create_client, home_assistant)
+    await turn_switch_on(printer, create_client, home_assistant, app_settings)
     if not await printer_power.wait_until_ready():
         raise HTTPException(502, "The printer was switched on, but Klipper did not get ready: try again in a minute")
 
@@ -261,8 +285,9 @@ async def start_print(
     create_client: HttpClientFactory,
     home_assistant: HomeAssistant,
     printer_power: PrinterPowerControl,
+    app_settings: AppSettings,
 ) -> dict:
-    await power_on_for_print(create_client, home_assistant, printer_power)
+    await power_on_for_print(create_client, home_assistant, printer_power, app_settings)
     return await _command_printer(
         moonraker, "/printer/print/start", {"ok": True, "filename": filename}, filename=filename
     )

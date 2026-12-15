@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Any
 
-from app.config import settings
+from app.config import Settings, settings
 
 log = logging.getLogger(__name__)
 
@@ -204,16 +204,16 @@ def read_switch_definitions(text: str, printer_entity_id: str) -> list[SwitchDef
     return break_circles(linked)
 
 
-def configured_switches() -> list[SwitchDefinition]:
-    return read_switch_definitions(settings.ha_switches, settings.ha_power_switch)
+def configured_switches(app_settings: Settings = settings) -> list[SwitchDefinition]:
+    return read_switch_definitions(app_settings.ha_switches, app_settings.ha_power_switch)
 
 
-def find_switch(key: str) -> SwitchDefinition | None:
-    return next((definition for definition in configured_switches() if definition.key == key), None)
+def find_switch(key: str, app_settings: Settings = settings) -> SwitchDefinition | None:
+    return next((definition for definition in configured_switches(app_settings) if definition.key == key), None)
 
 
-def find_printer_switch() -> SwitchDefinition:
-    return next(definition for definition in configured_switches() if definition.is_printer)
+def find_printer_switch(app_settings: Settings = settings) -> SwitchDefinition:
+    return next(definition for definition in configured_switches(app_settings) if definition.is_printer)
 
 
 def find_dependents(definitions: list[SwitchDefinition], key: str) -> list[SwitchDefinition]:

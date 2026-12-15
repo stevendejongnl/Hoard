@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import websockets
 
-from app.config import settings
+from app.config import Settings, settings
 from app.influx import influx
 
 log = logging.getLogger(__name__)
@@ -18,11 +18,15 @@ def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {settings.ha_token}"}
 
 
-async def get_printer_switch_state(create_client: Callable[..., Any] = httpx.AsyncClient) -> str:
+async def get_printer_switch_state(
+    create_client: Callable[..., Any] = httpx.AsyncClient, app_settings: Settings = settings
+) -> str:
     """The state of the printer's power switch: "on" or "off"."""
     async with create_client() as client:
         response = await client.get(
-            f"{settings.ha_url}/api/states/{settings.ha_power_switch}", headers=_headers(), timeout=10
+            f"{app_settings.ha_url}/api/states/{app_settings.ha_power_switch}",
+            headers={"Authorization": f"Bearer {app_settings.ha_token}"},
+            timeout=10,
         )
         response.raise_for_status()
         return response.json()["state"]

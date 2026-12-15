@@ -16,7 +16,7 @@ from fastapi import Depends
 from app import cache, home_assistant
 from app.auto_power_off import AutoPowerOff
 from app.auto_power_off_setup import auto_power_off
-from app.config import settings
+from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
 from app.db import Database as SqliteDatabase
 from app.db import default_database
@@ -28,6 +28,10 @@ from app.power_sequence import PowerSequence
 from app.power_sequence_setup import power_sequence
 from app.printer_power import PrinterPower, printer_power
 from app.routes.thumbnail_cache import ThumbnailCache, thumbnail_cache
+
+
+def provide_settings() -> Settings:
+    return settings
 
 
 def provide_moonraker() -> MoonrakerClient:
@@ -101,6 +105,7 @@ def provide_printer_client_factory(
     return moonraker.http_client
 
 
+AppSettings = Annotated[Settings, Depends(provide_settings)]
 Moonraker = Annotated[MoonrakerClient, Depends(provide_moonraker)]
 Influx = Annotated[InfluxClient, Depends(provide_influx)]
 HomeAssistant = Annotated[ModuleType, Depends(provide_home_assistant)]
