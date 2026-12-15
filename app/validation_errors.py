@@ -1,6 +1,8 @@
 """The text of a refused request: one sentence per problem, with the field and the limit, never the typed text."""
 
+import math
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
 from fastapi import Request
@@ -22,14 +24,21 @@ def name_field(location: tuple) -> str:
     return ".".join(str(part) for part in location if part not in LOCATION_PREFIXES)
 
 
+def format_number(value: int | float) -> str:
+    if isinstance(value, int) or not math.isfinite(value):
+        return str(value)
+    text = format(Decimal(repr(value)), "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def show_number(value: Any) -> str:
-    return f"{value:g}" if isinstance(value, int | float) and not isinstance(value, bool) else ""
+    return format_number(value) if isinstance(value, int | float) and not isinstance(value, bool) else ""
 
 
 def describe_range(field: str, error: dict) -> str:
     key, words = RANGE_CHECKS[error["type"]]
     got = show_number(error.get("input"))
-    return f"{field} must be {words} {error['ctx'][key]:g}" + (f" (got {got})" if got else "")
+    return f"{field} must be {words} {format_number(error['ctx'][key])}" + (f" (got {got})" if got else "")
 
 
 def describe_error(error: dict) -> str:
