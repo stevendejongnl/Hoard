@@ -2,7 +2,7 @@ import asyncio
 import logging
 import mimetypes
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -102,19 +102,37 @@ def _start_background_tasks() -> list[asyncio.Task]:
     if detection_monitor:
         cancellable_tasks.append(asyncio.create_task(detection_monitor.run()))
     # Full backfill on startup, then quick reconcile every 5 minutes
-    asyncio.create_task(recorder.startup_reconcile())
-    asyncio.create_task(recorder.periodic_reconcile())
-    asyncio.create_task(enrich_existing_links())
-    asyncio.create_task(_price_recorder_loop())
+    cancellable_tasks.extend(
+        [
+            asyncio.create_task(_run_logged("startup reconcile", recorder.startup_reconcile())),
+            asyncio.create_task(recorder.periodic_reconcile()),
+            asyncio.create_task(_run_logged("link enrichment", enrich_existing_links())),
+            asyncio.create_task(_price_recorder_loop()),
+        ]
+    )
     return cancellable_tasks
 
 
-async def _stop_background_tasks(cancellable_tasks: list[asyncio.Task]) -> None:
-    await moonraker.stop()
+async def _run_logged(name: str, work: Coroutine[Any, Any, Any]) -> None:
+    """Run a one-shot task so that its failure is logged and not lost."""
+    try:
+        await work
+    except Exception:
+        log.exception("background task %s failed", name)
+
+
+async def _stop_background_tasks(
+    cancellable_tasks: list[asyncio.Task],
+    stop_moonraker: Callable[[], Awaitable[None]] = moonraker.stop,
+    close_influx: Callable[[], None] = influx.close,
+    close_cache: Callable[[], Awaitable[None]] = cache.close,
+) -> None:
+    await stop_moonraker()
     for task in cancellable_tasks:
         task.cancel()
-    influx.close()
-    await cache.close()
+    await asyncio.gather(*cancellable_tasks, return_exceptions=True)
+    close_influx()
+    await close_cache()
 
 
 def create_lifespan(app_settings: Any = settings):
