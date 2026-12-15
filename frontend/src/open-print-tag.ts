@@ -118,7 +118,7 @@ function describeColorName(tag: OpenPrintTagData): string {
 
 function calculateCurrentWeight(initialWeight: number | null, consumedWeight: number | null): number | null {
   if (initialWeight === null) return null
-  return consumedWeight === null ? initialWeight : initialWeight - consumedWeight
+  return consumedWeight === null ? initialWeight : Math.max(0, initialWeight - consumedWeight)
 }
 
 export function createDraftFromOpenPrintTag(tag: OpenPrintTagData): SpoolTagDraft {
