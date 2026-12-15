@@ -105,7 +105,7 @@ async def test_the_power_coming_on_by_any_means_brings_klipper_back():
     power, klipper, _, _ = make_power([{"state": "shutdown"}, {"state": "ready"}])
     power.observe("off")
     power.observe("on")
-    assert await power._recovery is True
+    assert await power.finish_recovery() is True
     assert klipper.posted == ["/printer/firmware_restart"]
 
 
@@ -114,8 +114,7 @@ async def test_an_unreadable_poll_between_off_and_on_still_brings_klipper_back()
     power.observe("off")
     power.observe("unknown")
     power.observe("on")
-    assert power._recovery is not None
-    assert await power._recovery is True
+    assert await power.finish_recovery() is True
     assert klipper.posted == ["/printer/firmware_restart"]
 
 
@@ -123,14 +122,15 @@ async def test_a_switch_that_was_on_all_along_starts_no_recovery():
     power, klipper, _, _ = make_power([{"state": "ready"}])
     power.observe("on")
     power.observe("on")
-    assert power._recovery is None
+    assert await power.finish_recovery() is None
     assert klipper.posted == []
 
 
 async def test_a_switch_that_is_on_when_hoard_starts_starts_no_recovery():
-    power, _, _, _ = make_power([{"state": "ready"}])
+    power, klipper, _, _ = make_power([{"state": "shutdown"}])
     power.observe("on")
-    assert power._recovery is None
+    assert await power.finish_recovery() is None
+    assert klipper.posted == []
 
 
 def test_while_the_power_off_is_expected_the_klipper_and_board_faults_are_left_out():
