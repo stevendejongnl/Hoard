@@ -98,3 +98,13 @@ async def test_history_rejects_a_window_that_is_not_positive(client: AsyncClient
     use_store(FakeTemperatureStore(create_store(10)))
     response = await client.get("/api/temperatures/history?seconds=0")
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_history_keeps_the_newest_sample_when_the_window_is_not_a_multiple_of_the_interval(
+    client: AsyncClient, use_store
+):
+    use_store(FakeTemperatureStore(create_store(61)))
+    response = await client.get("/api/temperatures/history?seconds=10&interval=3")
+    ages = [sample["age_seconds"] for sample in response.json()["samples"]]
+    assert ages == [9, 6, 3, 0]

@@ -27,7 +27,8 @@ def pick_value(series: list[float], age_seconds: int, fallback: float = 0.0) -> 
 
 def list_ages(store: dict, window_seconds: int, interval_seconds: int) -> list[int]:
     sample_count = len(read_series(store, "extruder", "temperatures"))
-    return [age for age in range(window_seconds, -1, -interval_seconds) if age < sample_count]
+    ages = [age for age in range(0, window_seconds + 1, interval_seconds) if age < sample_count]
+    return ages[::-1]
 
 
 def create_sample(store: dict, age_seconds: int) -> dict:
