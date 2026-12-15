@@ -88,7 +88,10 @@ async def test_a_failing_printer_is_a_502_and_the_chunks_are_removed(
     moonraker.failure = RuntimeError("no space")
     install_fakes(provider_overrides, moonraker=moonraker)
     response = await send_chunk(client, b"AAA", index=0, total=1)
-    assert (response.status_code, response.json()["detail"]) == (502, "Assembly/upload failed: no space")
+    assert (response.status_code, response.json()["detail"]) == (
+        502,
+        "The printer did not accept the assembled upload. Try again.",
+    )
     assert not (chunk_directory / UPLOAD_ID).exists()
 
 

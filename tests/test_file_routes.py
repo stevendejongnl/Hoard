@@ -46,7 +46,10 @@ async def test_the_files_say_502_when_the_printer_fails(client: AsyncClient, pro
     moonraker.failure = RuntimeError("boom")
     install_fakes(provider_overrides, moonraker=moonraker)
     response = await client.get("/api/files")
-    assert (response.status_code, response.json()["detail"]) == (502, "Moonraker error: boom")
+    assert (response.status_code, response.json()["detail"]) == (
+        502,
+        "The printer could not list its files. Try again.",
+    )
 
 
 async def test_the_metadata_of_a_file_is_passed_on_or_a_502(client: AsyncClient, provider_overrides):
@@ -56,7 +59,10 @@ async def test_the_metadata_of_a_file_is_passed_on_or_a_502(client: AsyncClient,
     assert (await client.get("/api/files/metadata?filename=a.gcode")).json() == {"layer_count": 7}
     moonraker.failure = RuntimeError("boom")
     response = await client.get("/api/files/metadata?filename=a.gcode")
-    assert (response.status_code, response.json()["detail"]) == (502, "Moonraker error: boom")
+    assert (response.status_code, response.json()["detail"]) == (
+        502,
+        "The printer could not give the metadata of the file. Try again.",
+    )
 
 
 async def test_the_biggest_inline_thumbnail_is_served_and_cached(client: AsyncClient, provider_overrides):
@@ -102,7 +108,10 @@ async def test_a_thumbnail_error_of_the_printer_is_a_502(client: AsyncClient, pr
     moonraker.failure = RuntimeError("boom")
     install_fakes(provider_overrides, moonraker=moonraker)
     response = await client.get("/api/files/thumbnail?filename=a.gcode")
-    assert (response.status_code, response.json()["detail"]) == (502, "Thumbnail error: boom")
+    assert (response.status_code, response.json()["detail"]) == (
+        502,
+        "The printer could not give a thumbnail. Try again.",
+    )
 
 
 async def test_clearing_the_thumbnail_cache_for_one_file_or_all(client: AsyncClient, provider_overrides):
@@ -165,7 +174,7 @@ async def test_the_gcode_thumbnail_passes_on_another_status_of_the_printer_as_50
 
     install_fakes(provider_overrides, moonraker=Broken())
     response = await client.get("/api/files/thumbnail/from-gcode?filename=a.gcode")
-    assert (response.status_code, response.json()["detail"]) == (502, "Moonraker error 500")
+    assert (response.status_code, response.json()["detail"]) == (502, "The printer could not give the file. Try again.")
 
 
 async def test_the_gcode_thumbnail_is_a_502_when_the_printer_cannot_be_reached(client: AsyncClient, provider_overrides):
@@ -196,7 +205,7 @@ async def test_injecting_fails_with_502_without_the_gcode_and_422_for_a_broken_s
     install_fakes(provider_overrides, moonraker=moonraker)
     data = {"gcode_filename": "a.gcode"}
     missing = await client.post("/api/files/thumbnail/inject", files={"stl_file": ("t.stl", TRIANGLE)}, data=data)
-    assert (missing.status_code, missing.json()["detail"].startswith("Could not download gcode")) == (502, True)
+    assert (missing.status_code, missing.json()["detail"]) == (502, "The printer could not give the G-code. Try again.")
     moonraker.gcode = b"G28\n"
     broken = await client.post("/api/files/thumbnail/inject", files={"stl_file": ("t.stl", b"nonsense")}, data=data)
     assert (broken.status_code, broken.json()["detail"].startswith("STL render failed")) == (422, True)
@@ -213,7 +222,10 @@ async def test_injecting_fails_with_502_when_the_upload_fails(client: AsyncClien
     response = await client.post(
         "/api/files/thumbnail/inject", files={"stl_file": ("t.stl", TRIANGLE)}, data={"gcode_filename": "a.gcode"}
     )
-    assert (response.status_code, response.json()["detail"]) == (502, "Re-upload failed: full")
+    assert (response.status_code, response.json()["detail"]) == (
+        502,
+        "The printer did not accept the changed file. Try again.",
+    )
 
 
 async def test_a_file_is_uploaded_to_the_printer(client: AsyncClient, provider_overrides):
@@ -229,4 +241,7 @@ async def test_an_upload_the_printer_refuses_is_a_502(client: AsyncClient, provi
     moonraker.failure = RuntimeError("no space")
     install_fakes(provider_overrides, moonraker=moonraker)
     response = await client.post("/api/files/upload", files={"file": ("a.gcode", b"G28")})
-    assert (response.status_code, response.json()["detail"]) == (502, "Moonraker upload error: no space")
+    assert (response.status_code, response.json()["detail"]) == (
+        502,
+        "The printer did not accept the upload. Try again.",
+    )

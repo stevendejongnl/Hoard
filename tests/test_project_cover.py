@@ -179,3 +179,10 @@ async def test_deleting_a_project_removes_its_stored_cover(
     assert len(stored_covers(uploads_directory)) == 1
     await client.delete(f"/api/projects/{project_id}")
     assert stored_covers(uploads_directory) == []
+
+
+async def test_a_file_the_printer_cannot_give_says_so_without_the_cause(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=printer_with(None))
+    project_id = await create_project(client)
+    response = await client.post(f"/api/projects/{project_id}/files/import", json={"filename": "a.3mf"})
+    assert (response.status_code, response.json()["detail"]) == (502, "The printer could not give the file. Try again.")

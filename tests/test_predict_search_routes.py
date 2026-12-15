@@ -116,7 +116,10 @@ async def test_a_prediction_says_502_when_the_metadata_cannot_be_read(client: As
     moonraker.failure = RuntimeError("boom")
     install_fakes(provider_overrides, moonraker=moonraker, home_assistant=FakeHomeAssistant())
     response = await client.get("/api/predict?filename=a.gcode")
-    assert (response.status_code, response.json()["detail"]) == (502, "Moonraker metadata error")
+    assert (response.status_code, response.json()["detail"]) == (
+        502,
+        "The printer could not give the metadata of the file. Try again.",
+    )
 
 
 def history_of(*names: str) -> FakeMoonraker:
