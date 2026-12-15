@@ -11,6 +11,7 @@ class FakeKlipper:
     def __init__(self, answers: list[Any]) -> None:
         self.answers = list(answers)
         self.posted: list[str] = []
+        self.post_failures: list[Exception] = []
 
     async def get(self, path: str, **params: Any) -> Any:
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
@@ -20,6 +21,8 @@ class FakeKlipper:
 
     async def post(self, path: str, **data: Any) -> Any:
         self.posted.append(path)
+        if self.post_failures:
+            raise self.post_failures.pop(0)
         return {}
 
 
@@ -58,6 +61,13 @@ async def test_waiting_for_a_printer_that_just_got_power_restarts_the_firmware_o
     assert await power.wait_until_ready() is True
     assert klipper.posted == ["/printer/firmware_restart"]
     assert len(sleep.slept) == 4
+
+
+async def test_a_firmware_restart_that_fails_is_tried_again_on_the_next_attempt():
+    power, klipper, _, _ = make_power([{"state": "shutdown"}, {"state": "shutdown"}, {"state": "ready"}])
+    klipper.post_failures.append(ConnectionError("moonraker is still booting"))
+    assert await power.wait_until_ready() is True
+    assert klipper.posted == ["/printer/firmware_restart", "/printer/firmware_restart"]
 
 
 async def test_a_printer_that_never_gets_ready_gives_up():
