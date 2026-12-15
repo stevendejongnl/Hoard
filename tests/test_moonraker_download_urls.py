@@ -1,0 +1,46 @@
+import httpx
+import pytest
+
+from app.moonraker import MoonrakerClient
+
+
+def recording_client(requested: list[httpx.Request]) -> MoonrakerClient:
+    def answer(request: httpx.Request) -> httpx.Response:
+        requested.append(request)
+        return httpx.Response(200, content=b"data")
+
+    return MoonrakerClient(http_client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+
+
+async def test_a_hash_in_a_file_name_stays_in_the_path() -> None:
+    requested: list[httpx.Request] = []
+    await recording_client(requested).download_file("a b#1.gcode")
+    assert requested[0].url.raw_path == b"/server/files/gcodes/a%20b%231.gcode"
+
+
+async def test_a_question_mark_in_a_file_name_stays_in_the_path() -> None:
+    requested: list[httpx.Request] = []
+    await recording_client(requested).download_file_partial("x?y.gcode")
+    assert requested[0].url.raw_path == b"/server/files/gcodes/x%3Fy.gcode"
+
+
+async def test_a_sub_folder_keeps_its_slash() -> None:
+    requested: list[httpx.Request] = []
+    await recording_client(requested).download_file("folder/part.gcode")
+    assert requested[0].url.raw_path == b"/server/files/gcodes/folder/part.gcode"
+
+
+async def test_a_file_name_that_climbs_out_of_the_gcodes_folder_is_refused() -> None:
+    requested: list[httpx.Request] = []
+    with pytest.raises(ValueError):
+        await recording_client(requested).download_file("../../etc/x")
+    assert requested == []
+
+
+async def test_a_log_name_is_encoded_and_cannot_climb() -> None:
+    requested: list[httpx.Request] = []
+    client = recording_client(requested)
+    await client.download_log("klippy#1")
+    assert requested[0].url.raw_path == b"/server/files/logs/klippy%231.log"
+    with pytest.raises(ValueError):
+        await client.download_log("../x")
