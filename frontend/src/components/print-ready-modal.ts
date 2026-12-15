@@ -72,7 +72,7 @@ export class PrintReadyModal extends LitElement {
 
   private receive(payload: Payload): void {
     if (payload.type === 'power') this.receivePower(payload.data as Power)
-    if (payload.type === 'printer_state' && this.step === 'waiting-klippy') {
+    if (payload.type === 'printer_state' && this.isOpen && this.step === 'waiting-klippy') {
       if ((payload.data as { state: string }).state === 'standby') void this.start()
     }
   }
@@ -134,6 +134,7 @@ export class PrintReadyModal extends LitElement {
     this.stopRetrying = null
     this.isOpen = false
     this.isBusy = false
+    this.step = 'confirm'
   }
 
   private async start(): Promise<void> {
