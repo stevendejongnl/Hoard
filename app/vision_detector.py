@@ -5,6 +5,7 @@ The camera image leaves the network for this detector. The key is sent in a head
 
 import base64
 import json
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -45,6 +46,8 @@ def _read_probability(answer: dict[str, Any]) -> float:
     probability = _first_json_object(text)["failure_probability"]
     if isinstance(probability, bool) or not isinstance(probability, int | float):
         raise ValueError("The failure probability is not a number")
+    if not math.isfinite(probability):
+        raise ValueError("The failure probability is not a finite number")
     return min(1.0, max(0.0, float(probability)))
 
 
