@@ -89,3 +89,23 @@ async def test_a_notification_that_fails_does_not_stop_the_pause():
     notifier.failure = RuntimeError("push is down")
     await responder.respond(REPORT)
     assert printer.paused == 1
+
+
+async def test_the_print_is_paused_before_the_alert_is_saved():
+    calls: list[str] = []
+
+    class OrderedStore(FakeAlertStore):
+        async def save(self, report: FailureReport) -> int:
+            calls.append("save")
+            return 7
+
+    class OrderedPrinter(FakePrinter):
+        async def __call__(self) -> None:
+            calls.append("pause")
+
+    async def load_settings() -> DetectionSettings:
+        return replace(DetectionSettings(), action="pause")
+
+    responder = FailureResponder(OrderedStore(), FakeNotifier(), OrderedPrinter(), load_settings)
+    await responder.respond(REPORT)
+    assert calls == ["pause", "save"]
