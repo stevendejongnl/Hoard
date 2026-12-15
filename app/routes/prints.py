@@ -11,11 +11,10 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from app.config import settings
 from app.db import Database as SqliteDatabase
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
-from app.routes.dependencies import Cache, Database, GcodeMetaReader, Influx, Moonraker
+from app.routes.dependencies import Cache, Database, GcodeMetaReader, Influx, Moonraker, PhotosDirectory
 
 router = APIRouter(tags=["prints"])
 
@@ -32,12 +31,11 @@ def _is_single_path_part(value: str) -> bool:
     return value not in ("", ".", "..") and not any(character in value for character in "/\\\0")
 
 
-def _photos_dir(job_id: str) -> Path:
+def _photos_dir(photos_root: Path, job_id: str) -> Path:
     """Return (and create) the photo directory for a job."""
     if not _is_single_path_part(job_id):
         raise HTTPException(422, "Invalid job id")
-    data_dir = Path(settings.database_path).parent
-    photos_dir = data_dir / "photos" / job_id
+    photos_dir = photos_root / job_id
     photos_dir.mkdir(parents=True, exist_ok=True)
     return photos_dir
 
@@ -185,19 +183,21 @@ async def list_photos(job_id: str, database: Database) -> list[dict[str, Any]]:
 
 
 @router.post("/api/prints/{job_id}/photos")
-async def upload_photo(job_id: str, file: UploadFile, database: Database, cache: Cache) -> dict[str, Any]:
+async def upload_photo(
+    job_id: str, file: UploadFile, database: Database, cache: Cache, photos_root: PhotosDirectory
+) -> dict[str, Any]:
     safe_name = Path(file.filename or "photo.jpg").name
     filename = f"{int(time.time())}_{safe_name}"
-    (_photos_dir(job_id) / filename).write_bytes(await file.read())
+    (_photos_dir(photos_root, job_id) / filename).write_bytes(await file.read())
     result = await database.add_print_photo(job_id, filename, source="upload")
     await cache.invalidate(f"print:{job_id}")
     return result
 
 
-def _remove_photo_file(job_id: str, filename: str) -> None:
+def _remove_photo_file(photos_root: Path, job_id: str, filename: str) -> None:
     """Remove the file of a photo from the disk (best-effort)."""
     try:
-        file_path = _photos_dir(job_id) / filename
+        file_path = _photos_dir(photos_root, job_id) / filename
         if file_path.exists():
             file_path.unlink()
     except Exception as exc:
@@ -205,23 +205,24 @@ def _remove_photo_file(job_id: str, filename: str) -> None:
 
 
 @router.delete("/api/prints/{job_id}/photos/{photo_id}")
-async def delete_photo(job_id: str, photo_id: int, database: Database, cache: Cache) -> dict[str, Any]:
+async def delete_photo(
+    job_id: str, photo_id: int, database: Database, cache: Cache, photos_root: PhotosDirectory
+) -> dict[str, Any]:
     photos = await database.list_print_photos(job_id)
     photo = next((photo for photo in photos if photo["id"] == photo_id), None)
     if not photo:
         raise HTTPException(404, "Photo not found")
-    _remove_photo_file(job_id, photo["filename"])
+    _remove_photo_file(photos_root, job_id, photo["filename"])
     await database.delete_print_photo(photo_id)
     await cache.invalidate(f"print:{job_id}")
     return {"deleted": photo_id}
 
 
 @router.get("/api/photos/{job_id}/{filename}")
-async def serve_photo(job_id: str, filename: str) -> FileResponse:
+async def serve_photo(job_id: str, filename: str, photos_root: PhotosDirectory) -> FileResponse:
     if not (_is_single_path_part(job_id) and _is_single_path_part(filename)):
         raise HTTPException(404, "Photo not found")
-    data_dir = Path(settings.database_path).parent
-    file_path = data_dir / "photos" / job_id / filename
+    file_path = photos_root / job_id / filename
     if not file_path.exists():
         raise HTTPException(404, "Photo not found")
     return FileResponse(str(file_path))

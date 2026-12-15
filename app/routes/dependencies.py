@@ -82,6 +82,10 @@ def provide_uploads_directory() -> Path:
     return Path(settings.uploads_dir)
 
 
+def provide_photos_directory() -> Path:
+    return Path(settings.database_path).parent / "photos"
+
+
 def provide_thumbnail_cache() -> ThumbnailCache:
     return thumbnail_cache
 
@@ -112,3 +116,4 @@ ThumbnailStore = Annotated[ThumbnailCache, Depends(provide_thumbnail_cache)]
 HttpClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_http_client_factory)]
 PrinterClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_printer_client_factory)]
 UploadsDirectory = Annotated[Path, Depends(provide_uploads_directory)]
+PhotosDirectory = Annotated[Path, Depends(provide_photos_directory)]
