@@ -41,6 +41,7 @@ class PrinterActivity:
     print_state: str
     heater_temperatures: list[float] = field(default_factory=list)
     switch_on: bool = True
+    heaters_known: bool = True
 
 
 @dataclass(frozen=True)
@@ -90,7 +91,13 @@ class AutoPowerOff:
             self._idle_since, self._off_at = None, None
 
     def _is_waiting(self, activity: PrinterActivity, settings: AutoPowerOffSettings) -> bool:
-        return settings.enabled and activity.switch_on and not is_busy(activity) and not self._canceled
+        return (
+            settings.enabled
+            and activity.switch_on
+            and activity.heaters_known
+            and not is_busy(activity)
+            and not self._canceled
+        )
 
     def postpone(self, seconds: float) -> None:
         self._postponed_until = self._clock() + seconds
@@ -109,16 +116,18 @@ async def read_printer_activity(
     read_printer_state: Callable[[], dict[str, Any]],
     read_power: Callable[[], dict[str, Any]],
 ) -> PrinterActivity:
-    """What the printer is doing now. A printer that does not answer has no heater readings."""
+    """What the printer is doing now. A printer that does not answer has unknown heaters, which holds the idle timer."""
     try:
         status = (await klipper.get("/printer/objects/query", extruder="", heater_bed="")).get("status", {})
         temperatures = [status[heater]["temperature"] for heater in HEATERS if "temperature" in status.get(heater, {})]
+        heaters_known = True
     except Exception:
-        temperatures = []
+        temperatures, heaters_known = [], False
     return PrinterActivity(
         print_state=read_printer_state().get("state", "standby"),
         heater_temperatures=temperatures,
         switch_on=read_power().get("switch") == "on",
+        heaters_known=heaters_known,
     )
 
 
