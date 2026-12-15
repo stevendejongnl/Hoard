@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -161,6 +161,7 @@ _ROUTERS = (
 
 # Real files of the built frontend (PWA manifest, sw.js, icons) are served as they are, every other path gets
 # index.html for client-side routing. These files must not be cached, so a new release reaches the browser.
+_BACKEND_PATH_PREFIXES = {"api", "stream", "mcp"}
 _NO_CACHE_FILES = {"sw.js", "manifest.webmanifest", "index.html"}
 
 
@@ -222,12 +223,19 @@ async def stream(request: Request):
     )
 
 
+def _is_backend_path(full_path: str) -> bool:
+    first_part = full_path.split("/", 1)[0]
+    return first_part in _BACKEND_PATH_PREFIXES
+
+
 def _mount_static_site(app: FastAPI, static_directory: Path) -> None:
     if not (static_directory / "index.html").is_file():
         return
     app.mount("/assets", StaticFiles(directory=str(static_directory / "assets")), name="assets")
 
     async def spa(full_path: str):
+        if _is_backend_path(full_path):
+            raise HTTPException(status_code=404)
         candidate = (static_directory / full_path).resolve()
         if candidate.is_relative_to(static_directory.resolve()) and candidate.is_file():
             headers = {"Cache-Control": "no-cache"} if candidate.name in _NO_CACHE_FILES else None
