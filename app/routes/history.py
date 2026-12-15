@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
-from app.ports import DatabasePort
+from app.ports import CachePort, DatabasePort
 from app.routes.dependencies import Cache, Database, HomeAssistant, Influx, Moonraker
 
 router = APIRouter(prefix="/api/history", tags=["history"])
@@ -314,7 +314,7 @@ async def _find_spool(database: DatabasePort, spool_id: int) -> dict[str, Any] |
     return next((spool for spool in await database.list_spools() if spool["id"] == spool_id), None)
 
 
-async def _invalidate_print(cache: ModuleType, job_id: str) -> None:
+async def _invalidate_print(cache: CachePort, job_id: str) -> None:
     await cache.invalidate_prefix("history:")
     await cache.invalidate(f"print:{job_id}")
 
@@ -341,7 +341,7 @@ async def _book_on_spool(
     moonraker: MoonrakerClient,
     influx: InfluxClient,
     database: DatabasePort,
-    cache: ModuleType,
+    cache: CachePort,
     home_assistant: ModuleType,
     keep_electricity: bool,
 ) -> bool:

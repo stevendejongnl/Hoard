@@ -9,11 +9,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from app import cache, home_assistant
+from app import home_assistant
 from app.config import settings
 from app.gcode_meta import extract_gcode_meta
 from app.influx import influx
 from app.moonraker import moonraker
+from app.ports import CachePort
 from app.server_sent_events import hub
 
 log = logging.getLogger(__name__)
@@ -84,7 +85,7 @@ class PrintRecorder:
         event_hub: Any = hub,
         home_assistant: Any = home_assistant,
         database: Any,
-        cache_store: Any = cache,
+        cache_store: CachePort,
         gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] = extract_gcode_meta,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         start_task: Callable[[Any], Any] = asyncio.create_task,

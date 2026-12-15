@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import auto_power_off, cache, home_assistant, recorder, server_sent_events, system_faults
+from app import auto_power_off, home_assistant, recorder, server_sent_events, system_faults
 from app.chunk_reaper import run_chunk_reaper
 from app.config import settings
 from app.control_access import control_access
@@ -113,7 +113,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
         [
             asyncio.create_task(_run_logged("startup reconcile", app.state.print_recorder.startup_reconcile())),
             asyncio.create_task(app.state.print_recorder.periodic_reconcile()),
-            asyncio.create_task(_run_logged("link enrichment", enrich_existing_links(database))),
+            asyncio.create_task(_run_logged("link enrichment", enrich_existing_links(database, app.state.cache))),
             asyncio.create_task(_price_recorder_loop()),
             asyncio.create_task(run_chunk_reaper(provide_chunk_directory(), time.time)),
         ]
@@ -131,9 +131,9 @@ async def _run_logged(name: str, work: Coroutine[Any, Any, Any]) -> None:
 
 async def _stop_background_tasks(
     cancellable_tasks: list[asyncio.Task],
-    stop_moonraker: Callable[[], Awaitable[None]] = moonraker.stop,
-    close_influx: Callable[[], None] = influx.close,
-    close_cache: Callable[[], Awaitable[None]] = cache.close,
+    stop_moonraker: Callable[[], Awaitable[None]],
+    close_influx: Callable[[], None],
+    close_cache: Callable[[], Awaitable[None]],
 ) -> None:
     await stop_moonraker()
     for task in cancellable_tasks:
@@ -149,7 +149,7 @@ def create_lifespan(app_settings: Any = settings):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await app.state.database.initialise()
-        await cache.init(app_settings.redis_url)
+        await app.state.cache.connect(app_settings.redis_url)
 
         server_sent_events.register_ws_handlers(app.state.printer_state_tracker)
         recorder.register_ws_handlers(app.state.print_recorder)
@@ -157,7 +157,7 @@ def create_lifespan(app_settings: Any = settings):
 
         log.info("Hoard started, db=%s", app_settings.database_path)
         yield
-        await _stop_background_tasks(cancellable_tasks)
+        await _stop_background_tasks(cancellable_tasks, moonraker.stop, influx.close, app.state.cache.close)
 
     return lifespan
 

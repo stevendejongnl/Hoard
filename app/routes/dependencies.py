@@ -15,7 +15,7 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, Request
 
-from app import cache, home_assistant
+from app import home_assistant
 from app.auto_power_off import AutoPowerOff
 from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
@@ -82,8 +82,8 @@ def provide_database(request: Request) -> DatabasePort:
     return request.app.state.database
 
 
-def provide_cache() -> CachePort:
-    return cache
+def provide_cache(request: Request) -> CachePort:
+    return request.app.state.cache
 
 
 def provide_gcode_meta_reader(
@@ -134,7 +134,7 @@ PowerSequenceControl = Annotated[PowerSequence, Depends(provide_power_sequence)]
 Now = Annotated[datetime, Depends(provide_now)]
 Database = Annotated[DatabasePort, Depends(provide_database)]
 PushNotifierControl = Annotated[PushNotifier, Depends(provide_push_notifier)]
-Cache = Annotated[ModuleType, Depends(provide_cache)]
+Cache = Annotated[CachePort, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]
 ThumbnailStore = Annotated[ThumbnailCache, Depends(provide_thumbnail_cache)]
 HttpClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_http_client_factory)]

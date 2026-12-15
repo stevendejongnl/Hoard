@@ -6,6 +6,17 @@ from app import recorder
 from tests.test_recorder import END, FakeDatabase, FakeMoonraker, Journal, World, build_recorder, completed_job
 
 
+class KeptNothing:
+    async def get_or_set(self, key, load, ttl):
+        return await load()
+
+    async def invalidate(self, *keys):
+        return None
+
+    async def invalidate_prefix(self, prefix):
+        return None
+
+
 class FakeResponse:
     content = b"jpeg bytes"
 
@@ -49,6 +60,7 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
     target = recorder.PrintRecorder(
         moonraker_client=SnapshotMoonraker(journal, webcams),
         database=database,
+        cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient(requested),
         epoch_seconds=lambda: 1234.9,
         app_settings=SimpleNamespace(database_path=str(tmp_path / "hoard.db")),
@@ -109,6 +121,7 @@ async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path
     target = recorder.PrintRecorder(
         moonraker_client=SnapshotMoonraker(journal, [{"snapshot_url": "/webcam/snapshot"}]),
         database=PhotoDatabase(journal),
+        cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient([]),
         epoch_seconds=lambda: 1234.9,
         app_settings=SimpleNamespace(database_path=str(tmp_path / "data" / "hoard.db")),

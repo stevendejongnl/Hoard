@@ -24,7 +24,6 @@ from app.routes.dependencies import (
     Influx,
     Moonraker,
     UploadsDirectory,
-    provide_cache,
 )
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -314,9 +313,8 @@ async def _enrich_link(
     link_id: int,
     url: str,
     database: DatabasePort,
-    cache: CachePort | None = None,
+    cache: CachePort,
 ) -> None:
-    cache = cache or provide_cache()
     try:
         open_graph = await fetch_og(url)
         if not any(open_graph.values()):
@@ -329,9 +327,8 @@ async def _enrich_link(
         await _invalidate_project(cache, project_id)
 
 
-async def enrich_existing_links(database: DatabasePort, cache: CachePort | None = None) -> None:
+async def enrich_existing_links(database: DatabasePort, cache: CachePort) -> None:
     """Backfill enrichment for links added before this feature. Runs once at startup."""
-    cache = cache or provide_cache()
     log = logging.getLogger(__name__)
     links = await database.list_unenriched_links()
     if not links:
