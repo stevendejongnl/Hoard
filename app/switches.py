@@ -88,7 +88,11 @@ def read_choice(value: Any, choices: tuple[str, ...]) -> str:
 
 
 def read_timeout(value: Any) -> float:
-    return float(value) if isinstance(value, int | float) and value > 0 else DEFAULT_TIMEOUT_SECONDS
+    return (
+        float(value)
+        if isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+        else DEFAULT_TIMEOUT_SECONDS
+    )
 
 
 def read_json_entry(item: Any, printer_entity_id: str) -> SwitchEntry | None:
