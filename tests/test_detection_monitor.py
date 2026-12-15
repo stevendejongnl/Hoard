@@ -34,6 +34,11 @@ class FakeHub:
         self.announced.append((kind, data))
 
 
+class FailingHub:
+    async def broadcast(self, kind: str, data: dict[str, Any]) -> None:
+        raise RuntimeError("no listeners")
+
+
 class FakeSleep:
     def __init__(self, runs: int) -> None:
         self.runs = runs
@@ -45,8 +50,13 @@ class FakeSleep:
             raise StopTestError
 
 
-def make_monitor(statuses: list[WatchStatus | Exception], runs: int, settings: DetectionSettings | None = None):
-    watcher, hub, sleep = FakeWatcher(statuses), FakeHub(), FakeSleep(runs)
+def make_monitor(
+    statuses: list[WatchStatus | Exception],
+    runs: int,
+    settings: DetectionSettings | None = None,
+    hub: Any = None,
+):
+    watcher, hub, sleep = FakeWatcher(statuses), hub or FakeHub(), FakeSleep(runs)
 
     async def load_settings() -> DetectionSettings:
         return settings or DetectionSettings()
@@ -112,3 +122,19 @@ async def test_the_fault_check_includes_the_faults_of_the_monitor():
     extra = {"key": "detection.failure", "severity": "error", "source": "Detection", "title": "t", "detail": ""}
     await check_system_faults(read_readings, FakeDatabase(), FakeHub(), read_extra_faults=lambda: [extra])
     assert [fault["key"] for fault in stored[0]] == ["host.unreachable", "detection.failure"]
+
+
+async def test_a_round_that_fails_clears_an_old_alert_instead_of_keeping_it():
+    monitor, _, _, _ = make_monitor([WatchStatus("alert", score=0.9), RuntimeError("boom")], runs=2)
+    with pytest.raises(StopTestError):
+        await monitor.run()
+    assert monitor.faults() == []
+
+
+async def test_a_broadcast_that_fails_still_waits_the_interval_setting():
+    monitor, _, _, sleep = make_monitor(
+        [WatchStatus("idle")], runs=1, settings=replace(DetectionSettings(), interval_seconds=25), hub=FailingHub()
+    )
+    with pytest.raises(StopTestError):
+        await monitor.run()
+    assert sleep.slept == [25]
