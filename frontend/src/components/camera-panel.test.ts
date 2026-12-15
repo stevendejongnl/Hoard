@@ -499,8 +499,10 @@ describe('the stream retry', () => {
   it('cancels the retry that is waiting when the stream fails again', async () => {
     const environment = new FakeCameraEnvironment()
     const panel = await createWatchedPanel(environment)
-    await failStream(panel)
-    await failStream(panel)
+    const image = panel.querySelector('img.camera-stream')!
+    image.dispatchEvent(new Event('error'))
+    image.dispatchEvent(new Event('error'))
+    await panel.updateComplete
     expect(environment.retries.map((retry) => retry.isCancelled)).toEqual([true, false])
   })
 })
