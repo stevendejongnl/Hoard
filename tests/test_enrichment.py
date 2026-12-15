@@ -209,3 +209,13 @@ async def test_a_url_that_is_not_http_is_never_requested():
 
     assert await fetch_og("file:///etc/passwd", client_factory_answering(answer)) == EMPTY
     assert requests == []
+
+
+async def test_a_redirect_is_followed_to_the_page_that_holds_the_open_graph_tags():
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/short":
+            return httpx.Response(302, headers={"location": "https://example.com/long"})
+        return httpx.Response(200, text='<meta property="og:title" content="Landed">')
+
+    result = await fetch_og("https://example.com/short", client_factory_answering(answer))
+    assert result["title"] == "Landed"
