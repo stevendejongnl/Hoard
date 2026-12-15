@@ -103,6 +103,17 @@ describe('printer app layout', () => {
     expect(element.querySelector('.page')?.textContent).toBe('page for /projects')
     expect(element.querySelector('top-navigation')?.getAttribute('route')).toBe('/projects')
   })
+
+  it('builds a new page element when one detail route changes into another of the same kind', async () => {
+    const environment = new FakeEnvironment()
+    environment.route = '/projects/1'
+    environment.renderPage = () => html`<p class="detail-page"></p>`
+    const element = await createHoardApp(environment)
+    const firstPage = element.querySelector('.detail-page')
+    environment.navigateTo('/projects/2')
+    await element.updateComplete
+    expect(element.querySelector('.detail-page')).not.toBe(firstPage)
+  })
 })
 
 describe('printer app printer state', () => {
