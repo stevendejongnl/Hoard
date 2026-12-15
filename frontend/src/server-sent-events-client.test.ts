@@ -52,6 +52,7 @@ class FakeTimers {
 }
 
 function createClient() {
+  const reportedErrors: unknown[] = []
   const eventSources: FakeEventSource[] = []
   const timers = new FakeTimers()
   let currentTime = 1000
@@ -64,8 +65,9 @@ function createClient() {
     scheduleTimer: timers.schedule,
     cancelTimer: timers.cancel,
     now: () => currentTime,
+    reportError: (error) => reportedErrors.push(error),
   })
-  return { client, eventSources, timers, advanceTimeTo: (time: number) => (currentTime = time) }
+  return { client, eventSources, timers, reportedErrors, advanceTimeTo: (time: number) => (currentTime = time) }
 }
 
 describe('ServerSentEventsClient status', () => {
@@ -193,5 +195,43 @@ describe('ServerSentEventsClient control access events', () => {
     const snapshot = { pending: [{ id: 'a', client: 'claude', reason: '', expires_at: 5 }], granted: [] }
     eventSources[0].receive('control_access', JSON.stringify(snapshot))
     expect(received).toEqual([{ type: 'control_access', data: snapshot }])
+  })
+})
+
+describe('ServerSentEventsClient handler isolation', () => {
+  it('still tells the later handlers when an earlier handler throws, and reports the error', () => {
+    const { client, eventSources, reportedErrors } = createClient()
+    const received: unknown[] = []
+    client.subscribe(() => {
+      throw new Error('broken handler')
+    })
+    client.subscribe((payload) => received.push(payload))
+    client.connect()
+    eventSources[0].receive('temps', JSON.stringify({ hotend_actual: 1 }))
+    expect(received).toHaveLength(1)
+    expect(reportedErrors).toHaveLength(1)
+  })
+
+  it('still tells the later status handlers when an earlier one throws', () => {
+    const { client, eventSources, reportedErrors } = createClient()
+    const statuses: boolean[] = []
+    client.connect()
+    client.subscribeToStatus(() => {
+      if (statuses.length > 0) throw new Error('broken status handler')
+      statuses.push(false)
+    })
+    client.subscribeToStatus((status) => statuses.push(status.isConnected))
+    eventSources[0].open()
+    expect(statuses.at(-1)).toBe(true)
+    expect(reportedErrors).toHaveLength(1)
+  })
+
+  it.each(['null', '"text"', '42'])('drops a message whose data is %s instead of an object', (text) => {
+    const { client, eventSources } = createClient()
+    const received: unknown[] = []
+    client.subscribe((payload) => received.push(payload))
+    client.connect()
+    eventSources[0].receive('temps', text)
+    expect(received).toHaveLength(0)
   })
 })

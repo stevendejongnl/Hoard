@@ -29,6 +29,8 @@ export interface ServerSentEventsDependencies {
   scheduleTimer: (callback: () => void, delayMilliseconds: number) => unknown
   cancelTimer: (timer: unknown) => void
   now: () => number
+  /** Tells where an error of a handler goes; the console when left out. */
+  reportError?: (error: unknown) => void
 }
 
 type PayloadHandler = (payload: ServerSentEventPayload) => void
