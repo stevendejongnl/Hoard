@@ -169,3 +169,13 @@ async def test_a_raised_alert_stays_in_the_status_when_detection_is_switched_off
     await watcher.check(PRINTING)
     source.settings = replace(SETTINGS, enabled=False)
     assert (await watcher.check(PRINTING)).state == "alert"
+
+
+@pytest.mark.parametrize("state", [{}, {"state": None}])
+async def test_a_printer_state_that_is_not_known_keeps_the_alert_and_does_not_alert_twice(state: dict[str, Any]):
+    watcher, _, responder = make_watcher([0.9, 0.9, 0.9])
+    await watcher.check(PRINTING)
+    await watcher.check(PRINTING)
+    assert (await watcher.check(state)).state == "alert"
+    assert (await watcher.check(PRINTING)).state == "alert"
+    assert len(responder.reports) == 1
