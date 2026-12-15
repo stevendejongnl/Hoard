@@ -143,3 +143,10 @@ async def test_the_status_suggests_a_threshold_from_the_verdicts(client: AsyncCl
         await add_alert(score=score, verdict="false_alarm")
     suggestion = (await client.get("/api/detection")).json()["suggestion"]
     assert suggestion["threshold"] == 0.64
+
+
+async def test_more_verdict_ids_than_alerts_are_kept_is_refused_not_a_server_error(client: AsyncClient, hub: FakeHub):
+    response = await client.post(
+        "/api/detection/alerts/verdicts", json={"ids": list(range(1, 40001)), "verdict": "real"}
+    )
+    assert response.status_code == 422
