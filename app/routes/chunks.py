@@ -15,6 +15,8 @@ router = APIRouter(prefix="/api/files/chunks", tags=["chunks"])
 
 log = logging.getLogger(__name__)
 
+ACCEPTED_SUFFIXES = (".gcode", ".g")
+
 _UPLOAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 _upload_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
@@ -33,8 +35,8 @@ def _safe_filename(filename: str) -> str:
     safe = PurePosixPath(filename).name
     if safe != filename or "/" in filename or "\\" in filename or filename.startswith("."):
         raise HTTPException(400, "Invalid filename")
-    if not safe.endswith(".gcode"):
-        raise HTTPException(400, "Only .gcode files are allowed")
+    if not safe.endswith(ACCEPTED_SUFFIXES):
+        raise HTTPException(400, "Only .gcode and .g files are allowed")
     return safe
 
 
