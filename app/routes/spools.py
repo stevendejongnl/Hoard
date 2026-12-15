@@ -1,4 +1,3 @@
-import asyncio
 import sqlite3
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
@@ -6,6 +5,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from app.background_tasks import run_in_background
 from app.db import Database as SqliteDatabase
 from app.recorder import _recalculate_spool_prints
 from app.routes.dependencies import Cache, Database
@@ -101,7 +101,7 @@ async def update_spool(
     changes = _collect_spool_changes(body)
     result = await _store_spool_changes(database, spool_id, changes)
     if "cost_per_gram" in changes:
-        asyncio.create_task(recalculate_prints(spool_id))
+        run_in_background("spool price recalculation", recalculate_prints(spool_id))
     await cache.invalidate("spools:list")
     await cache.invalidate_prefix("history:")
     return result

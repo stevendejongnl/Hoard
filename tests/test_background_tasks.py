@@ -42,7 +42,14 @@ async def test_a_failing_price_recalculation_is_logged(client: AsyncClient, monk
     spool = (
         await client.post(
             "/api/spools",
-            json={"brand": "A", "material": "PLA", "color": "Red", "cost_per_gram": 0.03},
+            json={
+                "brand": "A",
+                "material": "PLA",
+                "color": "Red",
+                "cost_per_gram": 0.03,
+                "initial_weight_g": 1000,
+                "current_weight_g": 900,
+            },
         )
     ).json()
     with caplog.at_level(logging.ERROR):

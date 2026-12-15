@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import json as _json
 import logging
@@ -15,6 +14,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, field_validator, model_validator
 
+from app.background_tasks import run_in_background
 from app.config import settings
 from app.db import Database as SqliteDatabase
 from app.enrichment import fetch_og
@@ -286,7 +286,7 @@ async def delete_file(project_id: int, file_id: int, database: Database, cache: 
 async def add_link(project_id: int, body: LinkAdd, database: Database, cache: Cache) -> dict[str, Any]:
     await _require_project(database, project_id)
     link = await database.add_project_link(project_id, body.url, body.label)
-    asyncio.create_task(_enrich_link(project_id, link["id"], body.url, database, cache))
+    run_in_background("link enrichment", _enrich_link(project_id, link["id"], body.url, database, cache))
     await _invalidate_project(cache, project_id)
     return link
 
