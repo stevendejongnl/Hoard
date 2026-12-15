@@ -172,6 +172,48 @@ describe('history list', () => {
   })
 })
 
+describe('history reloads', () => {
+  it('keeps the prints that are shown when a reload fails', async () => {
+    let reportChange: () => void = () => undefined
+    let isOffline = false
+    const page = await createHistoryPage(createCalls(), fixtureRecords, 3, {
+      pageSize: 3,
+      subscribeToHistoryUpdates: (handler) => {
+        reportChange = handler
+        return () => undefined
+      },
+      loadHistory: async (limit, offset) => {
+        if (isOffline) throw new Error('offline')
+        return { records: fixtureRecords.slice(offset, offset + limit), total: 3 }
+      },
+    })
+    isOffline = true
+    reportChange()
+    await settle(page)
+    expect(readRowNames(page)).toEqual(['part-0.gcode', 'part-1.gcode', 'part-2.gcode'])
+  })
+
+  it('does not add a page twice when load more is pressed twice', async () => {
+    const waiting: (() => void)[] = []
+    let isHeld = false
+    const page = await createHistoryPage(createCalls(), fixtureRecords, 3, {
+      loadHistory: (limit, offset) =>
+        new Promise((resolve) => {
+          const answer = () => resolve({ records: fixtureRecords.slice(offset, offset + limit), total: 3 })
+          if (isHeld) waiting.push(answer)
+          else answer()
+        }),
+    })
+    isHeld = true
+    const more = page.querySelector<HTMLElement>('button.load-more-button')!
+    more.click()
+    more.click()
+    waiting.forEach((answer) => answer())
+    await settle(page)
+    expect(readRowNames(page)).toEqual(['part-0.gcode', 'part-1.gcode', 'part-2.gcode'])
+  })
+})
+
 describe('history filters', () => {
   async function createPageWithAllPrints(): Promise<HistoryPage> {
     return createHistoryPage(createCalls(), fixtureRecords, 3, { pageSize: 3 })
