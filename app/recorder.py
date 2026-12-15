@@ -402,7 +402,7 @@ class PrintRecorder:
     def _lacks_cost_data(job: dict, influx_index: dict, print_spools: dict, spools_by_id: dict) -> bool:
         filename = job.get("filename", "")
         end_timestamp = float(job.get("end_time") or 0)
-        if not job.get("job_id") or not filename or not end_timestamp:
+        if not job.get("job_id") or not filename or not end_timestamp or not job.get("start_time"):
             return False
         influx_entry = _find_influx_entry(influx_index, filename, end_timestamp)
         if not influx_entry:
