@@ -50,6 +50,10 @@ const EVENT_NAMES: ServerSentEventPayload['type'][] = [
 ]
 
 /** Returns the parsed value, or undefined when the text is not valid JSON. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function parseJsonText(text: string): unknown {
   try {
     return JSON.parse(text)
@@ -108,9 +112,10 @@ export class ServerSentEventsClient {
 
   private handleMessage(name: ServerSentEventPayload['type'], text: string): void {
     const data = parseJsonText(text)
-    if (data === undefined) return
+    if (!isPlainObject(data)) return
     this.updateStatus({ isConnected: true, lastMessageAt: this.dependencies.now() })
-    this.payloadHandlers.forEach((handler) => handler({ type: name, data } as ServerSentEventPayload))
+    const payload = { type: name, data } as ServerSentEventPayload
+    this.payloadHandlers.forEach((handler) => this.callPayloadHandler(handler, payload))
   }
 
   private handleFailure(): void {
@@ -132,7 +137,28 @@ export class ServerSentEventsClient {
 
   private updateStatus(change: Partial<ConnectionStatus>): void {
     this.currentStatus = { ...this.currentStatus, ...change }
-    this.statusHandlers.forEach((handler) => handler(this.currentStatus))
+    this.statusHandlers.forEach((handler) => this.callStatusHandler(handler))
+  }
+
+  private callPayloadHandler(handler: PayloadHandler, payload: ServerSentEventPayload): void {
+    try {
+      handler(payload)
+    } catch (error) {
+      this.reportError(error)
+    }
+  }
+
+  private callStatusHandler(handler: StatusHandler): void {
+    try {
+      handler(this.currentStatus)
+    } catch (error) {
+      this.reportError(error)
+    }
+  }
+
+  private reportError(error: unknown): void {
+    if (this.dependencies.reportError) this.dependencies.reportError(error)
+    else console.error(error)
   }
 }
 
