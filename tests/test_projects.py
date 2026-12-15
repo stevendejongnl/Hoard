@@ -67,9 +67,11 @@ async def test_add_and_delete_link(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_link_print_moonraker_unavailable(client: AsyncClient, monkeypatch):
+async def test_link_print_moonraker_unavailable(client: AsyncClient, provider_overrides):
     install_fakes(
-        monkeypatch, moonraker=FakeMoonraker({"/server/history/job": Exception("no moonraker")}), influx=FakeInflux()
+        provider_overrides,
+        moonraker=FakeMoonraker({"/server/history/job": Exception("no moonraker")}),
+        influx=FakeInflux(),
     )
     r = await client.post("/api/projects", json={"name": "Test"})
     pid = r.json()["id"]
@@ -80,10 +82,10 @@ async def test_link_print_moonraker_unavailable(client: AsyncClient, monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_link_print_with_stats(client: AsyncClient, monkeypatch):
+async def test_link_print_with_stats(client: AsyncClient, provider_overrides):
     job = {"print_duration": 3600.0, "filament_used": 5000.0, "filename": "part.gcode"}
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=FakeMoonraker({"/server/history/job": {"job": job}}),
         influx=FakeInflux([{"filename": "part.gcode", "cost_total": 1.5}]),
     )
@@ -98,9 +100,11 @@ async def test_link_print_with_stats(client: AsyncClient, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_unlink_print(client: AsyncClient, monkeypatch):
+async def test_unlink_print(client: AsyncClient, provider_overrides):
     install_fakes(
-        monkeypatch, moonraker=FakeMoonraker({"/server/history/job": Exception("no moonraker")}), influx=FakeInflux()
+        provider_overrides,
+        moonraker=FakeMoonraker({"/server/history/job": Exception("no moonraker")}),
+        influx=FakeInflux(),
     )
     r = await client.post("/api/projects", json={"name": "Test"})
     pid = r.json()["id"]
@@ -110,9 +114,11 @@ async def test_unlink_print(client: AsyncClient, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_duplicate_print_link_is_noop(client: AsyncClient, monkeypatch):
+async def test_duplicate_print_link_is_noop(client: AsyncClient, provider_overrides):
     install_fakes(
-        monkeypatch, moonraker=FakeMoonraker({"/server/history/job": Exception("no moonraker")}), influx=FakeInflux()
+        provider_overrides,
+        moonraker=FakeMoonraker({"/server/history/job": Exception("no moonraker")}),
+        influx=FakeInflux(),
     )
     r = await client.post("/api/projects", json={"name": "Test"})
     pid = r.json()["id"]

@@ -22,44 +22,46 @@ def moonraker_with_job(job: dict | None = JOB) -> FakeMoonraker:
     return FakeMoonraker({"/server/history/job": {"job": job}})
 
 
-async def test_linking_a_print_to_an_unknown_project_is_a_404(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+async def test_linking_a_print_to_an_unknown_project_is_a_404(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
     response = await client.post("/api/projects/99/prints", json={"job_id": "a"})
     assert (response.status_code, response.json()["detail"]) == (404, "Project not found")
 
 
-async def test_a_linked_print_takes_its_cost_from_the_influx_point_of_its_end_time(client: AsyncClient, monkeypatch):
+async def test_a_linked_print_takes_its_cost_from_the_influx_point_of_its_end_time(
+    client: AsyncClient, provider_overrides
+):
     influx = FakeInflux([{"filename": "part.gcode", "cost_total": 9.0}])
     influx.by_end_time[("part.gcode", 1_760_000_000.0)] = {"cost_total": 2.5}
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=influx)
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=influx)
     project_id = await create_project(client)
     body = (await client.post(f"/api/projects/{project_id}/prints", json={"job_id": "a"})).json()
     assert (body["duration_s"], body["filament_g"], body["cost_total"]) == (3600.0, FILAMENT_G, 2.5)
     assert (body["project_id"], body["job_id"], body["project_file_id"]) == (project_id, "a", None)
 
 
-async def test_a_linked_print_falls_back_to_the_cost_of_the_file_name(client: AsyncClient, monkeypatch):
+async def test_a_linked_print_falls_back_to_the_cost_of_the_file_name(client: AsyncClient, provider_overrides):
     influx = FakeInflux([{"filename": "other.gcode", "cost_total": 1.0}, {"filename": "part.gcode", "cost_total": 4.0}])
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=influx)
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=influx)
     project_id = await create_project(client)
     body = (await client.post(f"/api/projects/{project_id}/prints", json={"job_id": "a"})).json()
     assert body["cost_total"] == 4.0
     assert influx.limits == [500]
 
 
-async def test_a_linked_print_keeps_what_was_read_before_influx_failed(client: AsyncClient, monkeypatch):
+async def test_a_linked_print_keeps_what_was_read_before_influx_failed(client: AsyncClient, provider_overrides):
     class BrokenInflux(FakeInflux):
         async def query_by_end_time(self, filename, end_time_s):
             raise RuntimeError("influx down")
 
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=BrokenInflux())
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=BrokenInflux())
     project_id = await create_project(client)
     body = (await client.post(f"/api/projects/{project_id}/prints", json={"job_id": "a"})).json()
     assert (body["duration_s"], body["filament_g"], body["cost_total"]) == (3600.0, FILAMENT_G, None)
 
 
-async def test_a_linked_print_remembers_its_project_file(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+async def test_a_linked_print_remembers_its_project_file(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
     project_id = await create_project(client)
     file = (
         await client.post(f"/api/projects/{project_id}/files", json={"type": "gcode", "filename": "part.gcode"})
@@ -70,15 +72,15 @@ async def test_a_linked_print_remembers_its_project_file(client: AsyncClient, mo
     assert body["project_file_id"] == file["id"]
 
 
-async def test_refreshing_a_print_reads_the_stats_again_and_stores_them(client: AsyncClient, monkeypatch):
+async def test_refreshing_a_print_reads_the_stats_again_and_stores_them(client: AsyncClient, provider_overrides):
     install_fakes(
-        monkeypatch, moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}), influx=FakeInflux()
+        provider_overrides, moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}), influx=FakeInflux()
     )
     project_id = await create_project(client)
     await client.post(f"/api/projects/{project_id}/prints", json={"job_id": "a"})
     influx = FakeInflux()
     influx.by_end_time[("part.gcode", 1_760_000_000.0)] = {"cost_total": 2.5}
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=influx)
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=influx)
     response = await client.patch(f"/api/projects/{project_id}/prints/a/refresh")
     assert response.status_code == 200
     assert response.json() == {"job_id": "a", "duration_s": 3600.0, "filament_g": FILAMENT_G, "cost_total": 2.5}
@@ -86,24 +88,28 @@ async def test_refreshing_a_print_reads_the_stats_again_and_stores_them(client: 
     assert (detail["total_duration_s"], detail["total_cost"], detail["total_filament_g"]) == (3600.0, 2.5, FILAMENT_G)
 
 
-async def test_refreshing_a_print_only_touches_the_given_project(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+async def test_refreshing_a_print_only_touches_the_given_project(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
     first = await create_project(client)
     second = await create_project(client)
     for project_id in (first, second):
         await client.post(f"/api/projects/{project_id}/prints", json={"job_id": "a"})
-    install_fakes(monkeypatch, moonraker=moonraker_with_job({**JOB, "print_duration": 10.0}), influx=FakeInflux())
+    install_fakes(
+        provider_overrides, moonraker=moonraker_with_job({**JOB, "print_duration": 10.0}), influx=FakeInflux()
+    )
     await client.patch(f"/api/projects/{first}/prints/a/refresh")
     assert (await client.get(f"/api/projects/{first}")).json()["total_duration_s"] == 10.0
     assert (await client.get(f"/api/projects/{second}")).json()["total_duration_s"] == 3600.0
 
 
-async def test_refreshing_without_a_printer_is_a_502_and_keeps_the_stored_stats(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+async def test_refreshing_without_a_printer_is_a_502_and_keeps_the_stored_stats(
+    client: AsyncClient, provider_overrides
+):
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
     project_id = await create_project(client)
     await client.post(f"/api/projects/{project_id}/prints", json={"job_id": "a"})
     install_fakes(
-        monkeypatch, moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}), influx=FakeInflux()
+        provider_overrides, moonraker=FakeMoonraker({"/server/history/job": RuntimeError("down")}), influx=FakeInflux()
     )
     response = await client.patch(f"/api/projects/{project_id}/prints/a/refresh")
     assert response.status_code == 502
@@ -111,8 +117,8 @@ async def test_refreshing_without_a_printer_is_a_502_and_keeps_the_stored_stats(
     assert detail["total_duration_s"] == 3600.0
 
 
-async def test_refreshing_a_print_that_is_not_linked_is_a_404(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+async def test_refreshing_a_print_that_is_not_linked_is_a_404(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
     project_id = await create_project(client)
     response = await client.patch(f"/api/projects/{project_id}/prints/unknown/refresh")
     assert response.status_code == 404
@@ -261,8 +267,8 @@ async def test_deleting_an_unknown_link_or_from_an_unknown_project_is_a_404(clie
     assert (await client.delete("/api/projects/99/links/1")).status_code == 404
 
 
-async def test_unlinking_a_print_that_is_not_linked_is_a_404(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+async def test_unlinking_a_print_that_is_not_linked_is_a_404(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=FakeInflux())
     first = await create_project(client)
     second = await create_project(client)
     await client.post(f"/api/projects/{second}/prints", json={"job_id": "a"})

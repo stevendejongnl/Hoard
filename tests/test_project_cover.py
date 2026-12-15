@@ -24,9 +24,11 @@ def stored_covers(uploads_directory: Path) -> list[str]:
     return sorted(path.name for path in uploads_directory.glob("cover_*"))
 
 
-async def test_a_cover_from_a_printer_image_is_copied_and_served_by_the_project(client: AsyncClient, monkeypatch):
+async def test_a_cover_from_a_printer_image_is_copied_and_served_by_the_project(
+    client: AsyncClient, provider_overrides
+):
     printer = printer_with(PNG)
-    install_fakes(monkeypatch, moonraker=printer)
+    install_fakes(provider_overrides, moonraker=printer)
     project_id = await create_project(client)
     response = await client.put(f"/api/projects/{project_id}/cover", json={"filename": "banner.png"})
     assert response.status_code == 200
@@ -37,8 +39,8 @@ async def test_a_cover_from_a_printer_image_is_copied_and_served_by_the_project(
     assert (served.status_code, served.content, served.headers["content-type"]) == (200, PNG, "image/png")
 
 
-async def test_the_cover_of_the_project_is_the_one_the_project_lists(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=printer_with(PNG))
+async def test_the_cover_of_the_project_is_the_one_the_project_lists(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=printer_with(PNG))
     project_id = await create_project(client)
     await client.put(f"/api/projects/{project_id}/cover", json={"filename": "banner.png"})
     listed = (await client.get("/api/projects")).json()
@@ -46,18 +48,18 @@ async def test_the_cover_of_the_project_is_the_one_the_project_lists(client: Asy
 
 
 async def test_a_cover_from_an_address_is_kept_as_it_is_and_the_project_serves_nothing(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
-    install_fakes(monkeypatch, moonraker=printer_with(None))
+    install_fakes(provider_overrides, moonraker=printer_with(None))
     project_id = await create_project(client)
     response = await client.put(f"/api/projects/{project_id}/cover", json={"url": "/api/photos/00036C/part.jpg"})
     assert response.json()["cover_url"] == "/api/photos/00036C/part.jpg"
     assert (await client.get(f"/api/projects/{project_id}/cover")).status_code == 404
 
 
-async def test_a_new_cover_replaces_the_stored_one(client: AsyncClient, monkeypatch, uploads_directory: Path):
+async def test_a_new_cover_replaces_the_stored_one(client: AsyncClient, provider_overrides, uploads_directory: Path):
     printer = printer_with(PNG)
-    install_fakes(monkeypatch, moonraker=printer)
+    install_fakes(provider_overrides, moonraker=printer)
     project_id = await create_project(client)
     await client.put(f"/api/projects/{project_id}/cover", json={"filename": "banner.png"})
     printer.gcode = OTHER_PNG
@@ -67,9 +69,9 @@ async def test_a_new_cover_replaces_the_stored_one(client: AsyncClient, monkeypa
 
 
 async def test_a_cover_from_an_address_removes_the_stored_image(
-    client: AsyncClient, monkeypatch, uploads_directory: Path
+    client: AsyncClient, provider_overrides, uploads_directory: Path
 ):
-    install_fakes(monkeypatch, moonraker=printer_with(PNG))
+    install_fakes(provider_overrides, moonraker=printer_with(PNG))
     project_id = await create_project(client)
     await client.put(f"/api/projects/{project_id}/cover", json={"filename": "banner.png"})
     assert len(stored_covers(uploads_directory)) == 1
@@ -78,9 +80,9 @@ async def test_a_cover_from_an_address_removes_the_stored_image(
 
 
 async def test_clearing_the_cover_removes_the_address_and_the_stored_image(
-    client: AsyncClient, monkeypatch, uploads_directory: Path
+    client: AsyncClient, provider_overrides, uploads_directory: Path
 ):
-    install_fakes(monkeypatch, moonraker=printer_with(PNG))
+    install_fakes(provider_overrides, moonraker=printer_with(PNG))
     project_id = await create_project(client)
     await client.put(f"/api/projects/{project_id}/cover", json={"filename": "banner.png"})
     response = await client.delete(f"/api/projects/{project_id}/cover")
@@ -90,16 +92,16 @@ async def test_clearing_the_cover_removes_the_address_and_the_stored_image(
     assert (await client.get(f"/api/projects/{project_id}/cover")).status_code == 404
 
 
-async def test_a_cover_needs_a_filename_or_an_address_but_not_both(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=printer_with(PNG))
+async def test_a_cover_needs_a_filename_or_an_address_but_not_both(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=printer_with(PNG))
     project_id = await create_project(client)
     for body in ({}, {"filename": "a.png", "url": "https://example.test/a.png"}):
         response = await client.put(f"/api/projects/{project_id}/cover", json=body)
         assert response.status_code == 422
 
 
-async def test_only_an_image_can_be_a_cover(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=printer_with(b"G28"))
+async def test_only_an_image_can_be_a_cover(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=printer_with(b"G28"))
     project_id = await create_project(client)
     response = await client.put(f"/api/projects/{project_id}/cover", json={"filename": "part.gcode"})
     assert (response.status_code, response.json()["detail"]) == (
@@ -109,24 +111,26 @@ async def test_only_an_image_can_be_a_cover(client: AsyncClient, monkeypatch):
 
 
 async def test_a_cover_image_the_printer_cannot_give_is_a_502(
-    client: AsyncClient, monkeypatch, uploads_directory: Path
+    client: AsyncClient, provider_overrides, uploads_directory: Path
 ):
-    install_fakes(monkeypatch, moonraker=printer_with(None))
+    install_fakes(provider_overrides, moonraker=printer_with(None))
     project_id = await create_project(client)
     response = await client.put(f"/api/projects/{project_id}/cover", json={"filename": "banner.png"})
     assert response.status_code == 502
     assert stored_covers(uploads_directory) == []
 
 
-async def test_the_cover_of_an_unknown_project_is_a_404(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=printer_with(PNG))
+async def test_the_cover_of_an_unknown_project_is_a_404(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=printer_with(PNG))
     assert (await client.put("/api/projects/99/cover", json={"url": "https://example.test/a.png"})).status_code == 404
     assert (await client.delete("/api/projects/99/cover")).status_code == 404
 
 
-async def test_a_printer_file_can_be_imported_into_a_project_and_downloaded_again(client: AsyncClient, monkeypatch):
+async def test_a_printer_file_can_be_imported_into_a_project_and_downloaded_again(
+    client: AsyncClient, provider_overrides
+):
     printer = printer_with(b"3mf contents")
-    install_fakes(monkeypatch, moonraker=printer)
+    install_fakes(provider_overrides, moonraker=printer)
     project_id = await create_project(client)
     response = await client.post(
         f"/api/projects/{project_id}/files/import", json={"filename": "part.3mf", "label": "Source"}
@@ -139,8 +143,8 @@ async def test_a_printer_file_can_be_imported_into_a_project_and_downloaded_agai
     assert printer.downloads == ["part.3mf"]
 
 
-async def test_a_gcode_file_is_not_imported_because_it_stays_on_the_printer(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=printer_with(b"G28"))
+async def test_a_gcode_file_is_not_imported_because_it_stays_on_the_printer(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=printer_with(b"G28"))
     project_id = await create_project(client)
     response = await client.post(f"/api/projects/{project_id}/files/import", json={"filename": "part.gcode"})
     assert (response.status_code, response.json()["detail"]) == (
@@ -150,9 +154,9 @@ async def test_a_gcode_file_is_not_imported_because_it_stays_on_the_printer(clie
 
 
 async def test_importing_a_file_the_printer_cannot_give_is_a_502_and_an_unknown_project_a_404(
-    client: AsyncClient, monkeypatch
+    client: AsyncClient, provider_overrides
 ):
-    install_fakes(monkeypatch, moonraker=printer_with(None))
+    install_fakes(provider_overrides, moonraker=printer_with(None))
     project_id = await create_project(client)
     assert (
         await client.post(f"/api/projects/{project_id}/files/import", json={"filename": "a.3mf"})
@@ -166,8 +170,10 @@ def test_the_mcp_can_set_and_clear_a_cover_and_import_a_file_but_the_image_itsel
     assert "serve_project_cover" not in names
 
 
-async def test_deleting_a_project_removes_its_stored_cover(client: AsyncClient, monkeypatch, uploads_directory: Path):
-    install_fakes(monkeypatch, moonraker=printer_with(PNG))
+async def test_deleting_a_project_removes_its_stored_cover(
+    client: AsyncClient, provider_overrides, uploads_directory: Path
+):
+    install_fakes(provider_overrides, moonraker=printer_with(PNG))
     project_id = await create_project(client)
     await client.put(f"/api/projects/{project_id}/cover", json={"filename": "banner.png"})
     assert len(stored_covers(uploads_directory)) == 1

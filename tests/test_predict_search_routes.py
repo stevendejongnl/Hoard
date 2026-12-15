@@ -22,10 +22,10 @@ def moonraker_with_metadata(metadata: dict) -> FakeMoonraker:
     return moonraker
 
 
-async def test_a_prediction_without_a_spool_costs_only_electricity(client: AsyncClient, monkeypatch):
+async def test_a_prediction_without_a_spool_costs_only_electricity(client: AsyncClient, provider_overrides):
     metadata = {"filament_weight_total": 10.0, "estimated_time": 7200, "layer_count": 50}
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=moonraker_with_metadata(metadata),
         home_assistant=FakeHomeAssistant(average_watts=200.0, average_price=0.25),
     )
@@ -46,10 +46,10 @@ async def test_a_prediction_without_a_spool_costs_only_electricity(client: Async
     }
 
 
-async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: AsyncClient, monkeypatch):
+async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: AsyncClient, provider_overrides):
     spool = await db.create_spool({**SPOOL, "active": 1})
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=moonraker_with_metadata({"filament_weight_total": 10.0, "estimated_time": 3600}),
         home_assistant=FakeHomeAssistant(average_watts=0.0, average_price=0.2),
     )
@@ -59,11 +59,13 @@ async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: Asy
     assert body["cost_electricity"] == round(105.0 * 1 / 1000 * 0.2, 4)
 
 
-async def test_a_prediction_uses_the_given_spool_and_the_filament_length_of_cura(client: AsyncClient, monkeypatch):
+async def test_a_prediction_uses_the_given_spool_and_the_filament_length_of_cura(
+    client: AsyncClient, provider_overrides
+):
     await db.create_spool({**SPOOL, "active": 1})
     other = await db.create_spool({**SPOOL, "material": "PETG", "cost_per_gram": 0.05})
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=moonraker_with_metadata({"filament_total": 1000.0}),
         home_assistant=FakeHomeAssistant(),
     )
@@ -74,9 +76,9 @@ async def test_a_prediction_uses_the_given_spool_and_the_filament_length_of_cura
     assert body["cost_filament"] == round(grams * 0.05, 4)
 
 
-async def test_a_prediction_for_an_unknown_spool_is_a_404(client: AsyncClient, monkeypatch):
+async def test_a_prediction_for_an_unknown_spool_is_a_404(client: AsyncClient, provider_overrides):
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         moonraker=moonraker_with_metadata({"filament_weight_total": 10.0}),
         home_assistant=FakeHomeAssistant(),
     )
@@ -85,35 +87,35 @@ async def test_a_prediction_for_an_unknown_spool_is_a_404(client: AsyncClient, m
 
 
 @pytest.mark.parametrize("quantity", [0, -3])
-async def test_a_prediction_needs_a_quantity_of_at_least_one(client: AsyncClient, monkeypatch, quantity: int):
-    install_fakes(monkeypatch, moonraker=moonraker_with_metadata({}), home_assistant=FakeHomeAssistant())
+async def test_a_prediction_needs_a_quantity_of_at_least_one(client: AsyncClient, provider_overrides, quantity: int):
+    install_fakes(provider_overrides, moonraker=moonraker_with_metadata({}), home_assistant=FakeHomeAssistant())
     response = await client.get(f"/api/predict?filename=a.gcode&quantity={quantity}")
     assert response.status_code == 422
 
 
-async def test_a_prediction_falls_back_to_no_price_when_the_price_lookup_fails(client: AsyncClient, monkeypatch):
+async def test_a_prediction_falls_back_to_no_price_when_the_price_lookup_fails(client: AsyncClient, provider_overrides):
     class BrokenPrice(FakeHomeAssistant):
         async def avg_price_hours(self, hours):
             raise RuntimeError("home assistant is down")
 
-    install_fakes(monkeypatch, moonraker=moonraker_with_metadata({}), home_assistant=BrokenPrice())
+    install_fakes(provider_overrides, moonraker=moonraker_with_metadata({}), home_assistant=BrokenPrice())
     response = await client.get("/api/predict?filename=a.gcode")
     assert (response.status_code, response.json()["avg_eur_per_kwh"]) == (200, 0.0)
 
 
-async def test_a_prediction_keeps_the_default_power_when_the_history_fails(client: AsyncClient, monkeypatch):
+async def test_a_prediction_keeps_the_default_power_when_the_history_fails(client: AsyncClient, provider_overrides):
     class BrokenHistory(FakeHomeAssistant):
         async def avg_power_over(self, start, end):
             raise RuntimeError("no history")
 
-    install_fakes(monkeypatch, moonraker=moonraker_with_metadata({}), home_assistant=BrokenHistory())
+    install_fakes(provider_overrides, moonraker=moonraker_with_metadata({}), home_assistant=BrokenHistory())
     assert (await client.get("/api/predict?filename=a.gcode")).json()["avg_watts"] == 105.0
 
 
-async def test_a_prediction_says_502_when_the_metadata_cannot_be_read(client: AsyncClient, monkeypatch):
+async def test_a_prediction_says_502_when_the_metadata_cannot_be_read(client: AsyncClient, provider_overrides):
     moonraker = FakeMoonraker()
     moonraker.failure = RuntimeError("boom")
-    install_fakes(monkeypatch, moonraker=moonraker, home_assistant=FakeHomeAssistant())
+    install_fakes(provider_overrides, moonraker=moonraker, home_assistant=FakeHomeAssistant())
     response = await client.get("/api/predict?filename=a.gcode")
     assert (response.status_code, response.json()["detail"]) == (502, "Moonraker metadata error")
 
@@ -131,8 +133,8 @@ async def test_an_empty_search_finds_nothing(client: AsyncClient):
     assert (await client.get("/api/search?q=%20")).json() == {"history": [], "spools": [], "projects": []}
 
 
-async def test_the_search_finds_completed_prints_spools_and_projects(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=history_of("Bracket-v1.gcode", "Vase.gcode"))
+async def test_the_search_finds_completed_prints_spools_and_projects(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=history_of("Bracket-v1.gcode", "Vase.gcode"))
     await db.create_spool(SPOOL)
     project = await db.create_project("Bracket holder")
     body = (await client.get("/api/search?q=BRACKET")).json()
@@ -143,9 +145,9 @@ async def test_the_search_finds_completed_prints_spools_and_projects(client: Asy
     assert [spool["brand"] for spool in spools] == ["Prusament"]
 
 
-async def test_the_search_can_be_limited_to_some_scopes(client: AsyncClient, monkeypatch):
+async def test_the_search_can_be_limited_to_some_scopes(client: AsyncClient, provider_overrides):
     moonraker = history_of("Bracket-v1.gcode")
-    install_fakes(monkeypatch, moonraker=moonraker)
+    install_fakes(provider_overrides, moonraker=moonraker)
     await db.create_project("Bracket holder")
     body = (await client.get("/api/search?q=bracket&scope=p")).json()
     assert (body["history"], len(body["projects"])) == ([], 1)
@@ -158,21 +160,21 @@ async def test_the_search_looks_in_the_notes_of_a_project(client: AsyncClient):
     assert len((await client.get("/api/search?q=gasket&scope=p")).json()["projects"]) == 1
 
 
-async def test_the_search_limits_each_group_to_ten(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=history_of(*[f"part-{number}.gcode" for number in range(15)]))
+async def test_the_search_limits_each_group_to_ten(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=history_of(*[f"part-{number}.gcode" for number in range(15)]))
     assert len((await client.get("/api/search?q=part&scope=h")).json()["history"]) == 10
 
 
-async def test_a_search_still_answers_when_the_printer_fails(client: AsyncClient, monkeypatch):
-    install_fakes(monkeypatch, moonraker=FakeMoonraker({"/server/history/list": RuntimeError("down")}))
+async def test_a_search_still_answers_when_the_printer_fails(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": RuntimeError("down")}))
     await db.create_project("Bracket")
     body = (await client.get("/api/search?q=bracket")).json()
     assert (body["history"], len(body["projects"])) == ([], 1)
 
 
 @pytest.mark.parametrize("scope", ["h,s", " s , p "])
-async def test_scopes_are_a_comma_separated_list(client: AsyncClient, monkeypatch, scope):
-    install_fakes(monkeypatch, moonraker=history_of("Bracket.gcode"))
+async def test_scopes_are_a_comma_separated_list(client: AsyncClient, provider_overrides, scope):
+    install_fakes(provider_overrides, moonraker=history_of("Bracket.gcode"))
     await db.create_project("Bracket")
     body = (await client.get("/api/search", params={"q": "bracket", "scope": scope})).json()
     assert (len(body["history"]) == 1, len(body["projects"]) == 1) == ("h" in scope, "p" in scope)
