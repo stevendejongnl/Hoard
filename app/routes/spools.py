@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from app.background_tasks import run_in_background
 from app.database_errors import DuplicateSpoolTagError
-from app.db import Database as SqliteDatabase
+from app.ports import DatabasePort
 from app.recorder import recalculate_spool_prints
 from app.routes.dependencies import Cache, Database
 
@@ -80,7 +80,7 @@ def _collect_spool_changes(body: SpoolUpdate) -> dict[str, Any]:
     return changes
 
 
-async def _store_spool_changes(database: SqliteDatabase, spool_id: int, changes: dict[str, Any]) -> dict[str, Any]:
+async def _store_spool_changes(database: DatabasePort, spool_id: int, changes: dict[str, Any]) -> dict[str, Any]:
     try:
         result = await database.update_spool(spool_id, changes)
     except DuplicateSpoolTagError as exc:

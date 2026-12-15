@@ -2,8 +2,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.db import Database as SqliteDatabase
 from app.moonraker import MoonrakerClient
+from app.ports import DatabasePort
 from app.routes.dependencies import Database, Moonraker
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -39,7 +39,7 @@ async def _search_history(moonraker: MoonrakerClient, query: str) -> list[dict[s
         return []
 
 
-async def _search_spools(database: SqliteDatabase, query: str) -> list[dict[str, Any]]:
+async def _search_spools(database: DatabasePort, query: str) -> list[dict[str, Any]]:
     spools = await database.list_spools()
     matching = [
         spool
@@ -51,7 +51,7 @@ async def _search_spools(database: SqliteDatabase, query: str) -> list[dict[str,
     return matching[:10]
 
 
-async def _search_projects(database: SqliteDatabase, query: str) -> list[dict[str, Any]]:
+async def _search_projects(database: DatabasePort, query: str) -> list[dict[str, Any]]:
     projects = await database.list_projects()
     matching = [
         project

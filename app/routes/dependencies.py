@@ -20,7 +20,6 @@ from app.auto_power_off import AutoPowerOff
 from app.auto_power_off_setup import auto_power_off
 from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
-from app.db import Database as SqliteDatabase
 from app.frame_rate import FrameRates, frame_rates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient, influx
@@ -134,7 +133,7 @@ FrameRatesControl = Annotated[FrameRates, Depends(provide_frame_rates)]
 PrinterPowerControl = Annotated[PrinterPower, Depends(provide_printer_power)]
 PowerSequenceControl = Annotated[PowerSequence, Depends(provide_power_sequence)]
 Now = Annotated[datetime, Depends(provide_now)]
-Database = Annotated[SqliteDatabase, Depends(provide_database)]
+Database = Annotated[DatabasePort, Depends(provide_database)]
 PushNotifierControl = Annotated[PushNotifier, Depends(provide_push_notifier)]
 Cache = Annotated[ModuleType, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]

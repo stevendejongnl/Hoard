@@ -14,11 +14,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, field_validator, model_validator
 
 from app.background_tasks import run_in_background
-from app.db import Database as SqliteDatabase
 from app.enrichment import fetch_og
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
-from app.ports import CachePort
+from app.ports import CachePort, DatabasePort
 from app.routes.dependencies import (
     Cache,
     Database,
@@ -99,7 +98,7 @@ async def _invalidate_project(cache: CachePort, project_id: int, *extra_keys: st
     await cache.invalidate("projects:list", f"project:{project_id}", *extra_keys)
 
 
-async def _require_project(database: SqliteDatabase, project_id: int) -> dict[str, Any]:
+async def _require_project(database: DatabasePort, project_id: int) -> dict[str, Any]:
     project = await database.get_project(project_id)
     if not project:
         raise HTTPException(404, "Project not found")
@@ -314,7 +313,7 @@ async def _enrich_link(
     project_id: int,
     link_id: int,
     url: str,
-    database: SqliteDatabase,
+    database: DatabasePort,
     cache: CachePort | None = None,
 ) -> None:
     cache = cache or provide_cache()
@@ -330,7 +329,7 @@ async def _enrich_link(
         await _invalidate_project(cache, project_id)
 
 
-async def enrich_existing_links(database: SqliteDatabase, cache: CachePort | None = None) -> None:
+async def enrich_existing_links(database: DatabasePort, cache: CachePort | None = None) -> None:
     """Backfill enrichment for links added before this feature. Runs once at startup."""
     cache = cache or provide_cache()
     log = logging.getLogger(__name__)
@@ -403,12 +402,12 @@ async def _read_job_stats(moonraker: MoonrakerClient, influx: InfluxClient, job_
     )
 
 
-async def _require_linked_print(database: SqliteDatabase, project_id: int, job_id: str) -> None:
+async def _require_linked_print(database: DatabasePort, project_id: int, job_id: str) -> None:
     if not await database.is_print_linked_to_project(project_id, job_id):
         raise HTTPException(404, "Print not linked to this project")
 
 
-async def _store_print_stats(database: SqliteDatabase, project_id: int, job_id: str, stats: PrintStats) -> None:
+async def _store_print_stats(database: DatabasePort, project_id: int, job_id: str, stats: PrintStats) -> None:
     await database.update_project_print_stats(project_id, job_id, stats.duration_s, stats.filament_g, stats.cost_total)
 
 
