@@ -64,13 +64,28 @@ function buildPartBody(request: PartRequest): FormData {
   return body
 }
 
+async function readServerMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: unknown }
+    return typeof body.detail === 'string' ? body.detail : ''
+  } catch {
+    return ''
+  }
+}
+
+async function describeFailedPart(request: PartRequest, response: Response): Promise<string> {
+  const message = await readServerMessage(response)
+  const reason = message ? `${response.status} ${message}` : `${response.status}`
+  return `Part ${request.index + 1} of ${request.total} failed: ${reason}`
+}
+
 async function sendPartOnce(request: PartRequest, send: Send): Promise<unknown> {
   const response = await send(UPLOAD_PATH, {
     method: 'POST',
     body: buildPartBody(request),
     signal: AbortSignal.timeout(PART_TIMEOUT_MILLISECONDS),
   })
-  if (!response.ok) throw new Error(`Part ${request.index + 1} of ${request.total} failed: ${response.status}`)
+  if (!response.ok) throw new Error(await describeFailedPart(request, response))
   return response.json()
 }
 
