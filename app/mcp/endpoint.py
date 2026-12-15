@@ -1,5 +1,6 @@
 """The HTTP side of the MCP server: one POST route, with a bearer token, served under /mcp."""
 
+import logging
 import re
 import secrets
 from collections.abc import Callable
@@ -10,6 +11,8 @@ from fastapi.responses import JSONResponse
 
 from app.mcp.server import INVALID_REQUEST, McpServer, create_error, parse_message
 from app.mcp.tokens import McpClient, find_client
+
+log = logging.getLogger(__name__)
 
 PARSE_ERROR = -32700
 SESSION_HEADER = "mcp-session-id"
@@ -33,7 +36,12 @@ def create_mcp_router(
 
     @router.post("/mcp", include_in_schema=False)
     async def handle_mcp(request: Request) -> Response:
-        client = find_client(request.headers.get("authorization"), get_registered_clients())
+        try:
+            registered_clients = get_registered_clients()
+        except ValueError:
+            log.exception("The MCP client setting is not valid, so every MCP request is refused")
+            return refuse(503, "the MCP clients are not set up correctly")
+        client = find_client(request.headers.get("authorization"), registered_clients)
         if client is None:
             return refuse(401, "a valid bearer token is needed", {"WWW-Authenticate": 'Bearer realm="hoard"'})
         if "origin" in request.headers:
