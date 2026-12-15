@@ -20,6 +20,14 @@ def camera_client_factory(responses: dict[str, httpx.Response]):
     return lambda **options: httpx.AsyncClient(transport=httpx.MockTransport(respond), **options)
 
 
+class RecordingFrameRates:
+    def __init__(self) -> None:
+        self.noted: list[int] = []
+
+    def note_frame(self, index: int) -> None:
+        self.noted.append(index)
+
+
 async def test_a_snapshot_is_relayed_without_caching(client: AsyncClient, provider_overrides):
     install_fakes(provider_overrides, moonraker=moonraker_with_camera())
     snapshot = httpx.Response(200, content=FRAME, headers={"content-type": "image/png"})
@@ -37,17 +45,10 @@ async def test_a_stream_is_relayed_as_whole_frames(client: AsyncClient, provider
     upstream = b"--cam\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%b\r\n" % (len(FRAME), FRAME)
     stream = httpx.Response(200, content=upstream)
     override_provider(provider_overrides, provide_printer_client_factory, camera_client_factory({"/stream": stream}))
+    override_provider(provider_overrides, provide_frame_rates, RecordingFrameRates())
     response = await client.get("/api/webcams/0/stream")
     assert response.headers["content-type"] == RELAY_CONTENT_TYPE
     assert response.content == format_part(FRAME)
-
-
-class RecordingFrameRates:
-    def __init__(self) -> None:
-        self.noted: list[int] = []
-
-    def note_frame(self, index: int) -> None:
-        self.noted.append(index)
 
 
 async def test_every_frame_of_a_stream_is_counted_for_its_camera(client: AsyncClient, provider_overrides):
@@ -110,6 +111,7 @@ async def test_a_stream_that_has_ended_closes_its_client(client: AsyncClient, pr
     part = b"--cam\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%b\r\n" % (len(FRAME), FRAME)
     served = recording_client_factory(lambda request: httpx.Response(200, content=part), created)
     override_provider(provider_overrides, provide_printer_client_factory, served)
+    override_provider(provider_overrides, provide_frame_rates, RecordingFrameRates())
     response = await client.get("/api/webcams/0/stream")
     assert response.content == format_part(FRAME)
     assert [camera.is_closed for camera in created] == [True]
