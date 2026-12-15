@@ -3,7 +3,13 @@ import json
 import httpx
 
 from app.routes.dependencies import provide_http_client_factory
-from app.switches import SwitchDefinition, create_switch_key, parse_switch_definitions, read_switch_definitions
+from app.switches import (
+    SwitchDefinition,
+    create_switch_key,
+    find_dependents,
+    parse_switch_definitions,
+    read_switch_definitions,
+)
 from tests.route_fakes import (
     FakeHomeAssistant,
     install_fakes,
@@ -187,3 +193,65 @@ def test_an_unknown_readiness_shutdown_or_timeout_is_ignored() -> None:
     text = json.dumps([{"label": "Pi", "entity": "switch.pi", "ready": "ping", "shutdown": "yes", "timeout": "soon"}])
     pi = read_switch_definitions(text, PRINTER_ENTITY)[1]
     assert (pi.ready, pi.shutdown, pi.timeout_seconds) == ("", "", 180)
+
+
+def read_pairs(entries: list[dict], printer_entity_id: str = PRINTER_ENTITY) -> list[SwitchDefinition]:
+    return read_switch_definitions(json.dumps(entries), printer_entity_id)
+
+
+def test_json_that_does_not_parse_or_is_not_a_list_leaves_only_the_printer_power() -> None:
+    for text in ("[not json", "[]", '{"label": "Pi"}'):
+        assert [item.key for item in read_switch_definitions(text, PRINTER_ENTITY)] == ["printer-power"]
+    object_text = '[{"label": "Pi"}]'
+    assert [item.key for item in read_switch_definitions(object_text, PRINTER_ENTITY)] == ["printer-power"]
+
+
+def test_a_json_item_without_a_label_an_entity_or_an_object_is_skipped() -> None:
+    entries = [
+        "text",
+        {"entity": "switch.nolabel"},
+        {"label": "No entity"},
+        {"label": "Pi", "entity": "switch.pi"},
+    ]
+    assert [item.label for item in read_pairs(entries)] == ["Printer power", "Pi"]
+
+
+def test_a_printer_entry_takes_the_entity_of_the_setting_and_keeps_its_place() -> None:
+    entries = [{"label": "Pi", "entity": "switch.pi"}, {"label": "Printer", "printer": True}]
+    definitions = read_pairs(entries)
+    assert [(item.label, item.is_printer, item.entity_id) for item in definitions] == [
+        ("Pi", False, "switch.pi"),
+        ("Printer", True, PRINTER_ENTITY),
+    ]
+
+
+def test_a_switch_that_requires_another_gets_the_key_of_that_other() -> None:
+    entries = [{"label": "Pi", "entity": "switch.pi"}, {"label": "Dryer", "entity": "switch.dryer", "requires": "Pi"}]
+    requires = {item.label: item.requires for item in read_pairs(entries)}
+    assert requires == {"Printer power": None, "Pi": None, "Dryer": "pi"}
+
+
+def test_a_switch_that_requires_an_unknown_label_requires_nothing() -> None:
+    entries = [{"label": "Dryer", "entity": "switch.dryer", "requires": "Ghost"}]
+    assert read_pairs(entries)[1].requires is None
+
+
+def test_switches_that_need_each_other_in_a_circle_are_cut_open_at_the_first() -> None:
+    entries = [
+        {"label": "A", "entity": "switch.a", "requires": "B"},
+        {"label": "B", "entity": "switch.b", "requires": "A"},
+        {"label": "C", "entity": "switch.c", "requires": "A"},
+    ]
+    requires = {item.label: item.requires for item in read_pairs(entries)}
+    assert requires == {"Printer power": None, "A": None, "B": "a", "C": "a"}
+
+
+def test_the_dependents_of_a_switch_come_deepest_first() -> None:
+    entries = [
+        {"label": "Pi", "entity": "switch.pi"},
+        {"label": "Printer", "printer": True, "requires": "Pi"},
+        {"label": "Light", "entity": "switch.light", "requires": "Printer"},
+    ]
+    definitions = read_pairs(entries)
+    assert [item.label for item in find_dependents(definitions, "pi")] == ["Light", "Printer"]
+    assert find_dependents(definitions, "light") == []
