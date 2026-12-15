@@ -58,6 +58,6 @@ async def test_an_unknown_api_path_is_a_404_and_not_the_site(tmp_path):
     create_static_site(tmp_path / "site")
     app = create_app(create_settings(static_dir=str(tmp_path / "site")))
     unknown_api = await request(app, "GET", "/api/control/nonexistent")
-    unknown_mcp = await request(app, "GET", "/mcp")
+    unknown_stream_path = await request(app, "GET", "/stream/other")
     assert unknown_api.status_code == 404
-    assert unknown_mcp.status_code == 404
+    assert unknown_stream_path.status_code == 404
