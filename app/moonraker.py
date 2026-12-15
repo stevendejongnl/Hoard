@@ -161,6 +161,9 @@ class MoonrakerClient:
     def on(self, method: str, handler: NotifyHandler) -> None:
         self._handlers.setdefault(method, []).append(handler)
 
+    def handlers_for(self, method: str) -> list[NotifyHandler]:
+        return self._handlers.get(method, [])
+
     async def _seed_initial_state(self) -> None:
         await self._sleep(2)
         try:

@@ -82,14 +82,17 @@ async def _poll_printer_state(
             )
             status = result.get("status", {})
             if status:
-                for handler in moonraker_client._handlers.get("notify_status_update", []):
-                    await handler([status])
-        except Exception:
-            pass
+                await _hand_status_to_handlers(moonraker_client, status)
+        except Exception as exc:
+            log.warning("Printer state poll error: %s", exc)
 
 
-def _handlers_for_status_update():
-    return moonraker._handlers.get("notify_status_update", [])
+async def _hand_status_to_handlers(moonraker_client: Any, status: dict[str, Any]) -> None:
+    for handler in moonraker_client.handlers_for("notify_status_update"):
+        try:
+            await handler([status])
+        except Exception as exc:
+            log.warning("Printer state handler error: %s", exc)
 
 
 async def _poll_ha(
