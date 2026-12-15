@@ -19,7 +19,7 @@ from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
 from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
-from app.influx import InfluxClient, influx
+from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.power_sequence import PowerSequence
@@ -39,8 +39,8 @@ def provide_moonraker(request: Request) -> PrinterClientPort:
     return request.app.state.moonraker
 
 
-def provide_influx() -> InfluxClient:
-    return influx
+def provide_influx(request: Request) -> InfluxClient:
+    return request.app.state.influx
 
 
 def provide_home_assistant(request: Request) -> EnergyReadingsPort:

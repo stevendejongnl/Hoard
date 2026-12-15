@@ -7,7 +7,7 @@ from app.cache import RedisCache
 from app.db import Database
 from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient
-from app.influx import influx
+from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort
 from app.power_sequence_setup import build_power_sequence
@@ -23,7 +23,9 @@ def install_services(application: FastAPI, database: Database, cache: CachePort 
     push_notifier = PushNotifier(database)
     moonraker = MoonrakerClient()
     printer_power = PrinterPower(moonraker)
+    influx = InfluxClient()
     home_assistant = HomeAssistantClient(influx)
+    application.state.influx = influx
     application.state.moonraker = moonraker
     application.state.home_assistant = home_assistant
     application.state.printer_power = printer_power
@@ -34,6 +36,7 @@ def install_services(application: FastAPI, database: Database, cache: CachePort 
     application.state.print_recorder = PrintRecorder(
         moonraker_client=moonraker,
         home_assistant=home_assistant,
+        influx_client=influx,
         database=database,
         cache_store=cache,
     )

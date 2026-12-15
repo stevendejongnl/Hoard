@@ -11,7 +11,6 @@ from typing import Any, NamedTuple
 
 from app.config import settings
 from app.gcode_meta import extract_gcode_meta
-from app.influx import influx
 from app.ports import CachePort
 from app.server_sent_events import hub
 
@@ -79,7 +78,7 @@ class PrintRecorder:
         self,
         *,
         moonraker_client: Any,
-        influx_client: Any = influx,
+        influx_client: Any,
         event_hub: Any = hub,
         home_assistant: Any,
         database: Any,

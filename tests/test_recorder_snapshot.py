@@ -63,6 +63,7 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
     requested: list[str] = []
     target = recorder.PrintRecorder(
         home_assistant=UnusedService(),
+        influx_client=UnusedService(),
         moonraker_client=SnapshotMoonraker(journal, webcams),
         database=database,
         cache_store=KeptNothing(),
@@ -125,6 +126,7 @@ async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path
     journal = Journal()
     target = recorder.PrintRecorder(
         home_assistant=UnusedService(),
+        influx_client=UnusedService(),
         moonraker_client=SnapshotMoonraker(journal, [{"snapshot_url": "/webcam/snapshot"}]),
         database=PhotoDatabase(journal),
         cache_store=KeptNothing(),

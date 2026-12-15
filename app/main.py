@@ -20,7 +20,6 @@ from app.control_access import control_access
 from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
-from app.influx import influx
 from app.mcp.api_request import InProcessApi
 from app.mcp.catalog import build_tool_definitions
 from app.mcp.endpoint import create_mcp_router
@@ -161,7 +160,9 @@ def create_lifespan(app_settings: Any = settings):
 
         log.info("Hoard started, db=%s", app_settings.database_path)
         yield
-        await _stop_background_tasks(cancellable_tasks, app.state.moonraker.stop, influx.close, app.state.cache.close)
+        await _stop_background_tasks(
+            cancellable_tasks, app.state.moonraker.stop, app.state.influx.close, app.state.cache.close
+        )
 
     return lifespan
 

@@ -226,6 +226,3 @@ from(bucket: "{self._bucket}")
 
     def close(self) -> None:
         self._client.close()
-
-
-influx = InfluxClient()
