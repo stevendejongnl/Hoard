@@ -188,7 +188,7 @@ FRESH_SCHEMA: dict[str, dict] = {
             ("filename", "TEXT", 1, None, 0),
             ("label", "TEXT", 0, None, 0),
         ],
-        "sql": 'CREATE TABLE "project_files" ( id INTEGER PRIMARY KEY AUTOINCREMENT, project_id '
+        "sql": "CREATE TABLE project_files ( id INTEGER PRIMARY KEY AUTOINCREMENT, project_id "
         "INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, type TEXT NOT NULL, "
         "filename TEXT NOT NULL, label TEXT )",
         "table": "project_files",

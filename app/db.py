@@ -6,11 +6,16 @@ from typing import Any
 import aiosqlite
 
 
+async def _table_has_column(connection: aiosqlite.Connection, table: str, column: str) -> bool:
+    async with connection.execute(f"PRAGMA table_info({table})") as cursor:
+        rows = await cursor.fetchall()
+    return any(row[1] == column for row in rows)
+
+
 async def _add_column_if_missing(connection: aiosqlite.Connection, table: str, column: str, definition: str) -> None:
-    try:
-        await connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
-    except Exception:
-        pass  # column already exists
+    if await _table_has_column(connection, table, column):
+        return
+    await connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 async def _create_spools(connection: aiosqlite.Connection) -> None:
@@ -78,7 +83,7 @@ async def _create_project_files(connection: aiosqlite.Connection) -> None:
         CREATE TABLE IF NOT EXISTS project_files (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-            type       TEXT    NOT NULL CHECK(type IN ('gcode', 'stl')),
+            type       TEXT    NOT NULL,
             filename   TEXT    NOT NULL,
             label      TEXT
         )
@@ -97,6 +102,9 @@ async def _drop_project_files_type_check(connection: aiosqlite.Connection) -> No
     """Migrate project_files to drop the CHECK constraint so any file extension is allowed."""
     if not await _project_files_has_type_check(connection):
         return
+    await connection.commit()
+    await connection.execute("BEGIN")
+    await connection.execute("DROP TABLE IF EXISTS project_files_new")
     await connection.execute("""
         CREATE TABLE project_files_new (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -106,9 +114,13 @@ async def _drop_project_files_type_check(connection: aiosqlite.Connection) -> No
             label      TEXT
         )
     """)
-    await connection.execute("INSERT INTO project_files_new SELECT * FROM project_files")
+    await connection.execute(
+        "INSERT INTO project_files_new (id, project_id, type, filename, label) "
+        "SELECT id, project_id, type, filename, label FROM project_files"
+    )
     await connection.execute("DROP TABLE project_files")
     await connection.execute("ALTER TABLE project_files_new RENAME TO project_files")
+    await connection.commit()
 
 
 async def _create_project_links(connection: aiosqlite.Connection) -> None:
@@ -169,10 +181,8 @@ async def _create_print_photos(connection: aiosqlite.Connection) -> None:
 async def _migrate_print_jobs_columns(connection: aiosqlite.Connection) -> None:
     """gcode_meta stores slicer metadata as JSON, end_time the unix time a print completed."""
     await _add_column_if_missing(connection, "print_jobs", "gcode_meta", "TEXT")
-    try:
+    if await _table_has_column(connection, "print_jobs", "tags"):
         await connection.execute("ALTER TABLE print_jobs DROP COLUMN tags")  # tags is no longer used
-    except Exception:
-        pass  # column already dropped or never existed
     await _add_column_if_missing(connection, "print_jobs", "end_time", "INTEGER")
 
 
