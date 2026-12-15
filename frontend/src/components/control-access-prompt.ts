@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { allowControlAccess, denyControlAccess, getControlAccess, takeControlAccessBack } from '../api'
+import { HttpError, allowControlAccess, denyControlAccess, getControlAccess, takeControlAccessBack } from '../api'
 import { renderIcon } from '../icons'
 import { sseClient } from '../sse'
 import type { AccessGrant, AccessRequest, ControlAccessSnapshot } from '../types'
@@ -39,6 +39,7 @@ export class ControlAccessPrompt extends LitElement {
   @property({ attribute: false }) now: () => number = () => Date.now() / MILLISECONDS_PER_SECOND
 
   @state() private snapshot: ControlAccessSnapshot = EMPTY
+  @state() private failure = ''
 
   private stopListening: StopFunction | null = null
   private stopTicking: StopFunction | null = null
@@ -68,13 +69,16 @@ export class ControlAccessPrompt extends LitElement {
     try {
       this.snapshot = await this.loadAccess()
     } catch {
-      this.snapshot = EMPTY
+      // the last known snapshot stays, so a pending request does not disappear
     }
   }
 
   private async answer(action: () => Promise<unknown>): Promise<void> {
     try {
       await action()
+      this.failure = ''
+    } catch (error) {
+      this.failure = (error instanceof HttpError && error.detail) || 'That did not work. Try again.'
     } finally {
       await this.refresh()
     }
@@ -106,6 +110,7 @@ export class ControlAccessPrompt extends LitElement {
       <div class="control-access-dialog" role="alertdialog" aria-modal="true" aria-label="Control request">
         <div class="control-access-title">${renderIcon('lock', 16)}Control request</div>
         ${requests.map((request) => this.renderRequest(request))}
+        ${this.failure ? html`<div class="control-card-failure" role="alert">${this.failure}</div>` : nothing}
       </div>
     </div>`
   }
