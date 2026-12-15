@@ -104,3 +104,18 @@ async def test_the_client_that_asked_is_the_one_whose_scope_counts() -> None:
     async with create_client() as client:
         response = await client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=GOOD)
     assert [tool["name"] for tool in response.json()["result"]["tools"]] == ["list_spools", "request_control_access"]
+
+
+def refuse_to_read_the_clients() -> dict:
+    raise ValueError("a registered client needs a name, a scope and a token hash")
+
+
+async def test_a_bad_client_setting_refuses_every_request_with_a_503_and_does_not_crash() -> None:
+    application = FastAPI()
+    server = McpServer(tools=[LIST_TOOL], call_api=fake_api, audit=lambda *_: None, version="1")
+    application.include_router(create_mcp_router(lambda: server, refuse_to_read_the_clients))
+    transport = httpx.ASGITransport(app=application)
+    async with httpx.AsyncClient(transport=transport, base_url="http://hoard") as client:
+        response = await client.post("/mcp", json=PING, headers=GOOD)
+    assert response.status_code == 503
+    assert "needs a name" not in response.text
