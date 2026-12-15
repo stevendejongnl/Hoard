@@ -74,7 +74,20 @@ async def test_makerworld_design_without_instances_has_no_print_settings():
 
 async def test_makerworld_url_without_model_id_gives_an_empty_result():
     factory = client_factory_answering(lambda request: httpx.Response(200, json=MAKERWORLD_DESIGN))
-    assert await fetch_og("https://makerworld.com/nope", factory) == {}
+    assert await fetch_og("https://makerworld.com/nope", factory) == EMPTY
+
+
+async def test_printables_url_without_model_id_gives_an_empty_result():
+    factory = client_factory_answering(lambda request: httpx.Response(200, json=PRINTABLES_MODEL))
+    assert await fetch_og("https://www.printables.com/nope", factory) == EMPTY
+
+
+async def test_makerworld_numeric_layer_height_keeps_the_title_and_the_setting():
+    design = {"title": "T", "instances": [{"extention": {"modelInfo": {"projectSettings": {"layerHeight": 0.2}}}}]}
+    factory = client_factory_answering(lambda request: httpx.Response(200, json=design))
+    result = await fetch_og("https://makerworld.com/en/models/123-t", factory)
+    assert result["title"] == "T"
+    assert result["print_settings"] == {"layer_height": "0.2mm"}
 
 
 async def test_printables_model_gives_title_image_and_print_settings():
