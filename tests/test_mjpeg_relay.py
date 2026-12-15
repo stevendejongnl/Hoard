@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from app.mjpeg_relay import read_frames, relay_latest_frames
+from app.mjpeg_relay import FrameBuffer, read_frames, relay_latest_frames
 
 BOUNDARY_LINE = b"--boundarydonotcross\r\n"
 TRICKY_FRAME = b"\xff\xd8abc\r\n\r\n--boundarydonotcross\r\ndef\xff\xd9"
@@ -68,6 +68,26 @@ async def test_a_frame_that_is_cut_off_is_not_returned():
 async def test_a_frame_without_a_length_is_refused():
     with pytest.raises(ValueError, match="Content-Length"):
         await collect(read_frames(chunked(make_part(b"frame", with_length=False), 64)))
+
+
+def test_a_header_that_never_ends_is_refused_once_it_is_too_long():
+    buffer = FrameBuffer(max_header_bytes=32, max_frame_bytes=1000)
+    with pytest.raises(ValueError, match="header"):
+        buffer.add(b"X" * 33)
+        buffer.take_frames()
+
+
+def test_a_frame_that_announces_more_than_the_limit_is_refused():
+    buffer = FrameBuffer(max_header_bytes=64, max_frame_bytes=10)
+    buffer.add(b"Content-Length: 11\r\n\r\n")
+    with pytest.raises(ValueError, match="too large"):
+        buffer.take_frames()
+
+
+def test_a_frame_at_the_limit_is_returned():
+    buffer = FrameBuffer(max_header_bytes=64, max_frame_bytes=10)
+    buffer.add(b"Content-Length: 10\r\n\r\n" + b"0123456789")
+    assert buffer.take_frames() == [b"0123456789"]
 
 
 async def test_a_relayed_frame_is_a_complete_part_with_its_own_boundary_and_length():
