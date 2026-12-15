@@ -14,6 +14,7 @@ const COOL_BELOW_CELSIUS = 60
 const POLL_MILLISECONDS = 1000
 const START_ATTEMPTS = 20
 const GENERAL_FAILURE = 'Could not send the command'
+const READ_FAILURE = 'Could not read the printer'
 
 type Phase = 'loading' | 'unavailable' | 'prepare' | 'starting' | 'measure' | 'review'
 
@@ -117,10 +118,23 @@ export class ProbeOffsetDialog extends LitElement {
     await this.waitForProbe()
   }
 
+  private async refreshStatus(): Promise<boolean> {
+    try {
+      this.status = await this.loadStatus()
+    } catch {
+      this.message = READ_FAILURE
+      return false
+    }
+    return true
+  }
+
   private async waitForProbe(): Promise<void> {
     for (let attempt = 0; attempt < START_ATTEMPTS; attempt++) {
-      this.status = await this.loadStatus()
-      if (this.status.manual_probe.active) {
+      if (!(await this.refreshStatus())) {
+        this.phase = 'prepare'
+        return
+      }
+      if (this.status?.manual_probe.active) {
         this.phase = 'measure'
         void this.watchProbe()
         return
@@ -145,7 +159,7 @@ export class ProbeOffsetDialog extends LitElement {
 
   private async moveProbe(direction: 'up' | 'down', step: number): Promise<void> {
     if (!(await this.sendAll([['probe', { direction, step }]]))) return
-    this.status = await this.loadStatus()
+    await this.refreshStatus()
   }
 
   private async accept(): Promise<void> {
