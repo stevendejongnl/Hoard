@@ -75,6 +75,7 @@ export class ControlPage extends LitElement {
   @state() private layout: ControlLayout = structuredClone(DEFAULT_LAYOUT)
   @state() private filter: CardFilter = 'all'
   @state() private isEditing = false
+  @state() private isUnreachable = false
   @state() private isCameraFocusOpen = false
   @state() private status: ControlStatus | null = null
   @state() private message: SaveMessage = ''
@@ -125,13 +126,15 @@ export class ControlPage extends LitElement {
   private async refreshStatus(): Promise<void> {
     try {
       this.status = await this.loadStatus()
+      this.isUnreachable = false
     } catch {
       this.status = null
+      this.isUnreachable = true
     }
   }
 
   private get isLocked(): boolean {
-    return this.status?.locked === true
+    return this.isUnreachable || this.status?.locked === true
   }
 
   private changeLayout(layout: ControlLayout): void {
