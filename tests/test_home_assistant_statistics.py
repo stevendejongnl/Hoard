@@ -139,3 +139,14 @@ async def test_sensors_without_points_or_with_a_list_that_is_none_are_skipped(mo
 async def test_a_falling_counter_gives_zero_energy(monkeypatch) -> None:
     points = [{"sum": 9.0, "end": START_MS}, {"sum": 8.0, "end": END_MS}]
     assert await energy_from(monkeypatch, {"sensor.old": points}) == 0.0
+
+
+def test_the_statistics_window_is_converted_to_utc() -> None:
+    from datetime import timedelta, timezone
+
+    amsterdam = timezone(timedelta(hours=2))
+    request = home_assistant._statistics_request(
+        ["sensor.energy"], datetime(2026, 1, 1, 14, 0, tzinfo=amsterdam), datetime(2026, 1, 1, 15, 0, tzinfo=amsterdam)
+    )
+    assert request["start_time"] == "2026-01-01T11:00:00+00:00"
+    assert request["end_time"] == "2026-01-01T13:10:00+00:00"
