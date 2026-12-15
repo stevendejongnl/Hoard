@@ -32,6 +32,7 @@ class FakeHouse:
         self.shutdown_failure: Exception | None = None
         self.halt_works = True
         self.print_state = "standby"
+        self.unreadable: set[str] = set()
 
     def clock(self) -> float:
         return self.now
@@ -41,6 +42,8 @@ class FakeHouse:
         await asyncio.sleep(0)
 
     async def state(self, definition: SwitchDefinition) -> str:
+        if definition.key in self.unreadable:
+            return "unknown"
         return "on" if definition.key in self.on else "off"
 
     async def turn_on(self, definition: SwitchDefinition) -> None:
@@ -183,6 +186,18 @@ async def test_shutting_down_halts_the_pi_before_its_power_and_the_rest_is_cut()
     ]
     assert house.now >= 15
     assert (await sequence.describe())["phase"] == "standby"
+
+
+async def test_a_pi_switch_that_cannot_be_read_is_not_halted_and_keeps_its_power():
+    house = FakeHouse(on=("strip", "pi", "printer"))
+    house.unreadable = {"pi"}
+    sequence = create_sequence(house)
+    sequence.shut_down()
+    await sequence.wait()
+    description = await sequence.describe()
+    assert description["phase"] == "failed"
+    assert "off pi" not in house.done
+    assert "off strip" not in house.done
 
 
 async def test_a_pi_that_does_not_go_away_keeps_its_power():
