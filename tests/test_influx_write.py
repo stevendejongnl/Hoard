@@ -91,3 +91,15 @@ async def test_a_print_job_without_spool_material_or_job_id_has_only_the_filenam
     client, write_api = create_client()
     await client.write_print_job(**(PRINT | {"spool_id": None, "material": None, "job_id": None}))
     assert write_api.writes[0]["record"].startswith("print_job,filename=my\\ part\\,v2\\=final.gcode ")
+
+
+async def test_a_backslash_in_a_tag_is_escaped_before_the_other_characters() -> None:
+    client, write_api = create_client()
+    await client.write_print_job(**{**PRINT, "filename": "part\\", "job_id": None})
+    assert write_api.writes[0]["record"].startswith("print_job,filename=part\\\\,spool_id=7,material=PLA ")
+
+
+async def test_a_newline_in_a_tag_does_not_split_the_line() -> None:
+    client, write_api = create_client()
+    await client.write_print_job(**{**PRINT, "filename": "a\nb.gcode", "job_id": None})
+    assert "\n" not in write_api.writes[0]["record"]
