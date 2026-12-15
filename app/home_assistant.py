@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -169,6 +170,7 @@ async def _ws_statistics_during_period(
     end: datetime,
     connect: Callable[..., Any] = websockets.connect,
     app_settings: Any = settings,
+    timeout_seconds: float = 15,
 ) -> dict[str, list[dict[str, Any]]]:
     """Query HA long-term statistics via WebSocket.
 
@@ -177,18 +179,25 @@ async def _ws_statistics_during_period(
     Points use millisecond epoch timestamps in 'start'/'end' fields.
     """
     try:
-        async with connect(_websocket_url(app_settings.ha_url), ping_interval=None, open_timeout=10) as websocket:
-            if not await _log_in(websocket, app_settings.ha_token):
-                return {}
-            await websocket.send(json.dumps(_statistics_request(statistic_ids, start, end)))
-            answer = json.loads(await websocket.recv())
-            if not answer.get("success"):
-                return {}
-            result = answer.get("result", {})
-            return result if isinstance(result, dict) else {}
+        async with asyncio.timeout(timeout_seconds):
+            return await _exchange_statistics(connect, app_settings, statistic_ids, start, end)
     except Exception as exc:
-        log.debug("HA WebSocket statistics failed: %s", exc)
+        log.warning("HA WebSocket statistics failed: %r", exc)
         return {}
+
+
+async def _exchange_statistics(
+    connect: Callable[..., Any], app_settings: Any, statistic_ids: list[str], start: datetime, end: datetime
+) -> dict[str, list[dict[str, Any]]]:
+    async with connect(_websocket_url(app_settings.ha_url), ping_interval=None, open_timeout=10) as websocket:
+        if not await _log_in(websocket, app_settings.ha_token):
+            return {}
+        await websocket.send(json.dumps(_statistics_request(statistic_ids, start, end)))
+        answer = json.loads(await websocket.recv())
+        if not answer.get("success"):
+            return {}
+        result = answer.get("result", {})
+        return result if isinstance(result, dict) else {}
 
 
 def _energy_delta(points: Any, start_ms: float, end_ms: float) -> float | None:

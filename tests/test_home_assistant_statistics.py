@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 
@@ -143,8 +143,6 @@ async def test_a_falling_counter_gives_zero_energy(monkeypatch) -> None:
 
 
 def test_the_statistics_window_is_converted_to_utc() -> None:
-    from datetime import timedelta, timezone
-
     amsterdam = timezone(timedelta(hours=2))
     request = home_assistant._statistics_request(
         ["sensor.energy"], datetime(2026, 1, 1, 14, 0, tzinfo=amsterdam), datetime(2026, 1, 1, 15, 0, tzinfo=amsterdam)
