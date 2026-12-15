@@ -11,6 +11,8 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable
 
 HEADER_END = b"\r\n\r\n"
 CONTENT_LENGTH = re.compile(rb"^Content-Length:\s*(\d+)\s*$", re.IGNORECASE | re.MULTILINE)
+MAX_HEADER_BYTES = 8 * 1024
+MAX_FRAME_BYTES = 8 * 1024 * 1024
 RELAY_BOUNDARY = "frame"
 RELAY_CONTENT_TYPE = f"multipart/x-mixed-replace; boundary={RELAY_BOUNDARY}"
 
@@ -30,29 +32,40 @@ def format_part(frame: bytes) -> bytes:
 class FrameBuffer:
     """The bytes received so far, from which whole frames are taken."""
 
-    def __init__(self) -> None:
-        self._data = b""
+    def __init__(self, max_header_bytes: int = MAX_HEADER_BYTES, max_frame_bytes: int = MAX_FRAME_BYTES) -> None:
+        self._data = bytearray()
+        self._max_header_bytes = max_header_bytes
+        self._max_frame_bytes = max_frame_bytes
 
     def add(self, chunk: bytes) -> None:
         self._data += chunk
 
     def take_frames(self) -> list[bytes]:
         frames = []
-        while (frame := self._take_frame()) is not None:
+        while (frame := self.take_frame()) is not None:
             frames.append(frame)
         return frames
 
-    def _take_frame(self) -> bytes | None:
+    def take_frame(self) -> bytes | None:
         header_end = self._data.find(HEADER_END)
         if header_end < 0:
+            self.refuse_long_header(len(self._data))
             return None
+        self.refuse_long_header(header_end)
         body_start = header_end + len(HEADER_END)
-        body_end = body_start + find_frame_length(self._data[:header_end])
+        length = find_frame_length(bytes(self._data[:header_end]))
+        if length > self._max_frame_bytes:
+            raise ValueError("The camera sent a frame that is too large")
+        body_end = body_start + length
         if len(self._data) < body_end:
             return None
-        frame = self._data[body_start:body_end]
-        self._data = self._data[body_end:]
+        frame = bytes(self._data[body_start:body_end])
+        del self._data[:body_end]
         return frame
+
+    def refuse_long_header(self, header_length: int) -> None:
+        if header_length > self._max_header_bytes:
+            raise ValueError("The camera sent a header that is too long")
 
 
 class LatestFrame:
