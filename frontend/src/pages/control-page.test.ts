@@ -79,7 +79,8 @@ async function createPage(
     scheduled.push(entry)
     return () => void (entry.isCancelled = true)
   }
-  page.renderCard = (key) => html`<p class="fake-card">${key}</p>`
+  page.renderCard = (key, context) =>
+    html`<p class="fake-card" data-lock=${context.locked ? 'locked' : 'open'}>${key}</p>`
   page.renderCameraFocus = (_context, close) =>
     html`<div class="fake-focus"><button @click=${close}>Close fake</button></div>`
   document.body.appendChild(page)
@@ -90,6 +91,10 @@ async function createPage(
 async function endPause(setup: Setup): Promise<void> {
   setup.scheduled.filter((entry) => !entry.isCancelled).forEach((entry) => entry.callback())
   await settle(setup.page)
+}
+
+function lockStates(page: ControlPage): string[] {
+  return [...page.querySelectorAll('.fake-card')].map((card) => card.getAttribute('data-lock') as string)
 }
 
 function shownCards(page: ControlPage): string[] {
@@ -238,6 +243,12 @@ describe('the lock while printing', () => {
       },
     })
     expect(page.textContent).toContain('Printer not reachable')
+    expect(lockStates(page)).toEqual(ALL.map(() => 'locked'))
+  })
+
+  it('leaves the cards open while the printer is reachable and idle', async () => {
+    const { page } = await createPage()
+    expect(lockStates(page)).toEqual(ALL.map(() => 'open'))
   })
 })
 
