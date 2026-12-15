@@ -1,0 +1,61 @@
+from typing import get_type_hints
+
+from app import cache, home_assistant
+from app.db import Database
+from app.moonraker import MoonrakerClient
+from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
+from app.routes import dependencies
+
+
+class FakeEnergyReadings:
+    async def avg_power_over(self, start, end):
+        return 0.0
+
+    async def avg_price_over(self, start, end):
+        return 0.0
+
+    async def avg_price_hours(self):
+        return 0.0
+
+    async def energy_used_kwh(self, start, end):
+        return 0.0
+
+    async def get_state(self, entity_id):
+        return {}
+
+
+class FakeCache:
+    async def get_or_set(self, key, ttl, loader):
+        return await loader()
+
+    async def invalidate(self, *keys):
+        return None
+
+    async def invalidate_prefix(self, prefix):
+        return None
+
+
+def return_type(provider) -> type:
+    return get_type_hints(provider)["return"]
+
+
+def test_the_real_database_and_printer_client_follow_their_ports():
+    assert issubclass(Database, DatabasePort)
+    assert issubclass(MoonrakerClient, PrinterClientPort)
+
+
+def test_a_hand_written_fake_follows_the_energy_and_cache_ports():
+    assert isinstance(FakeEnergyReadings(), EnergyReadingsPort)
+    assert isinstance(FakeCache(), CachePort)
+
+
+def test_the_providers_are_annotated_with_the_ports():
+    assert return_type(dependencies.provide_database) is DatabasePort
+    assert return_type(dependencies.provide_moonraker) is PrinterClientPort
+    assert return_type(dependencies.provide_home_assistant) is EnergyReadingsPort
+    assert return_type(dependencies.provide_cache) is CachePort
+
+
+def test_the_cache_and_home_assistant_modules_follow_their_ports():
+    assert isinstance(cache, CachePort)
+    assert isinstance(home_assistant, EnergyReadingsPort)
