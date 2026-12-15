@@ -87,3 +87,40 @@ async def test_invalidate_noop_when_redis_none():
     """invalidate() is safe when Redis is not initialized."""
     await cache.close()
     await cache.invalidate("key:1")  # must not raise
+
+
+@pytest.mark.asyncio
+async def test_get_or_set_still_answers_when_the_store_fails_but_the_read_works():
+    redis = FakeRedis(write_error=ConnectionError("read only"))
+    load = RecordingLoad("live")
+
+    assert await cache.get_or_set("key:1", load, ttl=60, client=redis) == "live"
+    assert redis.set_attempts == ["key:1"]
+    assert redis.stored == {}
+
+
+@pytest.mark.asyncio
+async def test_a_failing_invalidate_does_not_raise_and_leaves_the_keys():
+    redis = FakeRedis({"key:1": "1"}, write_error=ConnectionError("down"))
+
+    await cache.invalidate("key:1", client=redis)
+
+    assert redis.stored == {"key:1": "1"}
+
+
+@pytest.mark.asyncio
+async def test_a_failing_invalidate_prefix_does_not_raise_and_leaves_the_keys():
+    redis = FakeRedis({"history:1": "1"}, write_error=ConnectionError("down"))
+
+    await cache.invalidate_prefix("history:", client=redis)
+
+    assert redis.stored == {"history:1": "1"}
+
+
+@pytest.mark.asyncio
+async def test_get_or_set_without_any_client_still_produces_the_value():
+    await cache.close()
+    load = RecordingLoad("live")
+
+    assert await cache.get_or_set("key:1", load, ttl=60) == "live"
+    assert load.count == 1

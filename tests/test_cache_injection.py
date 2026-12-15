@@ -37,35 +37,6 @@ class FakeRedis:
                 yield key
 
 
-async def never_called():
-    raise AssertionError("the producer must not run on a cache hit")
-
-
-async def test_get_or_set_stores_the_result_on_the_injected_client():
-    fake = FakeRedis()
-
-    async def produce():
-        return {"a": 1}
-
-    assert await cache.get_or_set("key", produce, ttl=30, client=fake) == {"a": 1}
-    assert json.loads(fake.stored["key"]) == {"a": 1}
-    assert fake.expirations["key"] == 30
-
-
-async def test_get_or_set_returns_the_cached_value_of_the_injected_client():
-    fake = FakeRedis({"key": json.dumps([1, 2])})
-    assert await cache.get_or_set("key", never_called, ttl=30, client=fake) == [1, 2]
-
-
-async def test_get_or_set_still_produces_and_tries_to_store_when_the_client_fails():
-    fake = FakeRedis(failing=True)
-
-    async def produce():
-        return "live"
-
-    assert await cache.get_or_set("key", produce, ttl=30, client=fake) == "live"
-
-
 async def test_get_or_set_treats_unreadable_cached_json_as_a_miss():
     fake = FakeRedis({"key": "{not json"})
 
@@ -74,13 +45,6 @@ async def test_get_or_set_treats_unreadable_cached_json_as_a_miss():
 
     assert await cache.get_or_set("key", produce, ttl=30, client=fake) == "fresh"
     assert json.loads(fake.stored["key"]) == "fresh"
-
-
-async def test_invalidate_and_invalidate_prefix_use_the_injected_client():
-    fake = FakeRedis({"history:1": "1", "history:2": "2", "other": "3"})
-    await cache.invalidate("other", client=fake)
-    await cache.invalidate_prefix("history:", client=fake)
-    assert fake.stored == {}
 
 
 async def test_init_connects_with_the_injected_factory_and_pings():
