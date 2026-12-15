@@ -1,3 +1,22 @@
+## [1.79.0](https://github.com/stevendejongnl/Hoard/compare/v1.78.0...v1.79.0) (2026-12-15)
+
+### Features
+
+* **ports:** protocols for the printer client, database, cache and energy readings ([40145aa](https://github.com/stevendejongnl/Hoard/commit/40145aa9b84540fca94c4a36131f92ee7d876e37))
+
+### Bug Fixes
+
+* **detection:** pause the failed print before saving the alert ([87a95c0](https://github.com/stevendejongnl/Hoard/commit/87a95c0ecb109d10ab03bbc4779e46622db58b43))
+* **frontend:** follow a switch requirement circle once ([045170c](https://github.com/stevendejongnl/Hoard/commit/045170c7fc5f5096d396449c9a6fa4c97d8e318d))
+* **home-assistant:** interpolate the energy at the exact start and end of a print ([0852a65](https://github.com/stevendejongnl/Hoard/commit/0852a65a3e126e663612d35489d55ec9ee10180d))
+* **system:** read only transport failures as an unreachable host and hide non-numeric readings ([2dc2427](https://github.com/stevendejongnl/Hoard/commit/2dc24275dd2f8f29b06c5620b70d00cb492b5714))
+
+### Code Refactoring
+
+* **app:** build the database in create_app and inject it through provide_database ([ca6e24d](https://github.com/stevendejongnl/Hoard/commit/ca6e24d9c168181576607095cc41489de240d303))
+* **detection:** write the kept frame off the event loop ([1270ccf](https://github.com/stevendejongnl/Hoard/commit/1270ccfcc9bb6ef7b236d73c2804e34d1e394278))
+* **routes:** public printer address and spool price recalculation, search skips broken jobs ([b495790](https://github.com/stevendejongnl/Hoard/commit/b49579096a71464ac29f4f8db3fd39495daec6a3))
+
 ## [1.78.0](https://github.com/stevendejongnl/Hoard/compare/v1.77.0...v1.78.0) (2026-12-15)
 
 ### Features
