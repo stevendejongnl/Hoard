@@ -65,6 +65,12 @@ class PrinterPower:
         if came_on:
             self._recovery = asyncio.create_task(self.wait_until_ready())
 
+    async def finish_recovery(self) -> bool | None:
+        """Wait for the recovery that started when the power came on; None when none was started."""
+        if self._recovery is None:
+            return None
+        return await self._recovery
+
     async def wait_until_ready(self) -> bool:
         """Restart the firmware once if Klipper is shut down, and wait until it is ready."""
         restarted = False
