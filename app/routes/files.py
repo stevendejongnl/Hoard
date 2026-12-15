@@ -6,12 +6,24 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict
 
 from app.file_names import EmptyFileNameError
 from app.gcode_thumbnail import extract_thumbnail_png, inject_thumbnails
 from app.gcode_upload import GcodeUploadRequest, fingerprint
 from app.moonraker import MoonrakerClient
 from app.routes.dependencies import Moonraker, PrinterClientFactory, ThumbnailStore
+from app.routes.error_response import (
+    FILE_DOWNLOAD_FAILED,
+    GCODE_DOWNLOAD_FAILED,
+    LIST_FILES_FAILED,
+    METADATA_FAILED,
+    PRINTER_FAILURE_RESPONSES,
+    REUPLOAD_FAILED,
+    THUMBNAIL_FAILED,
+    UPLOAD_FAILED,
+    hide_failure,
+)
 from app.routes.printer_failure import explain_failure
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.thumbnail import render_stl_thumbnails_in_worker
@@ -21,6 +33,17 @@ router = APIRouter(prefix="/api/files", tags=["files"])
 log = logging.getLogger(__name__)
 
 _CACHE_HEADERS = {"Cache-Control": "public, max-age=3600"}
+
+
+class PrinterUploadResult(BaseModel):
+    """What the printer says about a file it accepted."""
+
+    model_config = ConfigDict(extra="allow")
+
+
+class InjectionResult(BaseModel):
+    status: str
+    filename: str
 
 
 @router.delete("/thumbnail/cache")
@@ -33,7 +56,7 @@ async def clear_thumbnail_cache(thumbnail_cache: ThumbnailStore, filename: str |
     return {"cleared": "all"}
 
 
-@router.get("")
+@router.get("", responses=PRINTER_FAILURE_RESPONSES)
 async def list_files(moonraker: Moonraker) -> list[dict[str, Any]]:
     try:
         files = await moonraker.get_files()
@@ -43,15 +66,15 @@ async def list_files(moonraker: Moonraker) -> list[dict[str, Any]]:
                 file["filename"] = file["path"]
         return sorted(files, key=lambda file: file.get("modified", 0), reverse=True)
     except Exception as exc:
-        raise HTTPException(502, f"Moonraker error: {exc}") from exc
+        raise hide_failure(exc, LIST_FILES_FAILED) from exc
 
 
-@router.get("/metadata")
+@router.get("/metadata", responses=PRINTER_FAILURE_RESPONSES)
 async def file_metadata(filename: str, moonraker: Moonraker) -> dict[str, Any]:
     try:
         return await moonraker.get_file_metadata(filename)
     except Exception as exc:
-        raise HTTPException(502, f"Moonraker error: {exc}") from exc
+        raise hide_failure(exc, METADATA_FAILED) from exc
 
 
 def _pick_largest(thumbnails: list[dict[str, Any]]) -> dict[str, Any]:
@@ -130,7 +153,7 @@ async def _fetch_thumbnail(
     return _respond_with_image(downloaded.content, downloaded.headers.get("content-type", "image/png"))
 
 
-@router.get("/thumbnail")
+@router.get("/thumbnail", responses=PRINTER_FAILURE_RESPONSES)
 async def file_thumbnail(
     filename: str, moonraker: Moonraker, thumbnail_cache: ThumbnailStore, create_client: PrinterClientFactory
 ) -> Response:
@@ -144,7 +167,7 @@ async def file_thumbnail(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(502, f"Thumbnail error: {exc}") from exc
+        raise hide_failure(exc, THUMBNAIL_FAILED) from exc
 
 
 async def _read_printer_thumbnail(
@@ -174,7 +197,7 @@ async def _read_embedded_thumbnail(moonraker: MoonrakerClient, filename: str) ->
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
             raise HTTPException(404, "File not found on printer") from exc
-        raise HTTPException(502, f"Moonraker error {exc.response.status_code}") from exc
+        raise hide_failure(exc, FILE_DOWNLOAD_FAILED) from exc
     except EmptyFileNameError:
         raise
     except Exception as exc:
@@ -206,7 +229,7 @@ async def _read_gcode_thumbnail(
         raise
 
 
-@router.get("/thumbnail/from-gcode")
+@router.get("/thumbnail/from-gcode", responses=PRINTER_FAILURE_RESPONSES)
 async def thumbnail_from_gcode(
     filename: str, moonraker: Moonraker, thumbnail_cache: ThumbnailStore, create_client: PrinterClientFactory
 ) -> Response:
@@ -226,17 +249,17 @@ async def thumbnail_from_gcode(
     raise HTTPException(404, "No thumbnail available")
 
 
-@router.post("/thumbnail/inject")
+@router.post("/thumbnail/inject", responses=PRINTER_FAILURE_RESPONSES)
 async def inject_thumbnail(
     stl_file: UploadFile,
     moonraker: Moonraker,
     gcode_filename: str = Form(...),
-) -> dict[str, Any]:
+) -> InjectionResult:
     stl_bytes = await stl_file.read()
     try:
         gcode_bytes = await moonraker.download_file(gcode_filename)
     except Exception as exc:
-        raise HTTPException(502, f"Could not download gcode: {exc}") from exc
+        raise hide_failure(exc, GCODE_DOWNLOAD_FAILED) from exc
     try:
         thumbnails = await render_stl_thumbnails_in_worker(stl_bytes)
     except Exception as exc:
@@ -244,13 +267,14 @@ async def inject_thumbnail(
     try:
         await moonraker.upload_file(gcode_filename, inject_thumbnails(gcode_bytes, thumbnails))
     except Exception as exc:
-        raise HTTPException(502, f"Re-upload failed: {exc}") from exc
-    return {"status": "ok", "filename": gcode_filename}
+        raise hide_failure(exc, REUPLOAD_FAILED) from exc
+    return InjectionResult(status="ok", filename=gcode_filename)
 
 
 @router.post(
     "/gcode",
     status_code=201,
+    responses=PRINTER_FAILURE_RESPONSES,
     summary=(
         "Put G-code on the printer. Send the file name and the whole text; no print is started. "
         "Pass expected_sha256, the SHA-256 of the original file worked out on the client, "
@@ -273,10 +297,10 @@ async def upload_gcode(request: GcodeUploadRequest, moonraker: Moonraker) -> dic
     return {"filename": request.filename, "size_bytes": len(content), "sha256": received}
 
 
-@router.post("/upload", status_code=201)
-async def upload_file(file: UploadFile, moonraker: Moonraker) -> dict[str, Any]:
+@router.post("/upload", status_code=201, responses=PRINTER_FAILURE_RESPONSES)
+async def upload_file(file: UploadFile, moonraker: Moonraker) -> PrinterUploadResult:
     content = await file.read()
     try:
-        return await moonraker.upload_file(file.filename or "upload.gcode", content)
+        return PrinterUploadResult.model_validate(await moonraker.upload_file(file.filename or "upload.gcode", content))
     except Exception as exc:
-        raise HTTPException(502, f"Moonraker upload error: {exc}") from exc
+        raise hide_failure(exc, UPLOAD_FAILED) from exc

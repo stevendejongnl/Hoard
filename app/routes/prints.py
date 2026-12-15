@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.filament import describe_print_spool, grams_of_job
 from app.influx import InfluxClient
@@ -23,6 +23,62 @@ log = logging.getLogger(__name__)
 _COST_FIELDS = ("avg_watts", "avg_eur_per_kwh", "cost_electricity", "cost_filament", "cost_total")
 
 GcodeMetaFunction = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+class PrintPhoto(BaseModel):
+    id: int
+    job_id: str
+    filename: str
+    source: str
+    captured_at: int
+
+
+class PrintSpool(BaseModel):
+    id: int | None = None
+    brand: str | None = None
+    material: str | None = None
+    color: str | None = None
+    color_hex: str | None = None
+
+
+class PrintProject(BaseModel):
+    id: int
+    name: str
+
+
+class PrintJobRecord(BaseModel):
+    """What Hoard keeps of a print: the notes, the settings and the G-code metadata."""
+
+    model_config = ConfigDict(extra="allow")
+
+    job_id: str
+    notes: str | None = None
+    settings: dict[str, Any] | None = None
+    gcode_meta: dict[str, Any] | None = None
+    created_at: int
+    end_time: int | None = None
+
+
+class PrintDetail(PrintJobRecord):
+    """A print with what the printer, the energy log and the spool say about it."""
+
+    filename: str
+    status: str
+    time: str | None = None
+    duration_s: float
+    filament_g: float
+    avg_watts: float | None = None
+    avg_eur_per_kwh: float | None = None
+    cost_electricity: float | None = None
+    cost_filament: float | None = None
+    cost_total: float | None = None
+    spool: PrintSpool | None = None
+    photos: list[PrintPhoto]
+    project: PrintProject | None = None
+
+
+class DeletedPhoto(BaseModel):
+    deleted: int
 
 
 def _is_single_path_part(value: str) -> bool:
@@ -131,11 +187,11 @@ async def get_print_detail(
     database: Database,
     cache: Cache,
     read_gcode_meta: GcodeMetaReader,
-) -> dict[str, Any]:
+) -> PrintDetail:
     async def fetch_detail() -> dict[str, Any]:
         return await _build_print_detail(moonraker, influx, database, read_gcode_meta, job_id)
 
-    return await cache.get_or_set(f"print:{job_id}", fetch_detail, ttl=3600)
+    return PrintDetail.model_validate(await cache.get_or_set(f"print:{job_id}", fetch_detail, ttl=3600))
 
 
 class PrintUpdate(BaseModel):
@@ -151,29 +207,29 @@ def _collect_print_changes(body: PrintUpdate) -> dict[str, Any]:
 
 
 @router.patch("/api/prints/{job_id}")
-async def update_print(job_id: str, body: PrintUpdate, database: Database, cache: Cache) -> dict[str, Any]:
+async def update_print(job_id: str, body: PrintUpdate, database: Database, cache: Cache) -> PrintJobRecord:
     changes = _collect_print_changes(body)
     result = await database.update_print_job(job_id, changes)
     if changes:
         await cache.invalidate(f"print:{job_id}")
-    return result
+    return PrintJobRecord.model_validate(result)
 
 
 @router.get("/api/prints/{job_id}/photos")
-async def list_photos(job_id: str, database: Database) -> list[dict[str, Any]]:
-    return await database.list_print_photos(job_id)
+async def list_photos(job_id: str, database: Database) -> list[PrintPhoto]:
+    return [PrintPhoto.model_validate(photo) for photo in await database.list_print_photos(job_id)]
 
 
 @router.post("/api/prints/{job_id}/photos")
 async def upload_photo(
     job_id: str, file: UploadFile, database: Database, cache: Cache, photos_root: PhotosDirectory
-) -> dict[str, Any]:
+) -> PrintPhoto:
     safe_name = Path(file.filename or "photo.jpg").name
     filename = f"{int(time.time())}_{safe_name}"
     (_photos_dir(photos_root, job_id) / filename).write_bytes(await file.read())
     result = await database.add_print_photo(job_id, filename, source="upload")
     await cache.invalidate(f"print:{job_id}")
-    return result
+    return PrintPhoto.model_validate(result)
 
 
 def _remove_photo_file(photos_root: Path, job_id: str, filename: str) -> None:
@@ -189,7 +245,7 @@ def _remove_photo_file(photos_root: Path, job_id: str, filename: str) -> None:
 @router.delete("/api/prints/{job_id}/photos/{photo_id}")
 async def delete_photo(
     job_id: str, photo_id: int, database: Database, cache: Cache, photos_root: PhotosDirectory
-) -> dict[str, Any]:
+) -> DeletedPhoto:
     photos = await database.list_print_photos(job_id)
     photo = next((photo for photo in photos if photo["id"] == photo_id), None)
     if not photo:
@@ -197,7 +253,7 @@ async def delete_photo(
     _remove_photo_file(photos_root, job_id, photo["filename"])
     await database.delete_print_photo(photo_id)
     await cache.invalidate(f"print:{job_id}")
-    return {"deleted": photo_id}
+    return DeletedPhoto(deleted=photo_id)
 
 
 @router.get("/api/photos/{job_id}/{filename}")

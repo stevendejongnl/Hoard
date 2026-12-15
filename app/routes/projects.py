@@ -25,6 +25,12 @@ from app.routes.dependencies import (
     Moonraker,
     UploadsDirectory,
 )
+from app.routes.error_response import (
+    FILE_DOWNLOAD_FAILED,
+    PRINT_READ_FAILED,
+    PRINTER_FAILURE_RESPONSES,
+    hide_failure,
+)
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -201,10 +207,10 @@ async def _fetch_printer_file(moonraker: MoonrakerClient, filename: str) -> byte
     try:
         return await moonraker.download_file(filename)
     except Exception as exc:
-        raise HTTPException(502, f"Could not download {filename} from the printer: {exc}") from exc
+        raise hide_failure(exc, FILE_DOWNLOAD_FAILED) from exc
 
 
-@router.post("/{project_id}/files/import", status_code=201)
+@router.post("/{project_id}/files/import", status_code=201, responses=PRINTER_FAILURE_RESPONSES)
 async def import_printer_file(
     project_id: int,
     body: FileImport,
@@ -406,7 +412,7 @@ async def _store_print_stats(database: DatabasePort, project_id: int, job_id: st
     await database.update_project_print_stats(project_id, job_id, stats.duration_s, stats.filament_g, stats.cost_total)
 
 
-@router.patch("/{project_id}/prints/{job_id}/refresh", status_code=200)
+@router.patch("/{project_id}/prints/{job_id}/refresh", status_code=200, responses=PRINTER_FAILURE_RESPONSES)
 async def refresh_print_stats(
     project_id: int, job_id: str, moonraker: Moonraker, influx: Influx, database: Database, cache: Cache
 ) -> dict[str, Any]:
@@ -415,8 +421,7 @@ async def refresh_print_stats(
     try:
         stats = await _read_job_stats(moonraker, influx, job_id)
     except Exception as exc:
-        logging.getLogger(__name__).warning("print stats refresh failed for %s: %s", job_id, exc)
-        raise HTTPException(502, f"Could not read the print from the printer: {exc}") from exc
+        raise hide_failure(exc, PRINT_READ_FAILED) from exc
     await _store_print_stats(database, project_id, job_id, stats)
     await _invalidate_project(cache, project_id)
     return {

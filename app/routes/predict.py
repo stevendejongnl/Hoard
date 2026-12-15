@@ -3,11 +3,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 
 from app.filament import MM_TO_GRAMS
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort, EnergyReadingsPort
 from app.routes.dependencies import Database, HomeAssistant, Moonraker
+from app.routes.error_response import METADATA_FAILED, PRINTER_FAILURE_RESPONSES, hide_failure
 
 router = APIRouter(prefix="/api/predict", tags=["predict"])
 logger = logging.getLogger(__name__)
@@ -34,8 +36,7 @@ async def _read_metadata(moonraker: MoonrakerClient, filename: str) -> dict:
     try:
         return await moonraker.get_file_metadata(filename)
     except Exception as exc:
-        logger.warning("Moonraker metadata error for %s: %s", filename, exc)
-        raise HTTPException(502, "Moonraker metadata error") from exc
+        raise hide_failure(exc, METADATA_FAILED) from exc
 
 
 async def _pick_spool(database: DatabasePort, spool_id: int | None) -> dict[str, Any] | None:
@@ -63,7 +64,22 @@ async def _estimate_average_watts(home_assistant: EnergyReadingsPort) -> float:
     return recent_watts if recent_watts > 5 else _FALLBACK_WATTS
 
 
-@router.get("")
+class Prediction(BaseModel):
+    filename: str
+    quantity: int
+    spool_id: int | None
+    material: str | None
+    filament_g: float
+    estimated_time_s: float
+    layer_count: int | None
+    avg_watts: float
+    avg_eur_per_kwh: float
+    cost_filament: float
+    cost_electricity: float
+    cost_total: float
+
+
+@router.get("", responses=PRINTER_FAILURE_RESPONSES)
 async def predict(
     filename: str,
     moonraker: Moonraker,
@@ -71,7 +87,7 @@ async def predict(
     home_assistant: HomeAssistant,
     spool_id: int | None = None,
     quantity: int = Query(1, ge=1),
-) -> dict:
+) -> Prediction:
     meta = await _read_metadata(moonraker, filename)
     filament_g = _filament_grams(meta)
     estimated_time_s = float(meta.get("estimated_time") or 0)
@@ -91,17 +107,17 @@ async def predict(
     energy_kwh = avg_watts * (estimated_time_s / 3600) * quantity / 1000
     cost_electricity = round(energy_kwh * avg_price, 4)
 
-    return {
-        "filename": filename,
-        "quantity": quantity,
-        "spool_id": spool_id,
-        "material": material,
-        "filament_g": round(filament_g * quantity, 2),
-        "estimated_time_s": estimated_time_s * quantity,
-        "layer_count": meta.get("layer_count"),
-        "avg_watts": round(avg_watts, 1),
-        "avg_eur_per_kwh": round(avg_price, 4),
-        "cost_filament": cost_filament,
-        "cost_electricity": cost_electricity,
-        "cost_total": round(cost_filament + cost_electricity, 4),
-    }
+    return Prediction(
+        filename=filename,
+        quantity=quantity,
+        spool_id=spool_id,
+        material=material,
+        filament_g=round(filament_g * quantity, 2),
+        estimated_time_s=estimated_time_s * quantity,
+        layer_count=meta.get("layer_count"),
+        avg_watts=round(avg_watts, 1),
+        avg_eur_per_kwh=round(avg_price, 4),
+        cost_filament=cost_filament,
+        cost_electricity=cost_electricity,
+        cost_total=round(cost_filament + cost_electricity, 4),
+    )

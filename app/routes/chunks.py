@@ -4,11 +4,14 @@ import re
 import shutil
 import weakref
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 
 from app.moonraker import MoonrakerClient
 from app.routes.dependencies import ChunkDirectory, ChunkLimits, Moonraker
+from app.routes.error_response import ASSEMBLED_UPLOAD_FAILED, PRINTER_FAILURE_RESPONSES, hide_failure
 from app.upload_limits import BYTES_PER_MEGABYTE, UploadLimits
 
 router = APIRouter(prefix="/api/files/chunks", tags=["chunks"])
@@ -16,6 +19,21 @@ router = APIRouter(prefix="/api/files/chunks", tags=["chunks"])
 log = logging.getLogger(__name__)
 
 ACCEPTED_SUFFIXES = (".gcode", ".g")
+
+
+class ChunkUploadResult(BaseModel):
+    """`partial` with the chunks that are here, or `complete` with the answer of the printer."""
+
+    status: str
+    received: int | None = None
+    total: int | None = None
+    filename: str | None = None
+    result: Any = None
+
+
+class CancelledUpload(BaseModel):
+    cancelled: str
+
 
 _UPLOAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
@@ -92,21 +110,21 @@ def _assemble_chunks(received: list[Path], target: Path) -> int:
 
 async def _forward_assembled_upload(
     moonraker: MoonrakerClient, upload_dir: Path, received: list[Path], safe_name: str
-) -> dict:
+) -> ChunkUploadResult:
     try:
         assembled_path = upload_dir / "_assembled"
         size = _assemble_chunks(received, assembled_path)
         with assembled_path.open("rb") as assembled:
             result = await moonraker.upload_file(safe_name, assembled)
         log.info("assembled and uploaded %s (%d bytes)", safe_name, size)
-        return {"status": "complete", "filename": safe_name, "result": result}
+        return ChunkUploadResult(status="complete", filename=safe_name, result=result)
     except Exception as exc:
-        raise HTTPException(502, f"Assembly/upload failed: {exc}") from exc
+        raise hide_failure(exc, ASSEMBLED_UPLOAD_FAILED) from exc
     finally:
         shutil.rmtree(upload_dir, ignore_errors=True)
 
 
-@router.post("/upload")
+@router.post("/upload", responses=PRINTER_FAILURE_RESPONSES, response_model_exclude_none=True)
 async def upload_chunk(
     file: UploadFile,
     moonraker: Moonraker,
@@ -116,7 +134,7 @@ async def upload_chunk(
     filename: str = Form(...),
     chunk_index: int = Form(...),
     total_chunks: int = Form(...),
-) -> dict:
+) -> ChunkUploadResult:
     safe_name = _safe_filename(filename)
     _check_chunk_position(chunk_index, total_chunks, limits)
     upload_dir = find_upload_directory(chunk_directory, upload_id)
@@ -129,12 +147,12 @@ async def upload_chunk(
         received = _list_expected_chunks(upload_dir, total_chunks)
         _check_total_size(received, upload_dir, limits)
         if len(received) < total_chunks:
-            return {"status": "partial", "received": len(received), "total": total_chunks}
+            return ChunkUploadResult(status="partial", received=len(received), total=total_chunks)
         return await _forward_assembled_upload(moonraker, upload_dir, received, safe_name)
 
 
 @router.delete("/cancel/{upload_id}")
-async def cancel_upload(upload_id: str, chunk_directory: ChunkDirectory) -> dict:
+async def cancel_upload(upload_id: str, chunk_directory: ChunkDirectory) -> CancelledUpload:
     upload_dir = find_upload_directory(chunk_directory, upload_id)
     shutil.rmtree(upload_dir, ignore_errors=True)
-    return {"cancelled": upload_id}
+    return CancelledUpload(cancelled=upload_id)
