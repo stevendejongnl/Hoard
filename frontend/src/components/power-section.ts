@@ -41,6 +41,10 @@ const POLL_MILLISECONDS = 1_000
 const SWITCHABLE_STATES = ['on', 'off']
 const RUNNING_PHASES = ['starting', 'shutting_down']
 const LOCKING_PHASES = [...RUNNING_PHASES, 'printing']
+function describeRefusal(error: unknown): string {
+  return (error instanceof HttpError && error.detail) || 'That did not work. Try again.'
+}
+
 const LOCKED_LABEL = 'Shut down · locked while printing'
 const POSTPONE_MINUTES = 60
 const SECONDS_PER_MINUTE = 60
@@ -189,7 +193,7 @@ export class PowerSection extends LitElement {
       this.showSequence(await command())
       this.refusal = ''
     } catch (error) {
-      this.refusal = (error instanceof HttpError && error.detail) || 'That did not work. Try again.'
+      this.refusal = describeRefusal(error)
     }
   }
 
@@ -217,7 +221,13 @@ export class PowerSection extends LitElement {
 
   private async togglePower(turnOn: boolean): Promise<void> {
     if (!turnOn && !(await this.confirmSwitchOff('Printer power'))) return
-    await this.switchPower(turnOn)
+    try {
+      await this.switchPower(turnOn)
+    } catch (error) {
+      this.refusal = describeRefusal(error)
+      return
+    }
+    this.refusal = ''
     void this.readAfterChange()
   }
 
@@ -298,7 +308,7 @@ export class PowerSection extends LitElement {
         <span class="parameter-label">Printer power</span>
         ${this.renderToggle('Printer power', isOn, isDisabled, () => void this.togglePower(!isOn))}
       </div>
-      ${this.renderAutoPowerOff()}`
+      ${this.refusal ? html`<div class="muted power-note">${this.refusal}</div>` : nothing} ${this.renderAutoPowerOff()}`
   }
 
   /** without a chain of switches: the printer power comes first, unless the list of switches places it */
