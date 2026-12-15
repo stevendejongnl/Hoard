@@ -445,3 +445,11 @@ async def test_zero_filament_cost_with_almost_no_filament_is_left_alone() -> Non
     target = build_recorder(world)
     await target.startup_reconcile()
     assert world.journal.named("influx.write_print_job") == []
+
+
+async def test_a_print_without_a_start_time_is_not_backfilled_with_a_window_from_1970() -> None:
+    world = World()
+    world.moonraker.history_jobs = [completed_job(start_time=0), completed_job(job_id="no_key", start_time=None)]
+    target = build_recorder(world)
+    await target.startup_reconcile()
+    assert world.journal.named("influx.write_print_job") == []
