@@ -3,10 +3,15 @@ import json
 import httpx
 from httpx import AsyncClient
 
-from app.config import settings
 from app.routes.dependencies import provide_http_client_factory
 from app.switches import PRINTER_POWER_DESCRIPTION, SwitchDefinition, read_switch_definitions
-from tests.route_fakes import FakeHomeAssistant, install_fakes, override_provider, recording_client_factory
+from tests.route_fakes import (
+    FakeHomeAssistant,
+    install_fakes,
+    install_settings,
+    override_provider,
+    recording_client_factory,
+)
 
 PRINTER_ENTITY = "switch.machine_outlet"
 STRIP = {"label": "Power strip", "entity": "switch.feed_plug"}
@@ -19,9 +24,8 @@ def as_json(*entries: dict) -> str:
     return json.dumps(list(entries))
 
 
-def configure(monkeypatch, *entries: dict) -> None:
-    monkeypatch.setattr(settings, "ha_switches", as_json(*entries))
-    monkeypatch.setattr(settings, "ha_power_switch", PRINTER_ENTITY)
+def configure(provider_overrides, *entries: dict) -> None:
+    install_settings(provider_overrides, ha_switches=as_json(*entries), ha_power_switch=PRINTER_ENTITY)
 
 
 def test_a_json_list_keeps_its_order_and_names_what_each_switch_needs() -> None:
@@ -89,10 +93,12 @@ def test_a_list_that_is_not_valid_json_gives_only_the_printer_power() -> None:
     assert [item.key for item in read_switch_definitions("[{", PRINTER_ENTITY)] == ["printer-power"]
 
 
-async def test_the_list_says_what_each_switch_needs_and_which_one_is_the_printer(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI, PRINTER)
+async def test_the_list_says_what_each_switch_needs_and_which_one_is_the_printer(
+    client: AsyncClient, provider_overrides
+):
+    configure(provider_overrides, STRIP, PI, PRINTER)
     states = {"switch.feed_plug": "on", "switch.pi_outlet": "off", PRINTER_ENTITY: "off"}
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states=states))
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states=states))
     body = (await client.get("/api/control/switches")).json()
     assert [(item["key"], item["state"], item["requires"], item["is_printer"]) for item in body] == [
         ("power-strip", "on", None, False),
@@ -101,35 +107,35 @@ async def test_the_list_says_what_each_switch_needs_and_which_one_is_the_printer
     ]
 
 
-async def test_a_switch_whose_needed_switch_is_off_is_not_switched_on(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI)
+async def test_a_switch_whose_needed_switch_is_off_is_not_switched_on(client: AsyncClient, provider_overrides):
+    configure(provider_overrides, STRIP, PI)
     requests: list[httpx.Request] = []
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states={"switch.feed_plug": "off"}))
-    override_provider(monkeypatch, provide_http_client_factory, recording_client_factory(requests))
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states={"switch.feed_plug": "off"}))
+    override_provider(provider_overrides, provide_http_client_factory, recording_client_factory(requests))
     response = await client.post("/api/control/switches/raspberry-pi/on")
     assert (response.status_code, response.json()["detail"]) == (409, "Needs Power strip")
     assert requests == []
 
 
-async def test_a_switch_whose_needed_switch_cannot_be_read_is_not_switched_on(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI)
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states={}))
+async def test_a_switch_whose_needed_switch_cannot_be_read_is_not_switched_on(client: AsyncClient, provider_overrides):
+    configure(provider_overrides, STRIP, PI)
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states={}))
     assert (await client.post("/api/control/switches/raspberry-pi/on")).status_code == 409
 
 
-async def test_a_switch_whose_needed_switch_is_on_is_switched_on(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI)
+async def test_a_switch_whose_needed_switch_is_on_is_switched_on(client: AsyncClient, provider_overrides):
+    configure(provider_overrides, STRIP, PI)
     requests: list[httpx.Request] = []
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states={"switch.feed_plug": "on"}))
-    override_provider(monkeypatch, provide_http_client_factory, recording_client_factory(requests))
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states={"switch.feed_plug": "on"}))
+    override_provider(provider_overrides, provide_http_client_factory, recording_client_factory(requests))
     response = await client.post("/api/control/switches/raspberry-pi/on")
     assert response.json() == {"state": "on"}
     assert [json.loads(request.content)["entity_id"] for request in requests] == ["switch.pi_outlet"]
 
 
-async def test_the_printer_power_is_not_switched_on_while_the_pi_is_off(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI, PRINTER)
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states={"switch.pi_outlet": "off"}))
+async def test_the_printer_power_is_not_switched_on_while_the_pi_is_off(client: AsyncClient, provider_overrides):
+    configure(provider_overrides, STRIP, PI, PRINTER)
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states={"switch.pi_outlet": "off"}))
     for path in ("/api/control/power/on", "/api/control/switches/printer/on"):
         response = await client.post(path)
         assert (response.status_code, response.json()["detail"]) == (409, "Needs Raspberry Pi")
@@ -154,11 +160,11 @@ def switched_entities(requests: list[httpx.Request]) -> list[tuple[str, str]]:
 ALL_ON = {"switch.feed_plug": "on", "switch.pi_outlet": "on", PRINTER_ENTITY: "on", "switch.dryer_outlet": "off"}
 
 
-async def test_switching_off_first_switches_off_what_needs_it_deepest_first(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI, PRINTER, DRYER)
+async def test_switching_off_first_switches_off_what_needs_it_deepest_first(client: AsyncClient, provider_overrides):
+    configure(provider_overrides, STRIP, PI, PRINTER, DRYER)
     requests: list[httpx.Request] = []
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states=ALL_ON))
-    override_provider(monkeypatch, provide_http_client_factory, recording_client_factory(requests))
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states=ALL_ON))
+    override_provider(provider_overrides, provide_http_client_factory, recording_client_factory(requests))
     response = await client.post("/api/control/switches/power-strip/off")
     assert response.json() == {"state": "off", "also_off": ["printer", "raspberry-pi"]}
     assert switched_entities(requests) == [
@@ -168,20 +174,22 @@ async def test_switching_off_first_switches_off_what_needs_it_deepest_first(clie
     ]
 
 
-async def test_a_switch_that_nothing_needs_is_switched_off_alone(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI, PRINTER, DRYER)
+async def test_a_switch_that_nothing_needs_is_switched_off_alone(client: AsyncClient, provider_overrides):
+    configure(provider_overrides, STRIP, PI, PRINTER, DRYER)
     requests: list[httpx.Request] = []
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states=ALL_ON))
-    override_provider(monkeypatch, provide_http_client_factory, recording_client_factory(requests))
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states=ALL_ON))
+    override_provider(provider_overrides, provide_http_client_factory, recording_client_factory(requests))
     assert (await client.post("/api/control/power/off")).json() == {"state": "off", "also_off": []}
     assert switched_entities(requests) == [("turn_off", PRINTER_ENTITY)]
 
 
-async def test_the_switch_stays_on_when_one_that_needs_it_does_not_switch_off(client: AsyncClient, monkeypatch):
-    configure(monkeypatch, STRIP, PI, PRINTER, DRYER)
+async def test_the_switch_stays_on_when_one_that_needs_it_does_not_switch_off(client: AsyncClient, provider_overrides):
+    configure(provider_overrides, STRIP, PI, PRINTER, DRYER)
     requests: list[httpx.Request] = []
-    install_fakes(monkeypatch, home_assistant=FakeHomeAssistant(states=ALL_ON))
-    override_provider(monkeypatch, provide_http_client_factory, refusing_client_factory(requests, PRINTER_ENTITY))
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states=ALL_ON))
+    override_provider(
+        provider_overrides, provide_http_client_factory, refusing_client_factory(requests, PRINTER_ENTITY)
+    )
     response = await client.post("/api/control/switches/power-strip/off")
     assert response.status_code == 502
     assert switched_entities(requests) == [("turn_off", PRINTER_ENTITY)]
@@ -199,17 +207,17 @@ def failing_for_entity(entity_id: str, requests: list[httpx.Request]):
 
 
 async def test_the_power_cut_is_noted_when_the_printer_went_off_before_a_later_switch_failed(
-    client: AsyncClient, monkeypatch, printer_power
+    client: AsyncClient, provider_overrides, printer_power
 ):
-    configure(monkeypatch, STRIP, PI, PRINTER)
+    configure(provider_overrides, STRIP, PI, PRINTER)
     install_fakes(
-        monkeypatch,
+        provider_overrides,
         home_assistant=FakeHomeAssistant(
             states={"switch.feed_plug": "on", "switch.pi_outlet": "on", PRINTER_ENTITY: "on"}
         ),
     )
     requests: list[httpx.Request] = []
-    override_provider(monkeypatch, provide_http_client_factory, failing_for_entity("switch.pi_outlet", requests))
+    override_provider(provider_overrides, provide_http_client_factory, failing_for_entity("switch.pi_outlet", requests))
     response = await client.post("/api/control/switches/power-strip/off")
     assert response.status_code == 502
     assert PRINTER_ENTITY in [json.loads(request.content)["entity_id"] for request in requests]

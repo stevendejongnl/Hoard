@@ -2,11 +2,16 @@ import json
 
 import httpx
 
-from app import home_assistant
-from app.config import Settings, settings
 from app.routes.dependencies import provide_http_client_factory
 from app.switches import SwitchDefinition, create_switch_key, parse_switch_definitions, read_switch_definitions
-from tests.route_fakes import override_provider, recording_client_factory
+from tests.route_fakes import (
+    FakeHomeAssistant,
+    install_fakes,
+    install_settings,
+    override_provider,
+    recording_client_factory,
+)
+from tests.settings_fakes import isolated_settings
 
 POWER_STRIP = "Power strip=switch.feed_plug"
 PI = "Raspberry Pi=switch.pi_outlet"
@@ -14,13 +19,12 @@ PRINTER_DESCRIPTION = "Powers the printer's boards: Klipper cannot connect to th
 DRYER = "Filament dryer=switch.dryer_outlet"
 
 
-def configure(monkeypatch, text: str) -> None:
-    monkeypatch.setattr(settings, "ha_switches", text)
+def configure(provider_overrides, text: str, **values: str) -> None:
+    install_settings(provider_overrides, ha_switches=text, **values)
 
 
-def test_no_extra_switches_are_configured_by_default(monkeypatch) -> None:
-    monkeypatch.delenv("HA_SWITCHES", raising=False)
-    assert Settings(_env_file=None).ha_switches == ""
+def test_no_extra_switches_are_configured_by_default() -> None:
+    assert isolated_settings().ha_switches == ""
 
 
 def test_a_key_is_the_label_in_lowercase_words_joined_by_dashes() -> None:
@@ -55,16 +59,10 @@ def test_an_empty_setting_gives_no_definitions() -> None:
     assert parse_switch_definitions("") == []
 
 
-async def test_the_list_shows_every_switch_with_its_state(client, monkeypatch) -> None:
-    states = {"switch.feed_plug": "on", "switch.pi_outlet": "off"}
-
-    async def fake_state(entity_id: str) -> dict:
-        return {"state": states[entity_id]}
-
-    configure(monkeypatch, f"{POWER_STRIP},{PI}")
-    monkeypatch.setattr(settings, "ha_power_switch", "switch.machine_outlet")
-    states["switch.machine_outlet"] = "on"
-    monkeypatch.setattr(home_assistant, "get_state", fake_state)
+async def test_the_list_shows_every_switch_with_its_state(client, provider_overrides) -> None:
+    states = {"switch.feed_plug": "on", "switch.pi_outlet": "off", "switch.machine_outlet": "on"}
+    configure(provider_overrides, f"{POWER_STRIP},{PI}", ha_power_switch="switch.machine_outlet")
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states=states))
     response = await client.get("/api/control/switches")
     assert response.status_code == 200
     assert response.json() == [
@@ -98,25 +96,22 @@ async def test_the_list_shows_every_switch_with_its_state(client, monkeypatch) -
     ]
 
 
-async def test_a_switch_that_home_assistant_cannot_read_is_unknown(client, monkeypatch) -> None:
-    async def failing_state(entity_id: str) -> dict:
-        raise RuntimeError("offline")
-
-    configure(monkeypatch, PI)
-    monkeypatch.setattr(home_assistant, "get_state", failing_state)
+async def test_a_switch_that_home_assistant_cannot_read_is_unknown(client, provider_overrides) -> None:
+    configure(provider_overrides, PI)
+    install_fakes(provider_overrides, home_assistant=FakeHomeAssistant(states={}))
     response = await client.get("/api/control/switches")
     assert [item["state"] for item in response.json()] == ["unknown", "unknown"]
 
 
-async def test_the_list_has_only_the_printer_power_without_configured_switches(client, monkeypatch) -> None:
-    configure(monkeypatch, "")
+async def test_the_list_has_only_the_printer_power_without_configured_switches(client, provider_overrides) -> None:
+    configure(provider_overrides, "")
     assert [item["key"] for item in (await client.get("/api/control/switches")).json()] == ["printer-power"]
 
 
-async def test_a_switch_is_turned_on_and_off_through_home_assistant(client, monkeypatch) -> None:
+async def test_a_switch_is_turned_on_and_off_through_home_assistant(client, provider_overrides) -> None:
     requests: list[httpx.Request] = []
-    configure(monkeypatch, f"{PI},{DRYER}")
-    override_provider(monkeypatch, provide_http_client_factory, recording_client_factory(requests))
+    configure(provider_overrides, f"{PI},{DRYER}")
+    override_provider(provider_overrides, provide_http_client_factory, recording_client_factory(requests))
     assert (await client.post("/api/control/switches/filament-dryer/on")).json() == {"state": "on"}
     assert (await client.post("/api/control/switches/raspberry-pi/off")).json()["state"] == "off"
     assert [(request.url.path, json.loads(request.content)["entity_id"]) for request in requests] == [
@@ -125,18 +120,18 @@ async def test_a_switch_is_turned_on_and_off_through_home_assistant(client, monk
     ]
 
 
-async def test_an_unknown_switch_is_not_found(client, monkeypatch) -> None:
-    configure(monkeypatch, PI)
+async def test_an_unknown_switch_is_not_found(client, provider_overrides) -> None:
+    configure(provider_overrides, PI)
     assert (await client.post("/api/control/switches/nothing/on")).status_code == 404
 
 
-async def test_a_failing_home_assistant_is_a_bad_gateway(client, monkeypatch) -> None:
+async def test_a_failing_home_assistant_is_a_bad_gateway(client, provider_overrides) -> None:
     def refuse(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("offline")
 
-    configure(monkeypatch, PI)
+    configure(provider_overrides, PI)
     override_provider(
-        monkeypatch,
+        provider_overrides,
         provide_http_client_factory,
         lambda: httpx.AsyncClient(transport=httpx.MockTransport(refuse)),
     )

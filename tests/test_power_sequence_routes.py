@@ -36,9 +36,9 @@ class FakeSequence:
 
 
 @pytest.fixture
-def sequence(monkeypatch) -> FakeSequence:
+def sequence(provider_overrides) -> FakeSequence:
     fake = FakeSequence()
-    override_provider(monkeypatch, provide_power_sequence, fake)
+    override_provider(provider_overrides, provide_power_sequence, fake)
     return fake
 
 
