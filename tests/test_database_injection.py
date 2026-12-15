@@ -63,10 +63,10 @@ def test_the_module_has_no_function_that_the_database_does_not_have():
         db.no_such_function  # noqa: B018
 
 
-async def test_a_route_reads_from_the_database_that_is_injected(client, monkeypatch, tmp_path):
+async def test_a_route_reads_from_the_database_that_is_injected(client, provider_overrides, tmp_path):
     other = await create_database(tmp_path, "other.db")
     await other.create_spool(SPOOL)
-    override_provider(monkeypatch, provide_database, other)
+    override_provider(provider_overrides, provide_database, other)
     response = await client.get("/api/spools")
     assert [spool["brand"] for spool in response.json()] == ["eSUN"]
 

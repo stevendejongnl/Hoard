@@ -25,12 +25,12 @@ def hub(monkeypatch: pytest.MonkeyPatch) -> FakeHub:
     return fake
 
 
-async def add_alert(score: float = 0.8, verdict: str | None = None, has_frame: bool = False) -> int:
+async def add_alert(score: float = 0.8, verdict: str | None = None, uploads_directory: Path | None = None) -> int:
     alert_id = await default_database.add_detection_alert(1000, "benchy.gcode", score, [])
     if verdict:
         await default_database.set_detection_verdicts([alert_id], verdict)
-    if has_frame:
-        frames = Path(settings.uploads_dir) / "detections"
+    if uploads_directory is not None:
+        frames = uploads_directory / "detections"
         frames.mkdir(parents=True, exist_ok=True)
         (frames / f"{alert_id}.jpg").write_bytes(b"jpeg-bytes")
         await default_database.mark_detection_alert_has_frame(alert_id)
@@ -95,8 +95,8 @@ async def test_settings_that_make_no_sense_are_refused_and_not_kept(client: Asyn
     assert (await client.get("/api/detection/settings")).json()["threshold"] == 0.5
 
 
-async def test_alerts_list_with_the_address_of_their_frame(client: AsyncClient, hub: FakeHub):
-    with_frame = await add_alert(has_frame=True)
+async def test_alerts_list_with_the_address_of_their_frame(client: AsyncClient, hub: FakeHub, uploads_directory: Path):
+    with_frame = await add_alert(uploads_directory=uploads_directory)
     without_frame = await add_alert()
     alerts = {alert["id"]: alert for alert in (await client.get("/api/detection/alerts")).json()}
     assert alerts[with_frame]["frame_url"] == f"/api/detection/alerts/{with_frame}/frame"
@@ -110,8 +110,8 @@ async def test_alerts_can_be_listed_by_verdict(client: AsyncClient, hub: FakeHub
     assert [alert["id"] for alert in alerts] == [unlabelled]
 
 
-async def test_the_frame_of_an_alert_is_served_as_an_image(client: AsyncClient, hub: FakeHub):
-    alert_id = await add_alert(has_frame=True)
+async def test_the_frame_of_an_alert_is_served_as_an_image(client: AsyncClient, hub: FakeHub, uploads_directory: Path):
+    alert_id = await add_alert(uploads_directory=uploads_directory)
     response = await client.get(f"/api/detection/alerts/{alert_id}/frame")
     assert (response.status_code, response.content, response.headers["content-type"]) == (
         200,

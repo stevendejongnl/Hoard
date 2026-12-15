@@ -172,15 +172,41 @@ def provide(fake):
     return lambda: fake
 
 
-def override_provider(monkeypatch, provider, value) -> None:
-    monkeypatch.setitem(app.dependency_overrides, provider, provide(value))
+class ProviderOverrides:
+    """The overrides a test puts on the app, taken away again when the test ends."""
+
+    def __init__(self) -> None:
+        self.previous: list[tuple[dict, Any, Any]] = []
+
+    def setitem(self, mapping: dict, key: Any, value: Any) -> None:
+        self.previous.append((mapping, key, mapping.get(key, MISSING)))
+        mapping[key] = value
+
+    def undo(self) -> None:
+        for mapping, key, before in reversed(self.previous):
+            restore_item(mapping, key, before)
+        self.previous.clear()
 
 
-def install_fakes(monkeypatch, **fakes) -> None:
+MISSING = object()
+
+
+def restore_item(mapping: dict, key: Any, before: Any) -> None:
+    if before is MISSING:
+        mapping.pop(key, None)
+        return
+    mapping[key] = before
+
+
+def override_provider(overrides, provider, value) -> None:
+    overrides.setitem(app.dependency_overrides, provider, provide(value))
+
+
+def install_fakes(overrides, **fakes) -> None:
     """Hand the fakes to the app in place of the real collaborators."""
     for name, fake in fakes.items():
         if fake is not None:
-            override_provider(monkeypatch, PROVIDERS[name], fake)
+            override_provider(overrides, PROVIDERS[name], fake)
 
 
 def recording_client_factory(requests: list[httpx.Request], state: str = "on"):

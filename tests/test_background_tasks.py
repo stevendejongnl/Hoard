@@ -34,11 +34,11 @@ async def test_a_failing_task_is_logged_with_its_name(caplog):
     assert "boom" in caplog.text
 
 
-async def test_a_failing_price_recalculation_is_logged(client: AsyncClient, monkeypatch, caplog):
+async def test_a_failing_price_recalculation_is_logged(client: AsyncClient, provider_overrides, caplog):
     async def recalculate(spool_id: int) -> None:
         raise RuntimeError("influx is down")
 
-    override_provider(monkeypatch, provide_spool_price_recalculator, recalculate)
+    override_provider(provider_overrides, provide_spool_price_recalculator, recalculate)
     spool = (
         await client.post(
             "/api/spools",

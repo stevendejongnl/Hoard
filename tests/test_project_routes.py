@@ -3,7 +3,6 @@ import os
 from httpx import AsyncClient
 
 from app import db
-from app.config import settings
 from tests.route_fakes import FakeInflux, FakeMoonraker, install_fakes
 
 JOB = {
@@ -153,7 +152,7 @@ async def test_an_uploaded_file_is_labelled_with_its_name_without_a_label(client
     assert (response.json()["type"], response.json()["label"]) == ("3mf", "a.3mf")
 
 
-async def test_an_uploaded_file_name_with_a_folder_keeps_only_its_last_part(client: AsyncClient):
+async def test_an_uploaded_file_name_with_a_folder_keeps_only_its_last_part(client: AsyncClient, uploads_directory):
     project_id = await create_project(client)
     for original in ("a/b.stl", "..\\..\\b.stl"):
         response = await client.post(
@@ -161,7 +160,7 @@ async def test_an_uploaded_file_name_with_a_folder_keeps_only_its_last_part(clie
         )
         assert response.status_code == 201
         stored = response.json()["filename"]
-        assert (os.path.dirname(stored), stored.endswith("_b.stl")) == (settings.uploads_dir, True)
+        assert (os.path.dirname(stored), stored.endswith("_b.stl")) == (str(uploads_directory), True)
 
 
 async def test_uploading_to_an_unknown_project_is_a_404(client: AsyncClient):

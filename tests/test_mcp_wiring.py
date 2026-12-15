@@ -1,16 +1,15 @@
 import httpx
 
-from app.config import Settings, settings
-from app.main import app
+from app.main import app, create_app
 from app.mcp.catalog import build_tool_definitions
 from app.mcp.new_token import create_client_entry
 from app.mcp.tokens import hash_token, parse_registered_clients
+from tests.settings_fakes import isolated_settings
 
 
-def test_the_clients_are_a_setting_that_is_empty_by_default_and_never_printed(monkeypatch) -> None:
-    monkeypatch.delenv("MCP_CLIENTS", raising=False)
-    assert Settings(_env_file=None).mcp_clients == ""
-    assert "abc123" not in repr(Settings(_env_file=None, mcp_clients="claude:read:abc123"))
+def test_the_clients_are_a_setting_that_is_empty_by_default_and_never_printed() -> None:
+    assert isolated_settings().mcp_clients == ""
+    assert "abc123" not in repr(isolated_settings(mcp_clients="claude:read:abc123"))
 
 
 def test_every_tool_of_the_real_app_has_its_own_name() -> None:
@@ -39,10 +38,11 @@ def test_a_new_client_entry_works_with_the_token_it_was_made_for() -> None:
     assert token not in entry
 
 
-async def test_the_real_app_answers_mcp_only_to_a_client_that_is_registered(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "mcp_clients", f"claude:read:{hash_token('real-token')}")
+async def test_the_real_app_answers_mcp_only_to_a_client_that_is_registered(tmp_path) -> None:
+    registered = isolated_settings(mcp_clients=f"claude:read:{hash_token('real-token')}", static_dir=str(tmp_path))
+    real_app = create_app(registered)
     message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://hoard") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=real_app), base_url="http://hoard") as client:
         refused = await client.post("/mcp", json=message)
         accepted = await client.post("/mcp", json=message, headers={"Authorization": "Bearer real-token"})
     assert refused.status_code == 401
