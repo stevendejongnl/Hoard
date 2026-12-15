@@ -160,12 +160,16 @@ async def test_with_the_pause_action_the_printer_is_paused(tmp_path: Path, datab
     assert printer.posted == ["/printer/print/pause"]
 
 
+async def ignore_notice(title: str, body: str, url: str = "/") -> None:
+    return None
+
+
 def build_with(tmp_path: Path, database: Database, **settings: str):
     return build_detection_monitor(
         make_settings(tmp_path, **settings),
         database,
         FakeHub(),
-        lambda *arguments: None,  # type: ignore[arg-type,return-value]
+        ignore_notice,
         FakeMoonraker(),
         lambda: PRINTING,
         http_client_factory=lambda: FakeHttpClient(),
