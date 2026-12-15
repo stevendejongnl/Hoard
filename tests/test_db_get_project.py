@@ -1,26 +1,32 @@
-from app import db
+from app.db import Database
+
+
+async def create_database(tmp_path, name: str) -> Database:
+    database = Database(str(tmp_path / name))
+    await database.initialise()
+    return database
 
 
 async def test_get_project_returns_none_for_unknown_id(tmp_path):
-    await db.init_db(str(tmp_path / "unknown.db"))
-    assert await db.get_project(99) is None
+    database = await create_database(tmp_path, "unknown.db")
+    assert await database.get_project(99) is None
 
 
 async def test_get_project_combines_totals_files_links_and_prints(tmp_path):
-    await db.init_db(str(tmp_path / "full.db"))
-    project = await db.create_project("Benchy")
-    first_file = await db.add_project_file(project["id"], "gcode", "a.gcode", "first")
-    second_file = await db.add_project_file(project["id"], "stl", "a.stl", None)
-    await db.add_project_print(project["id"], first_file["id"], "job1", 100.0, 10.0, 1.0)
-    await db.add_project_print(project["id"], first_file["id"], "job2", 300.0, 30.0, 3.0)
-    await db.add_project_print(project["id"], None, "job3", 50.0, 5.0, 0.5)
-    valid_link = await db.add_project_link(project["id"], "https://example.com/a", "valid")
-    broken_link = await db.add_project_link(project["id"], "https://example.com/b", "broken")
-    await db.add_project_link(project["id"], "https://example.com/c", "plain")
-    await db.set_link_meta(valid_link["id"], '{"title": "A"}')
-    await db.set_link_meta(broken_link["id"], "not json")
+    database = await create_database(tmp_path, "full.db")
+    project = await database.create_project("Benchy")
+    first_file = await database.add_project_file(project["id"], "gcode", "a.gcode", "first")
+    second_file = await database.add_project_file(project["id"], "stl", "a.stl", None)
+    await database.add_project_print(project["id"], first_file["id"], "job1", 100.0, 10.0, 1.0)
+    await database.add_project_print(project["id"], first_file["id"], "job2", 300.0, 30.0, 3.0)
+    await database.add_project_print(project["id"], None, "job3", 50.0, 5.0, 0.5)
+    valid_link = await database.add_project_link(project["id"], "https://example.com/a", "valid")
+    broken_link = await database.add_project_link(project["id"], "https://example.com/b", "broken")
+    await database.add_project_link(project["id"], "https://example.com/c", "plain")
+    await database.set_link_meta(valid_link["id"], '{"title": "A"}')
+    await database.set_link_meta(broken_link["id"], "not json")
 
-    result = await db.get_project(project["id"])
+    result = await database.get_project(project["id"])
 
     assert result is not None
     assert result["name"] == "Benchy"
@@ -51,18 +57,18 @@ async def test_get_project_combines_totals_files_links_and_prints(tmp_path):
 
 
 async def test_update_project_without_changes_returns_the_project_unchanged(tmp_path):
-    await db.init_db(str(tmp_path / "empty-update.db"))
-    project = await db.create_project("Benchy")
+    database = await create_database(tmp_path, "empty-update.db")
+    project = await database.create_project("Benchy")
 
-    result = await db.update_project(project["id"], {})
+    result = await database.update_project(project["id"], {})
 
     assert result is not None
     assert result["name"] == "Benchy"
 
 
 async def test_update_spool_without_changes_returns_the_spool_unchanged(tmp_path):
-    await db.init_db(str(tmp_path / "empty-spool-update.db"))
-    spool = await db.create_spool(
+    database = await create_database(tmp_path, "empty-spool-update.db")
+    spool = await database.create_spool(
         {
             "brand": "Prusa",
             "material": "PLA",
@@ -75,7 +81,7 @@ async def test_update_spool_without_changes_returns_the_spool_unchanged(tmp_path
         }
     )
 
-    result = await db.update_spool(spool["id"], {})
+    result = await database.update_spool(spool["id"], {})
 
     assert result is not None
     assert result["brand"] == "Prusa"

@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 from httpx import AsyncClient
 
-from app import db
 from app.routes.dependencies import provide_gcode_meta_reader, provide_photos_directory
 from tests.route_fakes import FakeInflux, FakeMoonraker, install_fakes, override_provider
 
@@ -53,12 +52,12 @@ def influx_row(filename: str, offset_minutes: int, cost_total: float) -> dict:
 
 
 async def test_the_detail_of_a_print_joins_the_printer_the_costs_the_spool_and_the_project(
-    client: AsyncClient, provider_overrides
+    client: AsyncClient, database, provider_overrides
 ):
-    spool = await db.create_spool(SPOOL)
-    await db.link_print_spool("a", spool["id"], 3.0)
-    project = await db.create_project("Bracket")
-    await db.add_project_print(project["id"], None, "a", None, None, None)
+    spool = await database.create_spool(SPOOL)
+    await database.link_print_spool("a", spool["id"], 3.0)
+    project = await database.create_project("Bracket")
+    await database.add_project_print(project["id"], None, "a", None, None, None)
     influx = FakeInflux([influx_row("other.gcode", 0, 8.0)])
     influx.by_end_time[("part.gcode", END_TIME)] = influx_row("part.gcode", -5, 1.2)
     install_fakes(provider_overrides, moonraker=moonraker_with_job(), influx=influx)
@@ -110,7 +109,7 @@ async def test_the_detail_of_a_print_the_printer_does_not_know_is_empty(client: 
     assert (body["filament_g"], body["spool"], body["project"], body["cost_total"]) == (0.0, None, None, None)
 
 
-async def test_the_detail_reads_the_gcode_metadata_once_and_keeps_it(client: AsyncClient, provider_overrides):
+async def test_the_detail_reads_the_gcode_metadata_once_and_keeps_it(client: AsyncClient, database, provider_overrides):
     asked: list[str] = []
 
     async def read_gcode_meta(filename: str) -> dict:
@@ -121,7 +120,7 @@ async def test_the_detail_reads_the_gcode_metadata_once_and_keeps_it(client: Asy
     override_provider(provider_overrides, provide_gcode_meta_reader, read_gcode_meta)
     body = (await client.get("/api/prints/a")).json()
     assert body["gcode_meta"] == {"operator": "steven"}
-    assert (await db.get_or_create_print_job("a"))["gcode_meta"] == {"operator": "steven"}
+    assert (await database.get_or_create_print_job("a"))["gcode_meta"] == {"operator": "steven"}
     assert asked == ["part.gcode"]
 
 
@@ -142,15 +141,15 @@ async def test_updating_a_print_that_has_no_row_yet_stores_nothing(client: Async
     assert body["notes"] is None
 
 
-async def test_updating_a_print_stores_the_notes_and_the_settings(client: AsyncClient):
-    await db.get_or_create_print_job("a")
+async def test_updating_a_print_stores_the_notes_and_the_settings(client: AsyncClient, database):
+    await database.get_or_create_print_job("a")
     response = await client.patch("/api/prints/a", json={"notes": "good", "settings": {"nozzle": "0.4", "x": None}})
     body = response.json()
     assert (response.status_code, body["notes"], body["settings"]) == (200, "good", {"nozzle": "0.4", "x": None})
 
 
-async def test_updating_a_print_without_fields_changes_nothing(client: AsyncClient):
-    await db.get_or_create_print_job("a")
+async def test_updating_a_print_without_fields_changes_nothing(client: AsyncClient, database):
+    await database.get_or_create_print_job("a")
     await client.patch("/api/prints/a", json={"notes": "keep"})
     body = (await client.patch("/api/prints/a", json={})).json()
     assert body["notes"] == "keep"

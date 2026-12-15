@@ -1,6 +1,6 @@
 import sqlite3
 
-from app import db
+from app.db import Database
 
 
 def dump_schema(path: str) -> dict[str, dict]:
@@ -66,28 +66,28 @@ def create_old_database(path: str) -> None:
 
 async def test_fresh_database_schema_is_stable(tmp_path):
     path = str(tmp_path / "fresh.db")
-    await db.init_db(path)
+    await Database(path).initialise()
     assert dump_schema(path) == FRESH_SCHEMA
 
 
-async def test_init_db_twice_keeps_the_schema(tmp_path):
+async def test_initialising_twice_keeps_the_schema(tmp_path):
     path = str(tmp_path / "twice.db")
-    await db.init_db(path)
-    await db.init_db(path)
+    await Database(path).initialise()
+    await Database(path).initialise()
     assert dump_schema(path) == FRESH_SCHEMA
 
 
 async def test_old_database_migrates_to_the_expected_schema(tmp_path):
     path = str(tmp_path / "old.db")
     create_old_database(path)
-    await db.init_db(path)
+    await Database(path).initialise()
     assert dump_schema(path) == MIGRATED_SCHEMA
 
 
 async def test_old_database_keeps_every_row_when_migrated(tmp_path):
     path = str(tmp_path / "old_rows.db")
     create_old_database(path)
-    await db.init_db(path)
+    await Database(path).initialise()
     connection = sqlite3.connect(path)
     try:
         assert connection.execute(
@@ -114,8 +114,9 @@ async def test_old_database_keeps_every_row_when_migrated(tmp_path):
 async def test_migrated_database_accepts_any_file_type(tmp_path):
     path = str(tmp_path / "old_types.db")
     create_old_database(path)
-    await db.init_db(path)
-    created = await db.add_project_file(1, "3mf", "x.3mf", None)
+    database = Database(path)
+    await database.initialise()
+    created = await database.add_project_file(1, "3mf", "x.3mf", None)
     assert created["type"] == "3mf"
 
 

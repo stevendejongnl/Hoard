@@ -50,13 +50,6 @@ async def test_a_query_opens_its_connection_through_the_injected_connect_with_th
     assert [(path, options["timeout"]) for path, options in connect.calls] == [(str(tmp_path / "injected.db"), 2.5)]
 
 
-async def test_the_module_functions_are_the_methods_of_the_default_database(tmp_path):
-    await db.init_db(str(tmp_path / "default.db"))
-    created = await db.create_spool(SPOOL)
-    assert await db.default_database.get_active_spool() is None
-    assert [spool["id"] for spool in await db.default_database.list_spools()] == [created["id"]]
-
-
 async def test_a_route_reads_from_the_database_that_is_injected(client, provider_overrides, tmp_path):
     other = await create_database(tmp_path, "other.db")
     await other.create_spool(SPOOL)
@@ -65,13 +58,7 @@ async def test_a_route_reads_from_the_database_that_is_injected(client, provider
     assert [spool["brand"] for spool in response.json()] == ["eSUN"]
 
 
-async def test_init_db_gives_the_default_database_the_injected_connect(tmp_path):
-    path = str(tmp_path / "default-connect.db")
-    connect = RecordingConnect()
-    try:
-        await db.init_db(path, connect)
-        calls_after_init = len(connect.calls)
-        await db.list_spools()
-        assert len(connect.calls) == calls_after_init + 1
-    finally:
-        await db.init_db(path)
+async def test_the_database_module_keeps_no_database_of_its_own():
+    assert not hasattr(db, "default_database")
+    assert not hasattr(db, "init_db")
+    assert not hasattr(db, "list_spools")

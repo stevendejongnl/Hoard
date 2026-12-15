@@ -2,7 +2,6 @@ import os
 
 from httpx import AsyncClient
 
-from app import db
 from tests.route_fakes import FakeInflux, FakeMoonraker, install_fakes
 
 JOB = {
@@ -217,22 +216,22 @@ async def test_downloading_a_stored_file(client: AsyncClient):
     assert "_a.stl" in response.headers["content-disposition"]
 
 
-async def test_downloading_a_gcode_file_or_one_missing_from_the_disk_is_a_404(client: AsyncClient):
+async def test_downloading_a_gcode_file_or_one_missing_from_the_disk_is_a_404(client: AsyncClient, database):
     project_id = await create_project(client)
     gcode = (await client.post(f"/api/projects/{project_id}/files", json={"type": "gcode", "filename": "a"})).json()
-    ghost = await db.add_project_file(project_id, "stl", "/nope", None)
+    ghost = await database.add_project_file(project_id, "stl", "/nope", None)
     first = await client.get(f"/api/projects/{project_id}/files/{gcode['id']}/download")
     second = await client.get(f"/api/projects/{project_id}/files/{ghost['id']}/download")
     assert (first.status_code, first.json()["detail"]) == (404, "File not found")
     assert (second.status_code, second.json()["detail"]) == (404, "File missing from disk")
 
 
-async def test_deleting_the_cover_link_clears_the_cover(client: AsyncClient):
+async def test_deleting_the_cover_link_clears_the_cover(client: AsyncClient, database):
     project_id = await create_project(client)
     link = (await client.post(f"/api/projects/{project_id}/links", json={"url": "http://127.0.0.1:1/x"})).json()
-    await db.set_project_cover(project_id, "http://image", link["id"])
+    await database.set_project_cover(project_id, "http://image", link["id"])
     await client.delete(f"/api/projects/{project_id}/links/{link['id']}")
-    project = await db.get_project(project_id)
+    project = await database.get_project(project_id)
     assert (project["cover_url"], project["cover_link_id"]) == (None, None)
 
 
@@ -252,13 +251,13 @@ async def test_patching_a_project_without_fields_is_a_422(client: AsyncClient):
     assert (response.status_code, response.json()["detail"]) == (422, "No fields to update")
 
 
-async def test_deleting_a_link_of_another_project_is_a_404_and_keeps_the_link(client: AsyncClient):
+async def test_deleting_a_link_of_another_project_is_a_404_and_keeps_the_link(client: AsyncClient, database):
     first = await create_project(client)
     second = await create_project(client)
     link = (await client.post(f"/api/projects/{second}/links", json={"url": "http://127.0.0.1:1/x"})).json()
     response = await client.delete(f"/api/projects/{first}/links/{link['id']}")
     assert response.status_code == 404
-    assert [stored["id"] for stored in (await db.get_project(second))["links"]] == [link["id"]]
+    assert [stored["id"] for stored in (await database.get_project(second))["links"]] == [link["id"]]
 
 
 async def test_deleting_an_unknown_link_or_from_an_unknown_project_is_a_404(client: AsyncClient):

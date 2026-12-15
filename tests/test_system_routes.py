@@ -2,7 +2,6 @@ import httpx
 import pytest
 from httpx import AsyncClient
 
-from app.db import default_database
 from tests.route_fakes import FakeMoonraker, install_fakes
 
 
@@ -57,11 +56,11 @@ async def test_a_host_that_does_not_answer_is_reported(client: AsyncClient, prov
     assert [fault["key"] for fault in body["active_faults"]] == ["host.unreachable"]
 
 
-async def test_the_route_returns_the_active_faults_and_the_history(client: AsyncClient, provider_overrides):
+async def test_the_route_returns_the_active_faults_and_the_history(client: AsyncClient, database, provider_overrides):
     printer = create_printer()
     printer.answers["/printer/info"] = {"state": "shutdown", "state_message": "Timer too close"}
     install_fakes(provider_overrides, moonraker=printer)
-    await default_database.record_system_faults(
+    await database.record_system_faults(
         [{"key": "host.under_voltage", "severity": "error", "source": "Host", "title": "Under-voltage", "detail": ""}],
         now=100,
     )

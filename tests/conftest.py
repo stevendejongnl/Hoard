@@ -1,14 +1,13 @@
 from pathlib import Path
 
-import aiosqlite
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
-from app import db
 from app.db import Database
 from app.main import app
 from app.routes.dependencies import provide_printer_power, provide_uploads_directory
+from app.services import install_services
 from tests.route_fakes import FakePrinterPower, ProviderOverrides, override_provider
 
 
@@ -34,13 +33,16 @@ def printer_power(provider_overrides):
 
 
 @pytest_asyncio.fixture
-async def client(tmp_path, provider_overrides, uploads_directory, printer_power):
-    path = str(tmp_path / "test.db")
-    database = Database(path)
-    await database.initialise()
-    app.state.database = database
-    # Modules that still wire the module singleton at import time read the same file.
-    db.default_database.point_at(path, aiosqlite.connect)
+async def database(tmp_path) -> Database:
+    """A database on its own file, and the one the app of the test uses."""
+    created = Database(str(tmp_path / "test.db"))
+    await created.initialise()
+    install_services(app, created)
+    return created
+
+
+@pytest_asyncio.fixture
+async def client(database, provider_overrides, uploads_directory, printer_power):
     override_provider(provider_overrides, provide_uploads_directory, uploads_directory)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac

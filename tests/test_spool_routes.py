@@ -1,8 +1,8 @@
 import asyncio
+from types import SimpleNamespace
 
 from httpx import AsyncClient
 
-from app import db, recorder
 from app.routes.spools import provide_spool_price_recalculator
 from tests.route_fakes import FakeInflux, FakeMoonraker, install_fakes, override_provider
 
@@ -87,9 +87,9 @@ async def test_a_spool_without_prints_can_be_deleted(client: AsyncClient):
     assert (await client.get("/api/spools")).json() == []
 
 
-async def test_a_spool_with_linked_prints_cannot_be_deleted(client: AsyncClient):
+async def test_a_spool_with_linked_prints_cannot_be_deleted(client: AsyncClient, database):
     spool = (await client.post("/api/spools", json=SPOOL)).json()
-    await db.link_print_spool("job-1", spool["id"], 5.0)
+    await database.link_print_spool("job-1", spool["id"], 5.0)
     response = await client.delete(f"/api/spools/{spool['id']}")
     assert (response.status_code, response.json()["detail"]) == (409, "Spool has linked prints — unlink first")
 
@@ -108,5 +108,7 @@ async def test_changing_the_price_asks_the_recalculator_for_that_spool(client: A
     assert asked == [spool["id"]]
 
 
-def test_the_default_price_recalculator_is_the_public_one_of_the_recorder():
-    assert provide_spool_price_recalculator() is recorder.recalculate_spool_prints
+def test_the_default_price_recalculator_is_the_one_of_the_recorder_of_the_app():
+    print_recorder = SimpleNamespace(recalculate_spool_prints=object())
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(print_recorder=print_recorder)))
+    assert provide_spool_price_recalculator(request) is print_recorder.recalculate_spool_prints

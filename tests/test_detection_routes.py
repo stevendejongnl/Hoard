@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from app.db import default_database
+from app.db import Database
 from app.routes.detection import provide_event_hub
 from tests.route_fakes import ProviderOverrides, install_settings, override_provider
 
@@ -24,15 +24,17 @@ def hub(provider_overrides: ProviderOverrides) -> FakeHub:
     return fake
 
 
-async def add_alert(score: float = 0.8, verdict: str | None = None, uploads_directory: Path | None = None) -> int:
-    alert_id = await default_database.add_detection_alert(1000, "benchy.gcode", score, [])
+async def add_alert(
+    database: Database, score: float = 0.8, verdict: str | None = None, uploads_directory: Path | None = None
+) -> int:
+    alert_id = await database.add_detection_alert(1000, "benchy.gcode", score, [])
     if verdict:
-        await default_database.set_detection_verdicts([alert_id], verdict)
+        await database.set_detection_verdicts([alert_id], verdict)
     if uploads_directory is not None:
         frames = uploads_directory / "detections"
         frames.mkdir(parents=True, exist_ok=True)
         (frames / f"{alert_id}.jpg").write_bytes(b"jpeg-bytes")
-        await default_database.mark_detection_alert_has_frame(alert_id)
+        await database.mark_detection_alert_has_frame(alert_id)
     return alert_id
 
 
@@ -96,23 +98,27 @@ async def test_settings_that_make_no_sense_are_refused_and_not_kept(client: Asyn
     assert (await client.get("/api/detection/settings")).json()["threshold"] == 0.5
 
 
-async def test_alerts_list_with_the_address_of_their_frame(client: AsyncClient, hub: FakeHub, uploads_directory: Path):
-    with_frame = await add_alert(uploads_directory=uploads_directory)
-    without_frame = await add_alert()
+async def test_alerts_list_with_the_address_of_their_frame(
+    client: AsyncClient, database, hub: FakeHub, uploads_directory: Path
+):
+    with_frame = await add_alert(database, uploads_directory=uploads_directory)
+    without_frame = await add_alert(database)
     alerts = {alert["id"]: alert for alert in (await client.get("/api/detection/alerts")).json()}
     assert alerts[with_frame]["frame_url"] == f"/api/detection/alerts/{with_frame}/frame"
     assert alerts[without_frame]["frame_url"] is None
 
 
-async def test_alerts_can_be_listed_by_verdict(client: AsyncClient, hub: FakeHub):
-    await add_alert(verdict="real")
-    unlabelled = await add_alert()
+async def test_alerts_can_be_listed_by_verdict(client: AsyncClient, database, hub: FakeHub):
+    await add_alert(database, verdict="real")
+    unlabelled = await add_alert(database)
     alerts = (await client.get("/api/detection/alerts", params={"verdict": "unlabelled"})).json()
     assert [alert["id"] for alert in alerts] == [unlabelled]
 
 
-async def test_the_frame_of_an_alert_is_served_as_an_image(client: AsyncClient, hub: FakeHub, uploads_directory: Path):
-    alert_id = await add_alert(uploads_directory=uploads_directory)
+async def test_the_frame_of_an_alert_is_served_as_an_image(
+    client: AsyncClient, database, hub: FakeHub, uploads_directory: Path
+):
+    alert_id = await add_alert(database, uploads_directory=uploads_directory)
     response = await client.get(f"/api/detection/alerts/{alert_id}/frame")
     assert (response.status_code, response.content, response.headers["content-type"]) == (
         200,
@@ -121,13 +127,13 @@ async def test_the_frame_of_an_alert_is_served_as_an_image(client: AsyncClient, 
     )
 
 
-async def test_an_alert_without_a_frame_has_no_frame_to_serve(client: AsyncClient, hub: FakeHub):
-    alert_id = await add_alert()
+async def test_an_alert_without_a_frame_has_no_frame_to_serve(client: AsyncClient, database, hub: FakeHub):
+    alert_id = await add_alert(database)
     assert (await client.get(f"/api/detection/alerts/{alert_id}/frame")).status_code == 404
 
 
-async def test_several_alerts_get_a_verdict_at_once(client: AsyncClient, hub: FakeHub):
-    first, second = await add_alert(), await add_alert()
+async def test_several_alerts_get_a_verdict_at_once(client: AsyncClient, database, hub: FakeHub):
+    first, second = await add_alert(database), await add_alert(database)
     response = await client.post("/api/detection/alerts/verdicts", json={"ids": [first, second], "verdict": "real"})
     assert response.status_code == 200
     verdicts = {alert["id"]: alert["verdict"] for alert in (await client.get("/api/detection/alerts")).json()}
@@ -139,9 +145,9 @@ async def test_a_verdict_that_makes_no_sense_is_refused(client: AsyncClient, hub
     assert (await client.post("/api/detection/alerts/verdicts", json=body)).status_code == 422
 
 
-async def test_the_status_suggests_a_threshold_from_the_verdicts(client: AsyncClient, hub: FakeHub):
+async def test_the_status_suggests_a_threshold_from_the_verdicts(client: AsyncClient, database, hub: FakeHub):
     for score in (0.55, 0.6, 0.62):
-        await add_alert(score=score, verdict="false_alarm")
+        await add_alert(database, score=score, verdict="false_alarm")
     suggestion = (await client.get("/api/detection")).json()["suggestion"]
     assert suggestion["threshold"] == 0.64
 
