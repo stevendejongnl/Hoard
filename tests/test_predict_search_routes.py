@@ -74,14 +74,31 @@ async def test_a_prediction_uses_the_given_spool_and_the_filament_length_of_cura
     assert body["cost_filament"] == round(grams * 0.05, 4)
 
 
-async def test_a_prediction_for_an_unknown_spool_has_no_filament_cost(client: AsyncClient, monkeypatch):
+async def test_a_prediction_for_an_unknown_spool_is_a_404(client: AsyncClient, monkeypatch):
     install_fakes(
         monkeypatch,
         moonraker=moonraker_with_metadata({"filament_weight_total": 10.0}),
         home_assistant=FakeHomeAssistant(),
     )
-    body = (await client.get("/api/predict?filename=a.gcode&spool_id=99")).json()
-    assert (body["spool_id"], body["material"], body["cost_filament"]) == (99, None, 0.0)
+    response = await client.get("/api/predict?filename=a.gcode&spool_id=99")
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("quantity", [0, -3])
+async def test_a_prediction_needs_a_quantity_of_at_least_one(client: AsyncClient, monkeypatch, quantity: int):
+    install_fakes(monkeypatch, moonraker=moonraker_with_metadata({}), home_assistant=FakeHomeAssistant())
+    response = await client.get(f"/api/predict?filename=a.gcode&quantity={quantity}")
+    assert response.status_code == 422
+
+
+async def test_a_prediction_falls_back_to_no_price_when_the_price_lookup_fails(client: AsyncClient, monkeypatch):
+    class BrokenPrice(FakeHomeAssistant):
+        async def avg_price_hours(self, hours):
+            raise RuntimeError("home assistant is down")
+
+    install_fakes(monkeypatch, moonraker=moonraker_with_metadata({}), home_assistant=BrokenPrice())
+    response = await client.get("/api/predict?filename=a.gcode")
+    assert (response.status_code, response.json()["avg_eur_per_kwh"]) == (200, 0.0)
 
 
 async def test_a_prediction_keeps_the_default_power_when_the_history_fails(client: AsyncClient, monkeypatch):
@@ -98,7 +115,7 @@ async def test_a_prediction_says_502_when_the_metadata_cannot_be_read(client: As
     moonraker.failure = RuntimeError("boom")
     install_fakes(monkeypatch, moonraker=moonraker, home_assistant=FakeHomeAssistant())
     response = await client.get("/api/predict?filename=a.gcode")
-    assert (response.status_code, response.json()["detail"]) == (502, "Moonraker metadata error: boom")
+    assert (response.status_code, response.json()["detail"]) == (502, "Moonraker metadata error")
 
 
 def history_of(*names: str) -> FakeMoonraker:
