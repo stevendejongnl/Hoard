@@ -49,6 +49,3 @@ class ThumbnailCache:
 
     def forget_all(self) -> None:
         self._entries.clear()
-
-
-thumbnail_cache = ThumbnailCache()

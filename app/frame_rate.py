@@ -44,6 +44,3 @@ class FrameRates:
     def measured(self, index: int) -> float | None:
         meter = self._meters.get(index)
         return meter.frames_per_second() if meter else None
-
-
-frame_rates = FrameRates()

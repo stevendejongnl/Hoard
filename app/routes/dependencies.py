@@ -19,7 +19,7 @@ from app import home_assistant
 from app.auto_power_off import AutoPowerOff
 from app.config import Settings, settings
 from app.control_access import ControlAccess, control_access
-from app.frame_rate import FrameRates, frame_rates
+from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient, influx
 from app.moonraker import MoonrakerClient, moonraker
@@ -28,7 +28,7 @@ from app.power_sequence import PowerSequence
 from app.power_sequence_setup import power_sequence
 from app.printer_power import PrinterPower, printer_power
 from app.push_client import PushNotifier
-from app.routes.thumbnail_cache import ThumbnailCache, thumbnail_cache
+from app.routes.thumbnail_cache import ThumbnailCache
 from app.upload_limits import UploadLimits
 
 CHUNK_DIRECTORY = Path(tempfile.gettempdir()) / "printer_chunks"
@@ -58,8 +58,8 @@ def provide_auto_power_off(request: Request) -> AutoPowerOff:
     return request.app.state.auto_power_off
 
 
-def provide_frame_rates() -> FrameRates:
-    return frame_rates
+def provide_frame_rates(request: Request) -> FrameRates:
+    return request.app.state.frame_rates
 
 
 def provide_printer_power() -> PrinterPower:
@@ -108,8 +108,8 @@ def provide_photos_directory() -> Path:
     return Path(settings.database_path).parent / "photos"
 
 
-def provide_thumbnail_cache() -> ThumbnailCache:
-    return thumbnail_cache
+def provide_thumbnail_cache(request: Request) -> ThumbnailCache:
+    return request.app.state.thumbnail_cache
 
 
 def provide_http_client_factory() -> Callable[..., httpx.AsyncClient]:
