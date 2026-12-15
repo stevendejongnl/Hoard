@@ -1,7 +1,8 @@
 from httpx import AsyncClient
 
-from app.control_access import ControlAccess
+from app.control_access import GRANT_SECONDS, REQUEST_SECONDS, ControlAccess
 from app.routes.dependencies import provide_control_access
+from tests.access_fakes import PassingTime
 from tests.route_fakes import override_provider
 
 
@@ -49,4 +50,26 @@ async def test_the_person_takes_the_access_back(client: AsyncClient, provider_ov
     await access.allow(request["id"])
     assert (await client.delete("/api/control/access/grants/claude")).status_code == 200
     assert access.is_granted("claude") is False
+    assert (await client.delete("/api/control/access/grants/claude")).status_code == 404
+
+
+async def test_a_request_that_expired_before_the_person_clicked_is_a_404(client: AsyncClient, provider_overrides):
+    time = PassingTime()
+    access = time.access()
+    override_provider(provider_overrides, provide_control_access, access)
+    request = await access.request("claude", "")
+    time.now += REQUEST_SECONDS + 1
+    assert (await client.post(f"/api/control/access/{request['id']}/allow")).status_code == 404
+    assert access.is_granted("claude") is False
+    assert (await client.get("/api/control/access")).json() == {"pending": [], "granted": []}
+
+
+async def test_a_grant_that_ran_out_is_no_longer_shown_or_revocable(client: AsyncClient, provider_overrides):
+    time = PassingTime()
+    access = time.access()
+    override_provider(provider_overrides, provide_control_access, access)
+    request = await access.request("claude", "")
+    await access.allow(request["id"])
+    time.now += GRANT_SECONDS + 1
+    assert (await client.get("/api/control/access")).json()["granted"] == []
     assert (await client.delete("/api/control/access/grants/claude")).status_code == 404
