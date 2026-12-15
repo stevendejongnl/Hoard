@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit'
 import type { TemplateResult } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
-import { addProjectFile, deleteProjectFile, getFiles, uploadProjectStl } from '../api'
+import { HttpError, addProjectFile, deleteProjectFile, getFiles, uploadProjectStl } from '../api'
 import { renderIcon } from '../icons'
 import type { ProjectFile } from '../types'
 
@@ -34,6 +34,7 @@ export class ProjectFilesSection extends LitElement {
     document.querySelector<HTMLElement & { tryPrint(name: string): void }>('print-ready-modal')?.tryPrint(filename)
 
   @state() private isPickerOpen = false
+  @state() private failure = ''
   @state() private gcodeFilenames: string[] = []
   @state() private failedThumbnails = new Set<number>()
 
@@ -41,11 +42,25 @@ export class ProjectFilesSection extends LitElement {
     return this
   }
 
+  private async attempt(action: () => Promise<void>): Promise<void> {
+    try {
+      await action()
+      this.failure = ''
+    } catch (error) {
+      this.failure = (error instanceof HttpError && error.detail) || 'That did not work. Try again.'
+    }
+  }
+
   private reportFiles(files: ProjectFile[]): void {
+    this.files = files
     this.dispatchEvent(new CustomEvent('files-changed', { detail: files, bubbles: true }))
   }
 
-  private async openPicker(): Promise<void> {
+  private openPicker(): Promise<void> {
+    return this.attempt(() => this.showPicker())
+  }
+
+  private async showPicker(): Promise<void> {
     this.gcodeFilenames = await this.listGcodeFiles()
     this.isPickerOpen = true
   }
@@ -58,22 +73,34 @@ export class ProjectFilesSection extends LitElement {
     if (click.target === click.currentTarget) this.closePicker()
   }
 
-  private async linkFile(filename: string): Promise<void> {
-    this.closePicker()
+  private linkFile(filename: string): Promise<void> {
+    return this.attempt(() => this.addLinkedFile(filename))
+  }
+
+  private async addLinkedFile(filename: string): Promise<void> {
     const file = await this.linkGcodeFile(filename)
+    this.closePicker()
     this.reportFiles([...this.files, file])
   }
 
-  private async handleUpload(event: Event): Promise<void> {
+  private handleUpload(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement
     const chosenFile = input.files?.[0]
-    if (!chosenFile) return
+    if (!chosenFile) return Promise.resolve()
+    return this.attempt(() => this.addUploadedFile(input, chosenFile))
+  }
+
+  private async addUploadedFile(input: HTMLInputElement, chosenFile: File): Promise<void> {
     const file = await this.uploadStl(chosenFile)
     input.value = ''
     this.reportFiles([...this.files, file])
   }
 
-  private async removeProjectFile(fileIdentifier: number): Promise<void> {
+  private removeProjectFile(fileIdentifier: number): Promise<void> {
+    return this.attempt(() => this.dropFile(fileIdentifier))
+  }
+
+  private async dropFile(fileIdentifier: number): Promise<void> {
     await this.removeFile(fileIdentifier)
     this.reportFiles(this.files.filter((file) => file.id !== fileIdentifier))
   }
@@ -122,6 +149,10 @@ export class ProjectFilesSection extends LitElement {
     </div>`
   }
 
+  private renderFailure(): TemplateResult | typeof nothing {
+    return this.failure ? html`<div class="files-failure" role="alert">${this.failure}</div>` : nothing
+  }
+
   private renderFiles(): TemplateResult {
     if (this.files.length === 0) return html`<div class="muted">No files yet</div>`
     return html`${this.files.map((file) => this.renderFile(file))}`
@@ -165,7 +196,7 @@ export class ProjectFilesSection extends LitElement {
           </button>
         </span>
       </div>
-      <div class="panel-body">${this.renderFiles()}</div>
+      <div class="panel-body">${this.renderFiles()}${this.renderFailure()}</div>
       ${this.renderPicker()}
     </section>`
   }
