@@ -204,7 +204,8 @@ async def version():
     return {"version": _APP_VERSION}
 
 
-async def _event_stream(request: Request, queue: asyncio.Queue[str]):
+async def _event_stream(request: Request, event_hub: Any = hub):
+    queue = event_hub.subscribe()
     try:
         while not await request.is_disconnected():
             try:
@@ -212,12 +213,12 @@ async def _event_stream(request: Request, queue: asyncio.Queue[str]):
             except TimeoutError:
                 yield ": ping\n\n"
     finally:
-        hub.unsubscribe(queue)
+        event_hub.unsubscribe(queue)
 
 
 async def stream(request: Request):
     return StreamingResponse(
-        _event_stream(request, hub.subscribe()),
+        _event_stream(request),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
