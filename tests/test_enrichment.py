@@ -129,3 +129,26 @@ async def test_empty_open_graph_title_falls_back_to_nothing_without_a_title_tag(
 async def test_a_failing_request_gives_the_empty_result():
     factory = client_factory_answering(lambda request: httpx.Response(404))
     assert await fetch_og("https://example.com/a", factory) == EMPTY
+
+
+async def test_an_apostrophe_in_a_double_quoted_open_graph_value_is_kept():
+    html = '<meta property="og:title" content="Bob\'s Benchy">'
+    factory = client_factory_answering(lambda request: httpx.Response(200, text=html))
+    assert (await fetch_og("https://example.com/a", factory))["title"] == "Bob's Benchy"
+
+
+async def test_a_double_quote_in_a_single_quoted_open_graph_value_is_kept():
+    html = "<meta content='The \"Big\" Boat' property='og:title'>"
+    factory = client_factory_answering(lambda request: httpx.Response(200, text=html))
+    assert (await fetch_og("https://example.com/a", factory))["title"] == 'The "Big" Boat'
+
+
+async def test_html_entities_in_open_graph_values_are_decoded():
+    html = '<meta property="og:description" content="Tom &amp; Jerry &#39;s">'
+    factory = client_factory_answering(lambda request: httpx.Response(200, text=html))
+    assert (await fetch_og("https://example.com/a", factory))["description"] == "Tom & Jerry 's"
+
+
+async def test_html_entities_in_the_title_tag_are_decoded():
+    factory = client_factory_answering(lambda request: httpx.Response(200, text="<title>Tom &amp; Jerry</title>"))
+    assert (await fetch_og("https://example.com/a", factory))["title"] == "Tom & Jerry"
