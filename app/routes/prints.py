@@ -28,8 +28,15 @@ _COST_WINDOW_MINUTES = 5
 GcodeMetaFunction = Callable[[str], Awaitable[dict[str, Any]]]
 
 
+def _is_single_path_part(value: str) -> bool:
+    """A name that stays in its folder: no separator, no dot segment, no NUL."""
+    return value not in ("", ".", "..") and not any(character in value for character in "/\\\0")
+
+
 def _photos_dir(job_id: str) -> Path:
     """Return (and create) the photo directory for a job."""
+    if not _is_single_path_part(job_id):
+        raise HTTPException(422, "Invalid job id")
     data_dir = Path(settings.database_path).parent
     photos_dir = data_dir / "photos" / job_id
     photos_dir.mkdir(parents=True, exist_ok=True)
@@ -231,6 +238,8 @@ async def delete_photo(job_id: str, photo_id: int, database: Database, cache: Ca
 
 @router.get("/api/photos/{job_id}/{filename}")
 async def serve_photo(job_id: str, filename: str) -> FileResponse:
+    if not (_is_single_path_part(job_id) and _is_single_path_part(filename)):
+        raise HTTPException(404, "Photo not found")
     data_dir = Path(settings.database_path).parent
     file_path = data_dir / "photos" / job_id / filename
     if not file_path.exists():
