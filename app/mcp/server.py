@@ -70,6 +70,7 @@ ACCESS_TOOL = {
 ApiCaller = Callable[[ApiRequest], Awaitable[ApiReply]]
 AuditLog = Callable[[str, str, str], None]
 audit_logger = logging.getLogger("hoard.mcp.audit")
+log = logging.getLogger("hoard.mcp")
 
 
 def log_audit(client_name: str, tool_name: str, outcome: str) -> None:
@@ -187,7 +188,12 @@ class McpServer:
         except ToolArgumentError as error:
             self.audit(client.name, tool.name, "invalid")
             return create_tool_result(str(error), True)
-        reply = await self.call_api(request)
+        try:
+            reply = await self.call_api(request)
+        except Exception as error:
+            log.exception("tool %s failed", tool.name)
+            self.audit(client.name, tool.name, "error")
+            return create_tool_result(f"the request failed: {type(error).__name__}", True)
         is_error = reply.status_code >= 400
         self.audit(client.name, tool.name, "error" if is_error else "ok")
         return create_tool_result(self.describe_reply(reply, is_error), is_error)
