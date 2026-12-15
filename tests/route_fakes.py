@@ -31,7 +31,8 @@ class FakeMoonraker:
         self.downloads: list[str] = []
         self.logs: dict[str, bytes] = {}
 
-    def _client_base(self) -> str:
+    @property
+    def base_url(self) -> str:
         return "http://printer.test"
 
     def http_client(self, timeout: httpx.Timeout | None = None) -> httpx.AsyncClient:

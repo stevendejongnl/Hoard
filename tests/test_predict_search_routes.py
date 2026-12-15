@@ -178,3 +178,13 @@ async def test_scopes_are_a_comma_separated_list(client: AsyncClient, provider_o
     await db.create_project("Bracket")
     body = (await client.get("/api/search", params={"q": "bracket", "scope": scope})).json()
     assert (len(body["history"]) == 1, len(body["projects"]) == 1) == ("h" in scope, "p" in scope)
+
+
+async def test_a_job_without_an_id_does_not_hide_the_other_matches(client: AsyncClient, provider_overrides):
+    jobs = [
+        {"filename": "Bracket-broken.gcode", "status": "completed"},
+        {"job_id": "7", "filename": "Bracket-fine.gcode", "status": "completed", "end_time": 9, "print_duration": 3},
+    ]
+    install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": {"jobs": jobs}}))
+    body = (await client.get("/api/search?q=bracket&scope=h")).json()
+    assert [found["job_id"] for found in body["history"]] == ["7"]

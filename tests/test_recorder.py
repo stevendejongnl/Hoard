@@ -42,7 +42,8 @@ class FakeMoonraker:
             return {"jobs": self.history_jobs}
         return {"webcams": []}
 
-    def _client_base(self) -> str:
+    @property
+    def base_url(self) -> str:
         return "http://printer"
 
 

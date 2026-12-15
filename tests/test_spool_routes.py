@@ -2,7 +2,7 @@ import asyncio
 
 from httpx import AsyncClient
 
-from app import db
+from app import db, recorder
 from app.routes.spools import provide_spool_price_recalculator
 from tests.route_fakes import FakeInflux, FakeMoonraker, install_fakes, override_provider
 
@@ -106,3 +106,7 @@ async def test_changing_the_price_asks_the_recalculator_for_that_spool(client: A
     await client.patch(f"/api/spools/{spool['id']}", json={"notes": "no price change"})
     await asyncio.sleep(0)
     assert asked == [spool["id"]]
+
+
+def test_the_default_price_recalculator_is_the_public_one_of_the_recorder():
+    assert provide_spool_price_recalculator() is recorder.recalculate_spool_prints
