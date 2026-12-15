@@ -1,7 +1,9 @@
+import asyncio
 import logging
 import re
 import shutil
 import tempfile
+import weakref
 from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile
@@ -17,6 +19,8 @@ _CHUNK_DIR = Path(tempfile.gettempdir()) / "printer_chunks"
 _CHUNK_DIR.mkdir(exist_ok=True)
 
 _UPLOAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+_upload_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
 MAX_CHUNKS = 50  # 50 × 50 MB = 2.5 GB ceiling
 MAX_CHUNK_BYTES = 55 * 1024 * 1024  # 55 MB — 50 MB client chunk + HTTP overhead
@@ -57,6 +61,21 @@ async def _store_chunk(file: UploadFile, upload_dir: Path, chunk_index: int) -> 
     return len(content)
 
 
+def _find_upload_lock(upload_id: str) -> asyncio.Lock:
+    """One lock per upload, so two chunks of the same upload never assemble the file twice."""
+    lock = _upload_locks.get(upload_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _upload_locks[upload_id] = lock
+    return lock
+
+
+def _list_expected_chunks(upload_dir: Path, total_chunks: int) -> list[Path]:
+    """The chunks that belong to this upload; chunks of an earlier upload with more chunks are left out."""
+    expected = (upload_dir / f"chunk_{index:04d}" for index in range(total_chunks))
+    return [chunk_file for chunk_file in expected if chunk_file.exists()]
+
+
 def _assemble_chunks(received: list[Path], target: Path) -> bytes:
     """Stream-assemble the chunks into one file and read it back."""
     with target.open("wb") as out:
@@ -92,13 +111,16 @@ async def upload_chunk(
     safe_name = _safe_filename(filename)
     _check_chunk_position(chunk_index, total_chunks)
     upload_dir = _safe_upload_dir(upload_id)
-    upload_dir.mkdir(exist_ok=True)
-    size = await _store_chunk(file, upload_dir, chunk_index)
-    log.info("chunk %d/%d for %s (upload_id=%s, %d bytes)", chunk_index + 1, total_chunks, safe_name, upload_id, size)
-    received = sorted(upload_dir.glob("chunk_*"))
-    if len(received) < total_chunks:
-        return {"status": "partial", "received": len(received), "total": total_chunks}
-    return await _forward_assembled_upload(moonraker, upload_dir, received, safe_name)
+    async with _find_upload_lock(upload_id):
+        upload_dir.mkdir(exist_ok=True)
+        size = await _store_chunk(file, upload_dir, chunk_index)
+        log.info(
+            "chunk %d/%d for %s (upload_id=%s, %d bytes)", chunk_index + 1, total_chunks, safe_name, upload_id, size
+        )
+        received = _list_expected_chunks(upload_dir, total_chunks)
+        if len(received) < total_chunks:
+            return {"status": "partial", "received": len(received), "total": total_chunks}
+        return await _forward_assembled_upload(moonraker, upload_dir, received, safe_name)
 
 
 @router.delete("/cancel/{upload_id}")
