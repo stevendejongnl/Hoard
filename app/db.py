@@ -1,9 +1,12 @@
 import json
+import sqlite3
 import time
 from collections.abc import Callable
 from typing import Any
 
 import aiosqlite
+
+from app.database_errors import DuplicateSpoolTagError
 
 
 async def _table_has_column(connection: aiosqlite.Connection, table: str, column: str) -> bool:
@@ -603,6 +606,12 @@ class Database:
                 return [dict(row) for row in await cursor.fetchall()]
 
     async def create_spool(self, data: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return await self._insert_spool(data)
+        except sqlite3.IntegrityError as exc:
+            raise DuplicateSpoolTagError from exc
+
+    async def _insert_spool(self, data: dict[str, Any]) -> dict[str, Any]:
         async with self.open_connection() as connection:
             connection.row_factory = aiosqlite.Row
             if data.get("active"):
@@ -629,6 +638,12 @@ class Database:
                 return dict(row) if row else None
 
     async def update_spool(self, spool_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
+        try:
+            return await self._write_spool(spool_id, data)
+        except sqlite3.IntegrityError as exc:
+            raise DuplicateSpoolTagError from exc
+
+    async def _write_spool(self, spool_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
             connection.row_factory = aiosqlite.Row
             if not data:
@@ -908,6 +923,25 @@ class Database:
                 row = await lookup_cursor.fetchone()
                 assert row is not None
                 return dict(row)
+
+    async def is_print_linked_to_project(self, project_id: int, job_id: str) -> bool:
+        async with self.open_connection() as connection:
+            cursor = await connection.execute(
+                "SELECT 1 FROM project_prints WHERE project_id = ? AND job_id = ?", (project_id, job_id)
+            )
+            return await cursor.fetchone() is not None
+
+    async def update_project_print_stats(
+        self, project_id: int, job_id: str, duration_s: float | None, filament_g: float | None, cost_total: float | None
+    ) -> None:
+        async with self.open_connection() as connection:
+            await connection.execute(
+                """UPDATE project_prints
+                   SET duration_s = ?, filament_g = ?, cost_total = ?
+                   WHERE project_id = ? AND job_id = ?""",
+                (duration_s, filament_g, cost_total, project_id, job_id),
+            )
+            await connection.commit()
 
     async def delete_project_print(self, project_id: int, job_id: str) -> bool:
         """Delete a print of the project; whether there was one."""

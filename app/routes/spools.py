@@ -1,4 +1,3 @@
-import sqlite3
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
@@ -6,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.background_tasks import run_in_background
+from app.database_errors import DuplicateSpoolTagError
 from app.db import Database as SqliteDatabase
 from app.recorder import recalculate_spool_prints
 from app.routes.dependencies import Cache, Database
@@ -65,7 +65,7 @@ async def find_spool_by_tag(tag_id: str, database: Database) -> dict[str, Any]:
 async def create_spool(body: SpoolCreate, database: Database, cache: Cache) -> dict[str, Any]:
     try:
         result = await database.create_spool(body.model_dump())
-    except sqlite3.IntegrityError as exc:
+    except DuplicateSpoolTagError as exc:
         raise HTTPException(409, "Another spool already has this tag") from exc
     await cache.invalidate("spools:list")
     return result
@@ -83,7 +83,7 @@ def _collect_spool_changes(body: SpoolUpdate) -> dict[str, Any]:
 async def _store_spool_changes(database: SqliteDatabase, spool_id: int, changes: dict[str, Any]) -> dict[str, Any]:
     try:
         result = await database.update_spool(spool_id, changes)
-    except sqlite3.IntegrityError as exc:
+    except DuplicateSpoolTagError as exc:
         raise HTTPException(409, "Another spool already has this tag") from exc
     if not result:
         raise HTTPException(404, "Spool not found")

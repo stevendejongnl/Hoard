@@ -404,23 +404,12 @@ async def _read_job_stats(moonraker: MoonrakerClient, influx: InfluxClient, job_
 
 
 async def _require_linked_print(database: SqliteDatabase, project_id: int, job_id: str) -> None:
-    async with database.open_connection() as connection:
-        cursor = await connection.execute(
-            "SELECT 1 FROM project_prints WHERE project_id = ? AND job_id = ?", (project_id, job_id)
-        )
-        if await cursor.fetchone() is None:
-            raise HTTPException(404, "Print not linked to this project")
+    if not await database.is_print_linked_to_project(project_id, job_id):
+        raise HTTPException(404, "Print not linked to this project")
 
 
 async def _store_print_stats(database: SqliteDatabase, project_id: int, job_id: str, stats: PrintStats) -> None:
-    async with database.open_connection() as connection:
-        await connection.execute(
-            """UPDATE project_prints
-               SET duration_s = ?, filament_g = ?, cost_total = ?
-               WHERE project_id = ? AND job_id = ?""",
-            (stats.duration_s, stats.filament_g, stats.cost_total, project_id, job_id),
-        )
-        await connection.commit()
+    await database.update_project_print_stats(project_id, job_id, stats.duration_s, stats.filament_g, stats.cost_total)
 
 
 @router.patch("/{project_id}/prints/{job_id}/refresh", status_code=200)
