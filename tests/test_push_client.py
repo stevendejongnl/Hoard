@@ -86,3 +86,17 @@ async def test_another_failure_keeps_the_subscription() -> None:
 
 def test_the_public_key_comes_from_the_settings() -> None:
     assert build_notifier(FakeDatabase([]), FakeSender()).vapid_public_key() == "public"
+
+
+async def test_a_connection_error_for_one_subscription_does_not_stop_the_others() -> None:
+    database = FakeDatabase([subscription("a"), subscription("b")])
+    sender = FakeSender({"https://push/a": ConnectionError("endpoint unreachable")})
+    await build_notifier(database, sender).notify("Print complete", "benchy done")
+    assert [call["subscription_info"]["endpoint"] for call in sender.sent] == ["https://push/a", "https://push/b"]
+    assert database.removed == []
+
+
+async def test_every_message_is_sent_with_a_timeout() -> None:
+    sender = FakeSender()
+    await build_notifier(FakeDatabase([subscription("a")]), sender).notify("Print complete", "benchy done")
+    assert sender.sent[0]["timeout"] > 0
