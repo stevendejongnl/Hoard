@@ -36,12 +36,28 @@ class DetectionMonitor:
             await self._sleep(interval)
 
     async def _round(self) -> float:
+        await self._judge()
+        await self._announce()
+        return await self._read_interval()
+
+    async def _judge(self) -> None:
         try:
             self._status = await self._watcher.check(self._read_printer_state())
-            await self._event_hub.broadcast("detection", {"state": self._status.state, "score": self._status.score})
-            return (await self._load_settings()).interval_seconds
         except Exception as exc:
             log.warning("Print failure watch error: %s", exc)
+            self._status = WatchStatus("unavailable")
+
+    async def _announce(self) -> None:
+        try:
+            await self._event_hub.broadcast("detection", {"state": self._status.state, "score": self._status.score})
+        except Exception as exc:
+            log.warning("Print failure watch broadcast error: %s", exc)
+
+    async def _read_interval(self) -> float:
+        try:
+            return (await self._load_settings()).interval_seconds
+        except Exception as exc:
+            log.warning("Print failure watch settings error: %s", exc)
             return FALLBACK_INTERVAL_SECONDS
 
     def faults(self) -> list[Fault]:

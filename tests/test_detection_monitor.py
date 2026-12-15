@@ -87,7 +87,10 @@ async def test_a_round_that_fails_does_not_stop_the_loop():
     with pytest.raises(StopTestError):
         await monitor.run()
     assert len(sleep.slept) == 2
-    assert hub.announced == [("detection", {"state": "idle", "score": None})]
+    assert hub.announced == [
+        ("detection", {"state": "unavailable", "score": None}),
+        ("detection", {"state": "idle", "score": None}),
+    ]
 
 
 async def test_there_is_no_fault_while_the_print_looks_fine():
