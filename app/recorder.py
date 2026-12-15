@@ -117,26 +117,31 @@ class PrintRecorder:
     async def finish_print(self, job: dict[str, Any]) -> None:
         """Take the filament off the spool, however the print ended, and record the cost of a completed one."""
         await self.note_print_start(job)  # a print whose start was missed gets the loaded spool
+        slicer_grams = await self._slicer_grams(job)
         try:
-            await self._charge_spool(job)
+            await self._charge_spool(job, slicer_grams)
         except Exception:
             log.exception("recorder: charging the spool failed for %s", job.get("job_id"))
         if job.get("status") == "completed":
-            await self.record_print(job)
+            await self.record_print(job, filament_grams=slicer_grams)
 
-    async def _charge_spool(self, job: dict[str, Any]) -> None:
+    async def _slicer_grams(self, job: dict[str, Any]) -> float | None:
+        """The one metadata request of a completed print; any other print has no slicer weight to ask for."""
+        if job.get("status") != "completed":
+            return None
+        return await self._filament_grams(job.get("filename", ""))
+
+    async def _charge_spool(self, job: dict[str, Any], slicer_grams: float | None) -> None:
         job_id = job.get("job_id", "")
         if not job_id:
             return
-        if await self.database.charge_print(job_id, await self._used_grams(job)):
+        if await self.database.charge_print(job_id, self._used_grams(job, slicer_grams)):
             await self._cache.invalidate("spools:list")
 
-    async def _used_grams(self, job: dict[str, Any]) -> float:
+    def _used_grams(self, job: dict[str, Any], slicer_grams: float | None) -> float:
         """The slicer's weight for a completed print, else the length the printer really fed."""
-        if job.get("status") == "completed":
-            grams = await self._filament_grams(job.get("filename", ""))
-            if grams:
-                return grams
+        if slicer_grams:
+            return slicer_grams
         return round(float(job.get("filament_used") or 0) * _MM_TO_GRAMS, 2)
 
     async def _spool_of(self, job_id: str) -> dict[str, Any] | None:
@@ -148,7 +153,9 @@ class PrintRecorder:
 
     # ── One print ─────────────────────────────────────────────────────────────
 
-    async def record_print(self, job: dict[str, Any], skip_settle: bool = False) -> None:
+    async def record_print(
+        self, job: dict[str, Any], skip_settle: bool = False, filament_grams: float | None = None
+    ) -> None:
         job_id: str = job.get("job_id", "")
         filename: str = job.get("filename", "")
         if not job_id or not filename:
@@ -159,15 +166,15 @@ class PrintRecorder:
             return
         self._recording.add(job_id)
         try:
-            await self._record_checked_print(job, skip_settle)
+            await self._record_checked_print(job, skip_settle, filament_grams)
         finally:
             self._recording.discard(job_id)
 
-    async def _record_checked_print(self, job: dict[str, Any], skip_settle: bool) -> None:
+    async def _record_checked_print(self, job: dict[str, Any], skip_settle: bool, filament_grams: float | None) -> None:
         job_id, filename = job["job_id"], job["filename"]
         await self._wait_for_sensors(filename, skip_settle)
         start_dt, end_dt = self._print_window(job)
-        costs = await self._calculate_costs(job_id, filename, start_dt, end_dt)
+        costs = await self._calculate_costs(job_id, filename, start_dt, end_dt, filament_grams)
 
         # The database first: its writes can be repeated, and the influx entry is what tells reconcile a print is done
         await self._store_in_database(job, costs)
@@ -223,9 +230,11 @@ class PrintRecorder:
             return await self._home_assistant.avg_price_hours(_RECENT_HOURS)
         return price
 
-    async def _calculate_costs(self, job_id: str, filename: str, start_dt: datetime, end_dt: datetime) -> PrintCosts:
+    async def _calculate_costs(
+        self, job_id: str, filename: str, start_dt: datetime, end_dt: datetime, known_grams: float | None
+    ) -> PrintCosts:
         duration_seconds = (end_dt - start_dt).total_seconds()
-        filament_grams = await self._filament_grams(filename)
+        filament_grams = known_grams if known_grams is not None else await self._filament_grams(filename)
         energy_kwh, average_watts = await self._energy_and_power(start_dt, end_dt, duration_seconds)
         average_price = await self._average_price(start_dt, end_dt)
         if energy_kwh is None:
@@ -378,7 +387,7 @@ class PrintRecorder:
         awaiting = await self.database.list_jobs_awaiting_charge()
         for job in jobs:
             if job.get("job_id") in awaiting and job.get("status") != "in_progress":
-                await self._charge_spool(job)
+                await self._charge_spool(job, await self._slicer_grams(job))
 
     async def _fetch_jobs(self, lookback: int) -> list[dict]:
         try:
