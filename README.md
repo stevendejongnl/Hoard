@@ -109,7 +109,7 @@ npm run dev                  # frontend, in frontend/
 | `npm run typecheck` and `npm run typecheck:tests` | TypeScript |
 | `npm run parity` | compares every screen with the design, pixel by pixel; see `frontend/parity/README.md` |
 
-Code is written test first, with a failing test committed before the code that makes it pass, and with the rules that the lint enforces: dependencies are injected (the database, the cache and the clients of Moonraker, InfluxDB and Home Assistant are built once in `app/services.py`), names are whole words, functions are short and flat, and a function returns what its name says.
+Code is written test first, with a failing test committed before the code that makes it pass, and with the rules that the lint enforces: dependencies are injected (the settings, the database, the cache and the clients of Moonraker, InfluxDB and Home Assistant are built once in `create_app` and `app/services.py`), names are whole words, functions are short and flat, and a function returns what its name says.
 
 Releases are automatic: commits to `main` follow [Conventional Commits](https://www.conventionalcommits.org/), semantic-release makes the version, the image is built and the deployment restarts.
 
