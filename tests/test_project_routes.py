@@ -245,3 +245,28 @@ async def test_patching_a_project_without_fields_is_a_422(client: AsyncClient):
     project_id = await create_project(client)
     response = await client.patch(f"/api/projects/{project_id}", json={})
     assert (response.status_code, response.json()["detail"]) == (422, "No fields to update")
+
+
+async def test_deleting_a_link_of_another_project_is_a_404_and_keeps_the_link(client: AsyncClient):
+    first = await create_project(client)
+    second = await create_project(client)
+    link = (await client.post(f"/api/projects/{second}/links", json={"url": "http://127.0.0.1:1/x"})).json()
+    response = await client.delete(f"/api/projects/{first}/links/{link['id']}")
+    assert response.status_code == 404
+    assert [stored["id"] for stored in (await db.get_project(second))["links"]] == [link["id"]]
+
+
+async def test_deleting_an_unknown_link_or_from_an_unknown_project_is_a_404(client: AsyncClient):
+    project_id = await create_project(client)
+    assert (await client.delete(f"/api/projects/{project_id}/links/99")).status_code == 404
+    assert (await client.delete("/api/projects/99/links/1")).status_code == 404
+
+
+async def test_unlinking_a_print_that_is_not_linked_is_a_404(client: AsyncClient, monkeypatch):
+    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux())
+    first = await create_project(client)
+    second = await create_project(client)
+    await client.post(f"/api/projects/{second}/prints", json={"job_id": "a"})
+    assert (await client.delete(f"/api/projects/{first}/prints/a")).status_code == 404
+    assert (await client.delete(f"/api/projects/{second}/prints/unknown")).status_code == 404
+    assert (await client.delete(f"/api/projects/{second}/prints/a")).status_code == 204
