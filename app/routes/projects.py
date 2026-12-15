@@ -328,10 +328,11 @@ async def enrich_existing_links(database: SqliteDatabase | None = None, cache: M
 
 @router.delete("/{project_id}/links/{link_id}", status_code=204)
 async def delete_link(project_id: int, link_id: int, database: Database, cache: Cache) -> None:
-    project = await database.get_project(project_id)
-    if project and project.get("cover_link_id") == link_id:
+    project = await _require_project(database, project_id)
+    if not await database.delete_project_link(project_id, link_id):
+        raise HTTPException(404, "Link not found")
+    if project.get("cover_link_id") == link_id:
         await database.set_project_cover(project_id, None, None)
-    await database.delete_project_link(link_id)
     await _invalidate_project(cache, project_id)
 
 
@@ -428,7 +429,8 @@ async def refresh_print_stats(
 
 @router.delete("/{project_id}/prints/{job_id}", status_code=204)
 async def unlink_print(project_id: int, job_id: str, database: Database, cache: Cache) -> None:
-    await database.delete_project_print(project_id, job_id)
+    if not await database.delete_project_print(project_id, job_id):
+        raise HTTPException(404, "Print not found")
     await _invalidate_project(cache, project_id, f"print:{job_id}")
 
 

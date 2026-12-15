@@ -850,10 +850,14 @@ class Database:
                 assert row is not None
                 return dict(row)
 
-    async def delete_project_link(self, link_id: int) -> None:
+    async def delete_project_link(self, project_id: int, link_id: int) -> bool:
+        """Delete a link of the project; whether there was one."""
         async with self.open_connection() as connection:
-            await connection.execute("DELETE FROM project_links WHERE id = ?", (link_id,))
+            cursor = await connection.execute(
+                "DELETE FROM project_links WHERE id = ? AND project_id = ?", (link_id, project_id)
+            )
             await connection.commit()
+            return cursor.rowcount > 0
 
     async def list_unenriched_links(self) -> list[dict[str, Any]]:
         """Return all project links that have no enrichment metadata yet."""
@@ -905,13 +909,15 @@ class Database:
                 assert row is not None
                 return dict(row)
 
-    async def delete_project_print(self, project_id: int, job_id: str) -> None:
+    async def delete_project_print(self, project_id: int, job_id: str) -> bool:
+        """Delete a print of the project; whether there was one."""
         async with self.open_connection() as connection:
-            await connection.execute(
+            cursor = await connection.execute(
                 "DELETE FROM project_prints WHERE project_id = ? AND job_id = ?",
                 (project_id, job_id),
             )
             await connection.commit()
+            return cursor.rowcount > 0
 
     async def refresh_project_prints_stats(
         self, job_id: str, duration_s: float | None, filament_g: float | None, cost_total: float | None
