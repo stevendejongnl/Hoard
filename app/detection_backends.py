@@ -25,15 +25,34 @@ def sends_frames_away(app_settings: Any) -> bool:
     return app_settings.detector_backend in FRAME_SENDING_BACKENDS
 
 
-def build_detector(app_settings: Any, http_client_factory: Callable[[], Any]) -> Detector | None:
-    if not is_detection_configured(app_settings):
-        return None
-    obico = ObicoDetector(app_settings.detector_url, app_settings.detector_token, http_client_factory)
-    vision = VisionDetector(
+def build_obico(app_settings: Any, http_client_factory: Callable[[], Any]) -> ObicoDetector:
+    return ObicoDetector(app_settings.detector_url, app_settings.detector_token, http_client_factory)
+
+
+def build_vision(app_settings: Any, http_client_factory: Callable[[], Any]) -> VisionDetector:
+    return VisionDetector(
         app_settings.vision_api_key, app_settings.vision_model, app_settings.vision_base_url, http_client_factory
     )
-    if app_settings.detector_backend == "vision":
-        return vision
-    if app_settings.detector_backend == "chained":
-        return ChainedDetector(obico, vision, app_settings.chained_low, app_settings.chained_high)
-    return obico
+
+
+def build_chained(app_settings: Any, http_client_factory: Callable[[], Any]) -> ChainedDetector:
+    return ChainedDetector(
+        build_obico(app_settings, http_client_factory),
+        build_vision(app_settings, http_client_factory),
+        app_settings.chained_low,
+        app_settings.chained_high,
+    )
+
+
+DETECTOR_BUILDERS: dict[str, Callable[[Any, Callable[[], Any]], Detector]] = {
+    "obico": build_obico,
+    "vision": build_vision,
+    "chained": build_chained,
+}
+
+
+def build_detector(app_settings: Any, http_client_factory: Callable[[], Any]) -> Detector | None:
+    """Only the detectors the chosen backend uses are built."""
+    if not is_detection_configured(app_settings):
+        return None
+    return DETECTOR_BUILDERS[app_settings.detector_backend](app_settings, http_client_factory)
