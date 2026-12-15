@@ -30,8 +30,8 @@ async def test_a_switch_that_is_off_or_unknown_is_not_on():
         assert activity.switch_on is False
 
 
-async def test_a_printer_that_does_not_answer_has_no_heater_readings_and_is_not_busy():
+async def test_a_printer_that_does_not_answer_has_unknown_heaters():
     activity = await read_printer_activity(
         FakeKlipper(ConnectionError("off")), lambda: {"state": "standby"}, lambda: {"switch": "on"}
     )
-    assert activity == PrinterActivity("standby", [], True)
+    assert activity == PrinterActivity("standby", [], True, heaters_known=False)

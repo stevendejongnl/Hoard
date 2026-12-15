@@ -165,3 +165,13 @@ async def test_a_failed_power_off_is_tried_again_at_the_next_check_and_not_after
     clock.advance(10)
     await auto_power_off.check()
     assert printer.power_offs == 2
+
+
+async def test_a_printer_with_unknown_heaters_is_not_switched_off():
+    printer = FakePrinter(PrinterActivity("standby", [], True, heaters_known=False))
+    clock = FakeClock()
+    auto_power_off = make_auto_power_off(printer, clock)
+    await auto_power_off.check()
+    clock.advance(24 * 3600)
+    await auto_power_off.check()
+    assert printer.power_offs == 0
