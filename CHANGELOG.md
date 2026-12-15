@@ -1,3 +1,18 @@
+## [1.80.0](https://github.com/stevendejongnl/Hoard/compare/v1.79.0...v1.80.0) (2026-12-15)
+
+### Features
+
+* **enrichment:** follow at most three redirects and read at most one megabyte ([78d375c](https://github.com/stevendejongnl/Hoard/commit/78d375cea91b976cc776dc1b7e45cb2d616f3551))
+* **moonraker:** convert a client-chosen file name to a path inside its root ([4db1412](https://github.com/stevendejongnl/Hoard/commit/4db1412d6be19a29faf5063325ba040904160a59))
+* **projects:** an empty or null value clears the notes ([990166a](https://github.com/stevendejongnl/Hoard/commit/990166aabd2c262ee7c0f863d3b3b6c894d61498))
+* **upload:** configurable upload limit and part size, streamed assembly, and a reaper for abandoned uploads ([f33a669](https://github.com/stevendejongnl/Hoard/commit/f33a66956796601d01f93dfa91f9f5964c51e4c1))
+* **upload:** send a file bigger than one part in parts, with progress on the upload button ([5da449a](https://github.com/stevendejongnl/Hoard/commit/5da449aed354268a6aaccd631ea6cd1c13b3bf24))
+
+### Documentation
+
+* **readme:** upload parts and limits, link preview limits, converted file names, empty notes ([2b0ed39](https://github.com/stevendejongnl/Hoard/commit/2b0ed398aa9a23c751e4fea15ee061a33216dcbf))
+* **screenshots:** take every screenshot again from the sample data ([2ffb34b](https://github.com/stevendejongnl/Hoard/commit/2ffb34ba4fe3c8cf8069a64b6c5b0b94757e86bf))
+
 ## [1.79.0](https://github.com/stevendejongnl/Hoard/compare/v1.78.0...v1.79.0) (2026-12-15)
 
 ### Features
