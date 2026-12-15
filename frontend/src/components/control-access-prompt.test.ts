@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import './control-access-prompt'
 import type { ControlAccessPrompt } from './control-access-prompt'
+import { HttpError } from '../api'
 import type { ControlAccessSnapshot } from '../types'
 
 const NOW = 1_000_000
@@ -175,5 +176,28 @@ describe('when the state cannot be read', () => {
     document.body.appendChild(prompt)
     await settle(prompt)
     expect(prompt.querySelector('.control-access-dialog')).toBeNull()
+  })
+})
+
+describe('the request of an assistant, when the printer cannot be reached', () => {
+  it('says why the answer did not go through', async () => {
+    const { prompt } = await mount(ASKING)
+    prompt.allow = async () => {
+      throw new HttpError(502, 'Bad Gateway', 'The server did not answer')
+    }
+    press(prompt, 'Allow for 30 minutes')
+    await settle(prompt)
+    expect(prompt.querySelector('[role="alert"]')?.textContent).toContain('The server did not answer')
+  })
+
+  it('keeps showing the request when one refresh fails', async () => {
+    const { prompt } = await mount(ASKING)
+    prompt.deny = async () => undefined
+    prompt.loadAccess = async () => {
+      throw new Error('offline')
+    }
+    press(prompt, 'Deny')
+    await settle(prompt)
+    expect(prompt.querySelector('.control-access-dialog')).not.toBeNull()
   })
 })
