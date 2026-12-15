@@ -39,7 +39,7 @@ async def test_a_stream_is_relayed_as_whole_frames(client: AsyncClient, provider
     override_provider(provider_overrides, provide_printer_client_factory, camera_client_factory({"/stream": stream}))
     response = await client.get("/api/webcams/0/stream")
     assert response.headers["content-type"] == RELAY_CONTENT_TYPE
-    assert format_part(FRAME) in response.content
+    assert response.content == format_part(FRAME)
 
 
 class RecordingFrameRates:
@@ -102,3 +102,14 @@ async def test_a_snapshot_that_the_camera_refuses_is_a_502_and_not_an_image(clie
     response = await client.get("/api/webcams/0/snapshot")
     assert response.status_code == 502
     assert b"broken" not in response.content
+
+
+async def test_a_stream_that_has_ended_closes_its_client(client: AsyncClient, provider_overrides):
+    install_fakes(provider_overrides, moonraker=moonraker_with_camera())
+    created: list[httpx.AsyncClient] = []
+    part = b"--cam\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%b\r\n" % (len(FRAME), FRAME)
+    served = recording_client_factory(lambda request: httpx.Response(200, content=part), created)
+    override_provider(provider_overrides, provide_printer_client_factory, served)
+    response = await client.get("/api/webcams/0/stream")
+    assert response.content == format_part(FRAME)
+    assert [camera.is_closed for camera in created] == [True]
