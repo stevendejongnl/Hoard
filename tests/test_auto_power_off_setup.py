@@ -10,9 +10,10 @@ from app.auto_power_off_setup import build_auto_power_off
 from app.config import Settings
 from app.db import Database
 from tests.route_fakes import FakePrinterPower, recording_client_factory
+from tests.settings_fakes import isolated_settings
 
-PRINTER_ONLY = Settings(ha_power_switch="switch.plug", ha_switches="", ha_url="http://ha.test", ha_token="t")
-PRINTER_ON_A_PI = Settings(
+PRINTER_ONLY = isolated_settings(ha_power_switch="switch.plug", ha_switches="", ha_url="http://ha.test", ha_token="t")
+PRINTER_ON_A_PI = isolated_settings(
     ha_power_switch="switch.plug",
     ha_switches='[{"label": "Pi", "entity": "switch.pi"}, {"label": "Printer power", "printer": true, "requires": "Pi"}]',
     ha_url="http://ha.test",

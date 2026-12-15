@@ -12,6 +12,13 @@ from tests.route_fakes import FakePrinterPower, ProviderOverrides, override_prov
 from tests.settings_fakes import isolated_settings
 
 
+@pytest.fixture(scope="session", autouse=True)
+def isolated_shared_app(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """The app is built on import from the env file of the developer: give it isolated settings before any test."""
+    database_path = str(tmp_path_factory.mktemp("shared_app") / "shared.db")
+    install_services(app, Database(database_path), isolated_settings(database_path=database_path))
+
+
 @pytest.fixture
 def provider_overrides():
     """The overrides on the app of one test: they are taken away when the test ends."""
