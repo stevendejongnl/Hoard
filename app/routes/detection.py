@@ -6,11 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app.config import settings
 from app.detection_backends import is_detection_configured, sends_frames_away
 from app.detection_dataset import build_dataset_archive
 from app.detection_settings import InvalidDetectionSettingsError, build_detection_settings
-from app.routes.dependencies import Database, UploadsDirectory
+from app.routes.dependencies import AppSettings, Database, UploadsDirectory
 from app.server_sent_events import SSEHub, hub
 from app.threshold_tuning import suggest_threshold
 
@@ -52,7 +51,7 @@ def _show_alert(alert: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("")
-async def get_detection(database: Database, event_hub: EventHub) -> dict[str, Any]:
+async def get_detection(database: Database, event_hub: EventHub, settings: AppSettings) -> dict[str, Any]:
     configured = is_detection_configured(settings)
     announced = event_hub.last_value("detection")
     current = await _read_settings(database)
