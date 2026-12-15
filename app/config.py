@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     static_dir: str = "static"
     # Empty means a folder next to the database: that folder is on the persistent volume of a deployment.
     uploads_dir: str = ""
+    # The most that one upload may be, in megabytes; 0 is no limit. The cluster needs none: the only limit on the way
+    # in is the 100 MB of a single request on the Cloudflare free plan, which is why a big file is sent in parts.
+    max_upload_megabytes: int = Field(default=0, ge=0)
+    # The size of one part of a big upload, from 1 to 90 megabytes. Keep it under the request limit of the proxy in front.
+    upload_chunk_megabytes: int = Field(default=50, ge=1, le=90)
     redis_url: str = "redis://localhost:6379"
     vapid_public_key: str = ""
     vapid_private_key: str = Field(default="", repr=False)

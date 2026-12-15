@@ -4,6 +4,7 @@ Each provider returns the real collaborator. A test replaces a provider in `app.
 hand-written fake, so a route never reaches for a module-level singleton itself.
 """
 
+import tempfile
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from functools import partial
@@ -30,6 +31,9 @@ from app.power_sequence_setup import power_sequence
 from app.printer_power import PrinterPower, printer_power
 from app.push_client import PushNotifier, push_notifier
 from app.routes.thumbnail_cache import ThumbnailCache, thumbnail_cache
+from app.upload_limits import UploadLimits
+
+CHUNK_DIRECTORY = Path(tempfile.gettempdir()) / "printer_chunks"
 
 
 def provide_settings() -> Settings:
@@ -94,6 +98,14 @@ def provide_uploads_directory() -> Path:
     return Path(settings.uploads_dir)
 
 
+def provide_chunk_directory() -> Path:
+    return CHUNK_DIRECTORY
+
+
+def provide_upload_limits(app_settings: Settings = Depends(provide_settings)) -> UploadLimits:
+    return UploadLimits.from_settings(app_settings)
+
+
 def provide_photos_directory() -> Path:
     return Path(settings.database_path).parent / "photos"
 
@@ -131,3 +143,5 @@ HttpClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_
 PrinterClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_printer_client_factory)]
 UploadsDirectory = Annotated[Path, Depends(provide_uploads_directory)]
 PhotosDirectory = Annotated[Path, Depends(provide_photos_directory)]
+ChunkDirectory = Annotated[Path, Depends(provide_chunk_directory)]
+ChunkLimits = Annotated[UploadLimits, Depends(provide_upload_limits)]

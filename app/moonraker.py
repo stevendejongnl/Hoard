@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import quote
 
 import httpx
@@ -89,7 +89,8 @@ class MoonrakerClient:
             r.raise_for_status()
             return unwrap_result(r)
 
-    async def upload_file(self, filename: str, content: bytes) -> Any:
+    async def upload_file(self, filename: str, content: bytes | BinaryIO) -> Any:
+        """Send a file to the printer; an open file is streamed, not read into memory first."""
         async with self._http_client_factory() as client:
             r = await client.post(
                 f"{self._settings.moonraker_url}/server/files/upload",

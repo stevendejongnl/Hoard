@@ -2,6 +2,7 @@ import asyncio
 import logging
 import mimetypes
 import os
+import time
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import auto_power_off, cache, home_assistant, push_client, recorder, server_sent_events, system_faults
 from app.auto_power_off_setup import auto_power_off as auto_power_off_runner
+from app.chunk_reaper import run_chunk_reaper
 from app.config import settings
 from app.control_access import control_access
 from app.db import Database, default_database
@@ -54,6 +56,7 @@ from app.routes import (
 from app.routes import (
     control_access as control_access_routes,
 )
+from app.routes.dependencies import AppSettings, provide_chunk_directory
 from app.routes.projects import enrich_existing_links
 from app.server_sent_events import hub
 from app.validation_errors import refuse_empty_file_name, refuse_invalid_request
@@ -110,6 +113,7 @@ def _start_background_tasks(database: Database) -> list[asyncio.Task]:
             asyncio.create_task(recorder.periodic_reconcile()),
             asyncio.create_task(_run_logged("link enrichment", enrich_existing_links(database))),
             asyncio.create_task(_price_recorder_loop()),
+            asyncio.create_task(run_chunk_reaper(provide_chunk_directory(), time.time)),
         ]
     )
     return cancellable_tasks
@@ -223,8 +227,8 @@ def _create_client_reader(app_settings: Any) -> Callable[[], dict[str, McpClient
     return read_registered_clients
 
 
-async def version():
-    return {"version": _APP_VERSION}
+async def version(app_settings: AppSettings):
+    return {"version": _APP_VERSION, "upload_chunk_megabytes": app_settings.upload_chunk_megabytes}
 
 
 async def _event_stream(request: Request, event_hub: Any = hub, ping_seconds: float = 15.0):
