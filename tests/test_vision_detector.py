@@ -132,3 +132,10 @@ async def test_a_reason_that_contains_braces_does_not_break_the_answer():
     reply = answer('{"failure_probability": 0.8, "reason": "stray {loop} here"}')
     [detection] = await make_detector(FakeHttpClient(reply)).detect(SNAPSHOT_URL)
     assert detection.score == 0.8
+
+
+@pytest.mark.parametrize("given", ["NaN", "Infinity", "-Infinity"])
+async def test_a_probability_that_is_not_finite_means_the_detector_is_unavailable(given: str):
+    reply = answer('{"failure_probability": ' + given + "}")
+    with pytest.raises(DetectorUnavailableError):
+        await make_detector(FakeHttpClient(reply)).detect(SNAPSHOT_URL)
