@@ -49,3 +49,21 @@ async def test_the_real_app_answers_mcp_only_to_a_client_that_is_registered(tmp_
     names = {tool["name"] for tool in accepted.json()["result"]["tools"]}
     assert "list_history" in names
     assert "pause_print" not in names
+
+
+TOOLS_THAT_CHANGE_THINGS_WITHOUT_APPROVAL = {
+    "add_file", "add_link", "assign_spool", "cancel_auto_power_off", "cancel_print", "cancel_upload",
+    "change_settings", "clear_project_cover", "clear_thumbnail_cache", "create_project", "create_spool",
+    "delete_file", "delete_link", "delete_photo", "delete_project", "delete_spool", "emergency_stop",
+    "firmware_restart", "import_printer_file", "link_print", "pause_print", "postpone_auto_power_off",
+    "power_on", "recalculate_cost", "refresh_print_stats", "restart_klipper", "restore_costs", "resume_print",
+    "set_hidden_rows", "set_project_cover", "set_verdicts", "start_printer_power", "stop_power_sequence",
+    "subscribe", "switch_on", "unlink_print", "unsubscribe", "update_print", "update_project", "update_spool",
+}  # fmt: skip
+
+
+def test_every_tool_that_changes_something_without_approval_is_classified_on_purpose() -> None:
+    unapproved = {
+        tool.name for tool in build_tool_definitions(app.openapi()) if tool.method != "GET" and not tool.needs_approval
+    }
+    assert unapproved == TOOLS_THAT_CHANGE_THINGS_WITHOUT_APPROVAL
