@@ -29,7 +29,7 @@ def _makerworld_print_settings(data: dict[str, Any]) -> dict[str, Any]:
     compatibility = extension.get("modelInfo", {}).get("compatibility", {}) or {}
     settings: dict[str, Any] = {}
     if project_settings.get("layerHeight"):
-        settings["layer_height"] = project_settings["layerHeight"] + "mm"
+        settings["layer_height"] = str(project_settings["layerHeight"]) + "mm"
     if project_settings.get("wallLoops"):
         settings["walls"] = project_settings["wallLoops"]
     if project_settings.get("sparseInfillDensity"):
@@ -45,7 +45,7 @@ async def _fetch_makerworld(url: str, client_factory: ClientFactory = httpx.Asyn
     """MakerWorld: uses public JSON API — returns title, cover, and print settings."""
     match = re.search(r"makerworld\.com/[^/]+/models/(\d+)", url)
     if not match:
-        return {}
+        return dict(_EMPTY_ENRICHMENT)
     async with client_factory(timeout=10) as client:
         response = await client.get(f"https://makerworld.com/api/v1/design-service/design/{match.group(1)}")
         response.raise_for_status()
@@ -78,7 +78,7 @@ async def _fetch_printables(url: str, client_factory: ClientFactory = httpx.Asyn
     """Printables: uses public GraphQL API — returns title, cover, and available print settings."""
     match = re.search(r"printables\.com/(?:model|[^/?#]+/models)/(\d+)", url)
     if not match:
-        return {}
+        return dict(_EMPTY_ENRICHMENT)
     query = f"""{{ print(id: {match.group(1)}) {{
         name summary image {{ filePath }}
         materials {{ name }} layerHeights nozzleDiameters printDuration weight numPieces
@@ -182,5 +182,5 @@ async def fetch_og(url: str, client_factory: ClientFactory = httpx.AsyncClient) 
             return await _fetch_printables(url, client_factory)
         return await _fetch_open_graph(url, client_factory)
     except Exception as exc:
-        log.debug("enrichment fetch failed for %s: %s", url, exc)
+        log.warning("enrichment fetch failed for %s: %s", url, exc)
         return dict(_EMPTY_ENRICHMENT)
