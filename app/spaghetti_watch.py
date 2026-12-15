@@ -28,9 +28,6 @@ class FailureWindow:
     def scores(self) -> list[float]:
         return list(self._scores)
 
-    def clear(self) -> None:
-        self._scores.clear()
-
     def is_failing(self) -> bool:
         failed_frames = [score for score in self._scores if score >= self._threshold]
         return len(failed_frames) >= self._required

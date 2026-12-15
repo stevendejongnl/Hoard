@@ -32,10 +32,3 @@ def test_old_frames_drop_out_of_the_window():
     window = FailureWindow(size=3, required=2, threshold=0.5)
     fill(window, [0.9, 0.9, 0.1, 0.1])
     assert not window.is_failing()
-
-
-def test_clear_forgets_the_frames_of_an_earlier_print():
-    window = FailureWindow(size=3, required=2, threshold=0.5)
-    fill(window, [0.9, 0.9])
-    window.clear()
-    assert not window.is_failing()
