@@ -1,5 +1,4 @@
 import httpx
-import pytest
 
 from app.moonraker import MoonrakerClient
 
@@ -30,11 +29,10 @@ async def test_a_sub_folder_keeps_its_slash() -> None:
     assert requested[0].url.raw_path == b"/server/files/gcodes/folder/part.gcode"
 
 
-async def test_a_file_name_that_climbs_out_of_the_gcodes_folder_is_refused() -> None:
+async def test_a_file_name_that_climbs_out_of_the_gcodes_folder_is_converted_to_stay_inside() -> None:
     requested: list[httpx.Request] = []
-    with pytest.raises(ValueError):
-        await recording_client(requested).download_file("../../etc/x")
-    assert requested == []
+    await recording_client(requested).download_file("../../etc/x")
+    assert requested[0].url.raw_path == b"/server/files/gcodes/etc/x"
 
 
 async def test_a_log_name_is_encoded_and_cannot_climb() -> None:
@@ -42,5 +40,5 @@ async def test_a_log_name_is_encoded_and_cannot_climb() -> None:
     client = recording_client(requested)
     await client.download_log("klippy#1")
     assert requested[0].url.raw_path == b"/server/files/logs/klippy%231.log"
-    with pytest.raises(ValueError):
-        await client.download_log("../x")
+    await client.download_log("../x")
+    assert requested[1].url.raw_path == b"/server/files/logs/x.log"

@@ -27,13 +27,16 @@ async def test_a_file_is_downloaded_from_its_encoded_url_under_the_gcodes_root()
     assert str(requested[0].url) == "http://printer/server/files/gcodes/sub%20folder/a%20b.gcode"
 
 
-async def test_a_file_name_that_leaves_the_root_is_refused_before_a_request_is_sent() -> None:
+async def test_a_file_name_that_leaves_the_root_is_converted_before_the_request_is_sent() -> None:
+    requested: list[httpx.Request] = []
+
     def answer(request: httpx.Request) -> httpx.Response:
-        raise AssertionError("no request may be sent")
+        requested.append(request)
+        return httpx.Response(200, content=b"x")
 
     client = build_client(httpx.MockTransport(answer))
-    with pytest.raises(ValueError, match="leaves the gcodes folder"):
-        await client.download_file("../secret.cfg")
+    await client.download_file("../secret.cfg")
+    assert str(requested[0].url) == "http://printer/server/files/gcodes/secret.cfg"
 
 
 async def test_a_failing_download_raises_the_status_error() -> None:
