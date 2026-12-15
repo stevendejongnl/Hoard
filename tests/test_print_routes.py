@@ -60,7 +60,8 @@ async def test_the_detail_of_a_print_joins_the_printer_the_costs_the_spool_and_t
     await db.link_print_spool("a", spool["id"], 3.0)
     project = await db.create_project("Bracket")
     await db.add_project_print(project["id"], None, "a", None, None, None)
-    influx = FakeInflux([influx_row("other.gcode", 0, 8.0), influx_row("part.gcode", -5, 1.2)])
+    influx = FakeInflux([influx_row("other.gcode", 0, 8.0)])
+    influx.by_end_time[("part.gcode", END_TIME)] = influx_row("part.gcode", -5, 1.2)
     install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=influx)
     body = (await client.get("/api/prints/a")).json()
     assert body["job_id"] == "a"
@@ -82,10 +83,20 @@ async def test_the_detail_of_a_print_joins_the_printer_the_costs_the_spool_and_t
     }
     assert body["project"] == {"id": project["id"], "name": "Bracket"}
     assert (body["photos"], body["notes"], body["settings"]) == ([], None, None)
-    assert influx.limits == [20]
+    assert influx.limits == []
 
 
-async def test_a_cost_more_than_five_minutes_from_the_end_is_not_used(client: AsyncClient, monkeypatch):
+async def test_the_cost_of_an_old_print_is_found_by_its_end_time_not_among_the_newest_rows(
+    client: AsyncClient, monkeypatch
+):
+    newest = [influx_row(f"new{number}.gcode", 0, 1.0) for number in range(25)]
+    influx = FakeInflux(newest)
+    influx.by_end_time[("part.gcode", END_TIME)] = influx_row("part.gcode", 0, 3.3)
+    install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=influx)
+    assert (await client.get("/api/prints/a")).json()["cost_total"] == 3.3
+
+
+async def test_a_print_without_a_point_at_its_end_time_has_no_cost(client: AsyncClient, monkeypatch):
     install_fakes(monkeypatch, moonraker=moonraker_with_job(), influx=FakeInflux([influx_row("part.gcode", 6, 1.2)]))
     body = (await client.get("/api/prints/a")).json()
     assert (body["cost_total"], body["avg_watts"]) == (None, None)
