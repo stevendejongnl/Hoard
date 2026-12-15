@@ -8,8 +8,6 @@ from typing import Any, Concatenate, cast
 from influxdb_client import InfluxDBClient, WritePrecision
 from influxdb_client.client.write_api import SYNCHRONOUS
 
-from app.config import settings
-
 log = logging.getLogger(__name__)
 
 
@@ -54,7 +52,7 @@ def _row_from_record(record: Any) -> dict[str, Any]:
 
 
 class InfluxClient:
-    def __init__(self, app_settings: Any = settings, connection: Any = None) -> None:
+    def __init__(self, app_settings: Any, connection: Any = None) -> None:
         self._client = connection or InfluxDBClient(
             url=app_settings.influxdb_url,
             token=app_settings.influxdb_token,

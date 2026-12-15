@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import Any
 
 from app import recorder
+from tests.settings_fakes import isolated_settings
 from tests.test_recorder import END, FakeDatabase, FakeMoonraker, Journal, World, build_recorder, completed_job
 
 
@@ -70,7 +70,7 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient(requested),
         epoch_seconds=lambda: 1234.9,
-        app_settings=SimpleNamespace(database_path=str(tmp_path / "hoard.db")),
+        app_settings=isolated_settings(database_path=str(tmp_path / "hoard.db")),
     )
     await target.take_webcam_snapshot("job1")
     return journal, requested
@@ -134,7 +134,7 @@ async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient([]),
         epoch_seconds=lambda: 1234.9,
-        app_settings=SimpleNamespace(database_path=str(tmp_path / "data" / "hoard.db")),
+        app_settings=isolated_settings(database_path=str(tmp_path / "data" / "hoard.db")),
     )
     await target.take_webcam_snapshot("../../escaped")
     assert journal.named("db.add_print_photo") == []

@@ -1,11 +1,11 @@
 """Builds the power sequence from the settings of the app: the switches in Home Assistant and the printer's host."""
 
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import httpx
 
-from app.config import settings
 from app.power_sequence import PowerSequence
 from app.switches import SwitchDefinition, configured_switches
 
@@ -16,8 +16,8 @@ class HomeAssistantSwitches:
     def __init__(
         self,
         reader: Any,
+        app_settings: Any,
         http_client_factory: Callable[..., httpx.AsyncClient] = httpx.AsyncClient,
-        app_settings: Any = settings,
     ) -> None:
         self._reader = reader
         self._http_client_factory = http_client_factory
@@ -46,10 +46,10 @@ class HomeAssistantSwitches:
             response.raise_for_status()
 
 
-def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any) -> PowerSequence:
+def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any, app_settings: Any) -> PowerSequence:
     return PowerSequence(
-        configured_switches,
-        switches=HomeAssistantSwitches(reader),
+        partial(configured_switches, app_settings),
+        switches=HomeAssistantSwitches(reader, app_settings),
         klipper=klipper,
         printer_power=power,
         read_print_state=lambda: event_hub.last_value("printer_state").get("state", "standby"),

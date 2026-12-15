@@ -1,6 +1,7 @@
 import httpx
 
 from app.moonraker import MoonrakerClient
+from tests.settings_fakes import isolated_settings
 
 
 def recording_client(requested: list[httpx.Request]) -> MoonrakerClient:
@@ -8,7 +9,9 @@ def recording_client(requested: list[httpx.Request]) -> MoonrakerClient:
         requested.append(request)
         return httpx.Response(200, content=b"data")
 
-    return MoonrakerClient(http_client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    return MoonrakerClient(
+        isolated_settings(), http_client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    )
 
 
 async def test_a_hash_in_a_file_name_stays_in_the_path() -> None:

@@ -5,6 +5,7 @@ from httpx import AsyncClient
 from app.file_names import EmptyFileNameError, convert_file_name
 from app.moonraker import MoonrakerClient
 from tests.route_fakes import install_fakes
+from tests.settings_fakes import isolated_settings
 
 
 @pytest.mark.parametrize(
@@ -44,7 +45,9 @@ def recording_client(requested: list[httpx.Request]) -> MoonrakerClient:
         requested.append(request)
         return httpx.Response(200, content=b"data")
 
-    return MoonrakerClient(http_client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    return MoonrakerClient(
+        isolated_settings(), http_client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    )
 
 
 async def test_a_download_of_a_climbing_name_asks_for_the_converted_path() -> None:

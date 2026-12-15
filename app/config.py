@@ -72,6 +72,3 @@ class Settings(BaseSettings):
         if not self.uploads_dir:
             self.uploads_dir = str(Path(self.database_path).parent / "uploads")
         return self
-
-
-settings = Settings()

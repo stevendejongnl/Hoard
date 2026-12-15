@@ -3,22 +3,25 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 import httpx
 import websockets
 
-from app.config import Settings, settings
+from app.config import Settings
 
 log = logging.getLogger(__name__)
 
+HistoryReader = Callable[[str, datetime, datetime], Awaitable[list[dict[str, Any]]]]
 
-def _headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {settings.ha_token}"}
+
+def _headers(app_settings: Settings) -> dict[str, str]:
+    return {"Authorization": f"Bearer {app_settings.ha_token}"}
 
 
 async def get_printer_switch_state(
-    create_client: Callable[..., Any] = httpx.AsyncClient, app_settings: Settings = settings
+    app_settings: Settings, create_client: Callable[..., Any] = httpx.AsyncClient
 ) -> str:
     """The state of the printer's power switch: "on" or "off"."""
     async with create_client() as client:
@@ -31,33 +34,31 @@ async def get_printer_switch_state(
         return response.json()["state"]
 
 
-async def get_state(entity_id: str, http_client_factory: Callable[[], Any] = httpx.AsyncClient) -> dict[str, Any]:
+async def get_state(
+    entity_id: str, app_settings: Settings, http_client_factory: Callable[[], Any] = httpx.AsyncClient
+) -> dict[str, Any]:
     async with http_client_factory() as client:
         r = await client.get(
-            f"{settings.ha_url}/api/states/{entity_id}",
-            headers=_headers(),
+            f"{app_settings.ha_url}/api/states/{entity_id}",
+            headers=_headers(app_settings),
             timeout=10,
         )
         r.raise_for_status()
         return r.json()
 
 
-def energy_sensor_ids(app_settings: Settings = settings) -> list[str]:
+def energy_sensor_ids(app_settings: Settings) -> list[str]:
     """The configured energy sensors, oldest first."""
     return [name.strip() for name in app_settings.ha_energy_sensors.split(",") if name.strip()]
 
 
-async def get_current_power(
-    read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state, app_settings: Settings = settings
-) -> float:
+async def get_current_power(read_state: Callable[[str], Awaitable[dict[str, Any]]], app_settings: Settings) -> float:
     """The power now, in watts. Raises when the sensor cannot be read, so no reading is not a zero."""
     data = await read_state(app_settings.ha_power_sensor)
     return float(data["state"])
 
 
-async def get_current_price(
-    read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state, app_settings: Settings = settings
-) -> float:
+async def get_current_price(read_state: Callable[[str], Awaitable[dict[str, Any]]], app_settings: Settings) -> float:
     """The price now, per kWh. Raises when the sensor cannot be read, so no reading is not a zero."""
     data = await read_state(app_settings.ha_price_sensor)
     return float(data["state"])
@@ -67,6 +68,7 @@ async def get_history(
     entity_id: str,
     start: datetime,
     end: datetime,
+    app_settings: Settings,
     http_client_factory: Callable[[], Any] = httpx.AsyncClient,
 ) -> list[dict[str, Any]]:
     params = {
@@ -78,8 +80,8 @@ async def get_history(
     }
     async with http_client_factory() as client:
         r = await client.get(
-            f"{settings.ha_url}/api/history/period/{start.isoformat()}",
-            headers=_headers(),
+            f"{app_settings.ha_url}/api/history/period/{start.isoformat()}",
+            headers=_headers(app_settings),
             params=params,
             timeout=30,
         )
@@ -118,9 +120,10 @@ def time_weighted_avg(states: list[dict[str, Any]], window_end: datetime | None 
 async def avg_power_over(
     start: datetime,
     end: datetime,
-    read_history: Callable[[str, datetime, datetime], Awaitable[list[dict[str, Any]]]] = get_history,
-    app_settings: Settings = settings,
+    app_settings: Settings,
+    read_history: HistoryReader | None = None,
 ) -> float:
+    read_history = read_history or partial(get_history, app_settings=app_settings)
     states = await read_history(app_settings.ha_power_sensor, start, end)
     return time_weighted_avg(states, window_end=end)
 
@@ -129,8 +132,8 @@ async def avg_price_over(
     start: datetime,
     end: datetime,
     influx_client: Any,
-    read_history: Callable[[str, datetime, datetime], Awaitable[list[dict[str, Any]]]] = get_history,
-    app_settings: Settings = settings,
+    app_settings: Settings,
+    read_history: HistoryReader | None = None,
 ) -> float:
     """Return average electricity price for a window.
 
@@ -140,17 +143,21 @@ async def avg_price_over(
     if influx_price is not None:
         return influx_price
 
+    read_history = read_history or partial(get_history, app_settings=app_settings)
     states = await read_history(app_settings.ha_price_sensor, start, end)
     return time_weighted_avg(states, window_end=end)
 
 
 async def avg_price_hours(
-    influx_client: Any, hours: int = 27, now: Callable[[], datetime] = lambda: datetime.now(UTC)
+    influx_client: Any,
+    app_settings: Settings,
+    hours: int = 27,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> float:
     """Recent N-hour time-weighted average electricity price."""
     end = now()
     start = end - timedelta(hours=hours)
-    return await avg_price_over(start, end, influx_client)
+    return await avg_price_over(start, end, influx_client, app_settings)
 
 
 def _websocket_url(base_url: str) -> str:
@@ -183,8 +190,8 @@ async def _ws_statistics_during_period(
     statistic_ids: list[str],
     start: datetime,
     end: datetime,
+    app_settings: Any,
     connect: Callable[..., Any] = websockets.connect,
-    app_settings: Any = settings,
     timeout_seconds: float = 15,
 ) -> dict[str, list[dict[str, Any]]]:
     """Query HA long-term statistics via WebSocket.
@@ -252,8 +259,8 @@ def _energy_delta(points: Any, start_ms: float, end_ms: float) -> float | None:
 async def energy_used_kwh(
     start: datetime,
     end: datetime,
+    app_settings: Settings,
     read_statistics: Callable[[list[str], datetime, datetime], Awaitable[dict[str, Any]]] | None = None,
-    app_settings: Settings = settings,
 ) -> float | None:
     """Get exact kWh used between start and end using HA long-term statistics.
 
@@ -277,8 +284,8 @@ async def energy_used_kwh(
 
 async def record_current_price(
     influx_client: Any,
+    read_price: Callable[[], Awaitable[float]],
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
-    read_price: Callable[[], Awaitable[float]] = get_current_price,
 ) -> None:
     """Write the price that the price sensor shows now to InfluxDB, so a later cost can look it up."""
     price = await read_price()
@@ -291,18 +298,18 @@ class HomeAssistantClient:
     def __init__(
         self,
         influx_client: Any,
-        read_state: Callable[[str], Awaitable[dict[str, Any]]] = get_state,
-        app_settings: Settings = settings,
+        app_settings: Settings,
+        read_state: Callable[[str], Awaitable[dict[str, Any]]] | None = None,
     ) -> None:
         self._influx = influx_client
-        self._read_state = read_state
+        self._read_state = read_state or partial(get_state, app_settings=app_settings)
         self._settings = app_settings
 
     async def get_state(self, entity_id: str) -> dict[str, Any]:
         return await self._read_state(entity_id)
 
     async def get_printer_switch_state(self, create_client: Callable[..., Any] = httpx.AsyncClient) -> str:
-        return await get_printer_switch_state(create_client, self._settings)
+        return await get_printer_switch_state(self._settings, create_client)
 
     async def get_current_power(self) -> float:
         return await get_current_power(self._read_state, self._settings)
@@ -314,13 +321,13 @@ class HomeAssistantClient:
         return await avg_power_over(start, end, app_settings=self._settings)
 
     async def avg_price_over(self, start: datetime, end: datetime) -> float:
-        return await avg_price_over(start, end, self._influx, app_settings=self._settings)
+        return await avg_price_over(start, end, self._influx, self._settings)
 
     async def avg_price_hours(self, hours: int = 27, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> float:
-        return await avg_price_hours(self._influx, hours, now)
+        return await avg_price_hours(self._influx, self._settings, hours, now)
 
     async def energy_used_kwh(self, start: datetime, end: datetime) -> float | None:
         return await energy_used_kwh(start, end, app_settings=self._settings)
 
     async def record_current_price(self, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
-        await record_current_price(self._influx, now=now, read_price=self.get_current_price)
+        await record_current_price(self._influx, self.get_current_price, now=now)

@@ -8,6 +8,7 @@ from httpx import AsyncClient
 from app import recorder
 from app.db import Database
 from tests.route_fakes import FakeHomeAssistant, FakeInflux, FakeMoonraker, install_fakes
+from tests.settings_fakes import isolated_settings
 from tests.test_recorder import World, completed_job
 from tests.test_spool_routes import SPOOL
 
@@ -32,6 +33,7 @@ def recorder_on_the_database(database: Database) -> tuple[World, recorder.PrintR
         home_assistant=world.home_assistant,
         database=database,
         cache_store=world.cache,
+        app_settings=isolated_settings(),
         gcode_meta_extractor=world.extract_gcode_meta,
         sleep=world.sleep,
         start_task=world.create_task,

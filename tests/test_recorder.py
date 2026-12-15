@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from app import recorder
+from tests.settings_fakes import isolated_settings
 
 START = 1_700_000_000
 END = START + 3600
@@ -184,6 +185,7 @@ def build_recorder(world: World) -> recorder.PrintRecorder:
         home_assistant=world.home_assistant,
         database=world.database,
         cache_store=world.cache,
+        app_settings=isolated_settings(),
         gcode_meta_extractor=world.extract_gcode_meta,
         sleep=world.sleep,
         start_task=world.create_task,

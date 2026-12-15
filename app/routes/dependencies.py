@@ -15,7 +15,7 @@ import httpx
 from fastapi import Depends, Request
 
 from app.auto_power_off import AutoPowerOff
-from app.config import Settings, settings
+from app.config import Settings
 from app.control_access import ControlAccess
 from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
@@ -32,8 +32,8 @@ from app.upload_limits import UploadLimits
 CHUNK_DIRECTORY = Path(tempfile.gettempdir()) / "printer_chunks"
 
 
-def provide_settings() -> Settings:
-    return settings
+def provide_settings(request: Request) -> Settings:
+    return request.app.state.settings
 
 
 def provide_moonraker(request: Request) -> PrinterClientPort:
@@ -94,8 +94,8 @@ def provide_gcode_meta_reader(
     return partial(extract_gcode_meta, moonraker=moonraker)
 
 
-def provide_uploads_directory() -> Path:
-    return Path(settings.uploads_dir)
+def provide_uploads_directory(app_settings: Settings = Depends(provide_settings)) -> Path:
+    return Path(app_settings.uploads_dir)
 
 
 def provide_chunk_directory() -> Path:
@@ -106,8 +106,8 @@ def provide_upload_limits(app_settings: Settings = Depends(provide_settings)) ->
     return UploadLimits.from_settings(app_settings)
 
 
-def provide_photos_directory() -> Path:
-    return Path(settings.database_path).parent / "photos"
+def provide_photos_directory(app_settings: Settings = Depends(provide_settings)) -> Path:
+    return Path(app_settings.database_path).parent / "photos"
 
 
 def provide_thumbnail_cache(request: Request) -> ThumbnailCache:

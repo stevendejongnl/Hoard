@@ -3,11 +3,12 @@ from typing import Any
 
 from app.influx import InfluxClient
 from tests.influx_fakes import FakeInfluxConnection, FakeRecord, RecordingQueryApi, RecordingWriteApi
+from tests.settings_fakes import isolated_settings
 
 
 def create_client() -> tuple[InfluxClient, RecordingWriteApi]:
     write_api = RecordingWriteApi()
-    return InfluxClient(connection=FakeInfluxConnection(write_api=write_api)), write_api
+    return InfluxClient(isolated_settings(), connection=FakeInfluxConnection(write_api=write_api)), write_api
 
 
 PRINT: dict[str, Any] = {
@@ -53,7 +54,7 @@ async def test_an_electricity_price_is_written_as_one_line_with_its_time() -> No
 
 async def test_a_history_row_gets_an_iso_time_and_the_missing_tags_as_none() -> None:
     records = [FakeRecord({"filename": "a.gcode", "cost_total": 1.5})]
-    client = InfluxClient(connection=FakeInfluxConnection(query_api=RecordingQueryApi(records)))
+    client = InfluxClient(isolated_settings(), connection=FakeInfluxConnection(query_api=RecordingQueryApi(records)))
     rows = await client.query_history(limit=5)
     assert rows == [
         {"filename": "a.gcode", "cost_total": 1.5, "time": "2026-01-02T03:04:05Z", "spool_id": None, "material": None}

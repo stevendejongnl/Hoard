@@ -6,8 +6,6 @@ from typing import Any
 
 from pywebpush import WebPushException, webpush
 
-from app.config import settings
-
 logger = logging.getLogger(__name__)
 
 _GONE_STATUS_CODES = (404, 410)
@@ -20,8 +18,8 @@ class PushNotifier:
     def __init__(
         self,
         database: Any,
+        app_settings: Any,
         send_message: Callable[..., Any] = webpush,
-        app_settings: Any = settings,
     ) -> None:
         self.database = database
         self._send_message = send_message

@@ -7,7 +7,6 @@ import httpx
 from fastapi import APIRouter, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
-from app.config import settings
 from app.file_names import EmptyFileNameError
 from app.gcode_thumbnail import extract_thumbnail_png, inject_thumbnails
 from app.gcode_upload import GcodeUploadRequest, fingerprint
@@ -72,7 +71,7 @@ class ThumbnailReadFailedError(Exception):
 
 
 async def _download_thumbnail(
-    create_client: Callable[[], httpx.AsyncClient], relative_path: str
+    create_client: Callable[[], httpx.AsyncClient], moonraker_url: str, relative_path: str
 ) -> httpx.Response | None:
     """The thumbnail file of the printer; Moonraker versions differ on the `gcodes/` prefix, so both are tried.
 
@@ -80,8 +79,8 @@ async def _download_thumbnail(
     unreachable = False
     async with create_client() as client:
         for url in (
-            f"{settings.moonraker_url}/server/files/gcodes/{relative_path}",
-            f"{settings.moonraker_url}/server/files/{relative_path}",
+            f"{moonraker_url}/server/files/gcodes/{relative_path}",
+            f"{moonraker_url}/server/files/{relative_path}",
         ):
             try:
                 response = await client.get(url, timeout=10)
@@ -123,7 +122,7 @@ async def _fetch_thumbnail(
     relative_path = thumbnail.get("relative_path", "")
     if not relative_path:
         raise HTTPException(404, "No thumbnail path or data")
-    downloaded = await _download_thumbnail(create_client, relative_path)
+    downloaded = await _download_thumbnail(create_client, moonraker.base_url, relative_path)
     if downloaded is None:
         thumbnail_cache.store(filename, None)
         raise HTTPException(404, f"Thumbnail file not found: {relative_path}")
@@ -161,7 +160,7 @@ async def _read_printer_thumbnail(
             return _b64.b64decode(best["data"])
         if not best.get("relative_path", ""):
             return None
-        downloaded = await _download_thumbnail(create_client, best["relative_path"])
+        downloaded = await _download_thumbnail(create_client, moonraker.base_url, best["relative_path"])
         return downloaded.content if downloaded else None
     except Exception as exc:
         log.debug("Metadata thumbnail failed for %s: %s", filename, exc)

@@ -9,6 +9,7 @@ from app.main import app
 from app.routes.dependencies import provide_printer_power, provide_uploads_directory
 from app.services import install_services
 from tests.route_fakes import FakePrinterPower, ProviderOverrides, override_provider
+from tests.settings_fakes import isolated_settings
 
 
 @pytest.fixture
@@ -37,7 +38,7 @@ async def database(tmp_path) -> Database:
     """A database on its own file, and the one the app of the test uses."""
     created = Database(str(tmp_path / "test.db"))
     await created.initialise()
-    install_services(app, created)
+    install_services(app, created, isolated_settings(database_path=str(tmp_path / "test.db")))
     return created
 
 

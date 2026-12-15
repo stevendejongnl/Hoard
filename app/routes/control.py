@@ -154,7 +154,7 @@ async def switch_off(
 @router.get("/power")
 async def power_state(create_client: HttpClientFactory, app_settings: AppSettings) -> dict:
     try:
-        return {"state": await get_printer_switch_state(create_client, app_settings)}
+        return {"state": await get_printer_switch_state(app_settings, create_client)}
     except Exception as exc:
         raise HTTPException(502, str(exc)) from exc
 

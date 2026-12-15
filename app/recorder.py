@@ -9,7 +9,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from app.config import settings
 from app.gcode_meta import extract_gcode_meta
 from app.ports import CachePort
 
@@ -82,12 +81,12 @@ class PrintRecorder:
         home_assistant: Any,
         database: Any,
         cache_store: CachePort,
+        app_settings: Any,
         gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         start_task: Callable[[Any], Any] = asyncio.create_task,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         epoch_seconds: Callable[[], float] = time.time,
-        app_settings: Any = settings,
         http_client_factory: Callable[[], Any] | None = None,
     ) -> None:
         self._moonraker = moonraker_client

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from app.auto_power_off_setup import build_auto_power_off
 from app.cache import RedisCache
+from app.config import Settings
 from app.control_access import ControlAccess
 from app.db import Database
 from app.frame_rate import FrameRates
@@ -21,21 +22,26 @@ from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import PrinterStateTracker, SSEHub
 
 
-def install_services(application: FastAPI, database: Database, cache: CachePort | None = None) -> None:
+def install_services(
+    application: FastAPI, database: Database, app_settings: Settings, cache: CachePort | None = None
+) -> None:
     cache = cache or RedisCache()
-    push_notifier = PushNotifier(database)
+    push_notifier = PushNotifier(database, app_settings)
     event_hub = SSEHub()
-    moonraker = MoonrakerClient()
+    moonraker = MoonrakerClient(app_settings)
     printer_power = PrinterPower(moonraker)
-    influx = InfluxClient()
-    home_assistant = HomeAssistantClient(influx)
+    influx = InfluxClient(app_settings)
+    home_assistant = HomeAssistantClient(influx, app_settings)
+    application.state.settings = app_settings
     application.state.event_hub = event_hub
     application.state.control_access = ControlAccess(announce=partial(event_hub.broadcast, "control_access"))
     application.state.influx = influx
     application.state.moonraker = moonraker
     application.state.home_assistant = home_assistant
     application.state.printer_power = printer_power
-    application.state.power_sequence = build_power_sequence(moonraker, printer_power, home_assistant, event_hub)
+    application.state.power_sequence = build_power_sequence(
+        moonraker, printer_power, home_assistant, event_hub, app_settings
+    )
     application.state.database = database
     application.state.cache = cache
     application.state.push_notifier = push_notifier
@@ -46,8 +52,9 @@ def install_services(application: FastAPI, database: Database, cache: CachePort 
         influx_client=influx,
         database=database,
         cache_store=cache,
+        app_settings=app_settings,
     )
-    application.state.auto_power_off = build_auto_power_off(database, moonraker, printer_power, event_hub)
+    application.state.auto_power_off = build_auto_power_off(database, moonraker, printer_power, event_hub, app_settings)
     application.state.printer_state_tracker = PrinterStateTracker(
         push_notifier, event_hub, fetch_file_metadata=moonraker.get_file_metadata
     )

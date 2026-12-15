@@ -10,7 +10,6 @@ import websockets
 from websockets.exceptions import ConnectionClosed
 from websockets.protocol import State
 
-from app.config import settings
 from app.file_names import convert_file_name
 from app.moonraker_connection import CONNECT_TIMEOUT_SECONDS, ConnectionBreaker, GuardedTransport
 
@@ -39,7 +38,7 @@ def unwrap_result(response: httpx.Response) -> Any:
 class MoonrakerClient:
     def __init__(
         self,
-        app_settings: Any = settings,
+        app_settings: Any,
         http_client_factory: Callable[[], Any] | None = None,
         connect: Callable[..., Any] = websockets.connect,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,

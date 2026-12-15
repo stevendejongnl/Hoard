@@ -162,6 +162,7 @@ async def test_a_negative_average_price_from_influx_is_used() -> None:
         datetime(2026, 1, 2, tzinfo=UTC),
         influx_client=FakeInflux(average_price=-0.02),
         read_history=no_history,
+        app_settings=isolated_settings(),
     )
     assert average == -0.02
 
@@ -180,21 +181,21 @@ async def unavailable_state(entity_id: str) -> dict:
 
 async def test_an_unreachable_home_assistant_is_not_read_as_zero_watts() -> None:
     with pytest.raises(httpx.ConnectError):
-        await home_assistant.get_current_power(read_state=failing_state)
+        await home_assistant.get_current_power(read_state=failing_state, app_settings=isolated_settings())
 
 
 async def test_an_unavailable_power_sensor_is_not_read_as_zero_watts() -> None:
     with pytest.raises(ValueError):
-        await home_assistant.get_current_power(read_state=unavailable_state)
+        await home_assistant.get_current_power(read_state=unavailable_state, app_settings=isolated_settings())
 
 
 async def test_an_unreachable_home_assistant_is_not_read_as_a_price_of_zero() -> None:
     with pytest.raises(httpx.ConnectError):
-        await home_assistant.get_current_price(read_state=failing_state)
+        await home_assistant.get_current_price(read_state=failing_state, app_settings=isolated_settings())
 
 
 async def test_a_zero_watt_reading_is_still_zero_watts() -> None:
     async def idle_state(entity_id: str) -> dict:
         return {"state": "0.0"}
 
-    assert await home_assistant.get_current_power(read_state=idle_state) == 0.0
+    assert await home_assistant.get_current_power(read_state=idle_state, app_settings=isolated_settings()) == 0.0

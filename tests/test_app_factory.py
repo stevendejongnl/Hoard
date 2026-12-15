@@ -1,16 +1,15 @@
-from types import SimpleNamespace
-
 import httpx
 
 from app.main import create_app
 from app.mcp.tokens import hash_token
+from tests.settings_fakes import IsolatedSettings, isolated_settings
 
 TOOLS_LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
 
 
-def create_settings(**overrides) -> SimpleNamespace:
+def create_settings(**overrides) -> IsolatedSettings:
     values = {"database_path": "", "redis_url": "", "static_dir": "", "mcp_clients": ""}
-    return SimpleNamespace(**{**values, **overrides})
+    return isolated_settings(**{**values, **overrides})
 
 
 def create_static_site(directory) -> None:

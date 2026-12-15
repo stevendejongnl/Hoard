@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import auto_power_off, recorder, server_sent_events, system_faults
 from app.chunk_reaper import run_chunk_reaper
-from app.config import settings
+from app.config import Settings
 from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
@@ -88,7 +88,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     printer_power = app.state.printer_power
     event_hub = app.state.event_hub
     detection_monitor = build_detection_monitor(
-        settings,
+        app.state.settings,
         database,
         event_hub,
         app.state.push_notifier.notify,
@@ -149,7 +149,7 @@ async def _stop_background_tasks(
     await close_cache()
 
 
-def create_lifespan(app_settings: Any = settings):
+def create_lifespan(app_settings: Any):
     """The start and the stop of the app, with the settings it reads. The services come from the state of the app."""
 
     @asynccontextmanager
@@ -273,10 +273,13 @@ def _mount_static_site(app: FastAPI, static_directory: Path) -> None:
     app.add_api_route("/{full_path:path}", spa, methods=["GET"])
 
 
-def create_app(app_settings: Any = settings) -> FastAPI:
-    """The Hoard app: its routes, the MCP endpoint and the built frontend, from the settings it is given."""
+def create_app(app_settings: Any = None) -> FastAPI:
+    """The Hoard app: its routes, the MCP endpoint and the built frontend, from the settings it is given.
+
+    Without settings it reads them once, from the environment, and keeps them on the state of the app."""
+    app_settings = app_settings or Settings()
     app = FastAPI(title="Hoard", lifespan=create_lifespan(app_settings))
-    install_services(app, Database(app_settings.database_path))
+    install_services(app, Database(app_settings.database_path), app_settings)
     app.add_exception_handler(RequestValidationError, refuse_invalid_request)
     app.add_exception_handler(EmptyFileNameError, refuse_empty_file_name)
     for router in _ROUTERS:

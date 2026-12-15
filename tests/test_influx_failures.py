@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from app.influx import InfluxClient
+from tests.settings_fakes import isolated_settings
 
 
 class RecordingQueryApi:
@@ -32,7 +33,7 @@ class FakeConnection:
 
 def build_client(failure: Exception | None = None) -> tuple[InfluxClient, RecordingQueryApi]:
     query_api = RecordingQueryApi(failure)
-    return InfluxClient(connection=FakeConnection(query_api)), query_api
+    return InfluxClient(isolated_settings(), connection=FakeConnection(query_api)), query_api
 
 
 async def test_the_average_price_window_is_sent_in_utc() -> None:
