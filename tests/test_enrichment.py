@@ -152,3 +152,47 @@ async def test_html_entities_in_open_graph_values_are_decoded():
 async def test_html_entities_in_the_title_tag_are_decoded():
     factory = client_factory_answering(lambda request: httpx.Response(200, text="<title>Tom &amp; Jerry</title>"))
     assert (await fetch_og("https://example.com/a", factory))["title"] == "Tom & Jerry"
+
+
+async def test_a_host_that_only_mentions_makerworld_in_its_path_is_scraped_not_sent_to_the_makerworld_api():
+    requested_hosts: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requested_hosts.append(request.url.host)
+        return httpx.Response(200, text="<title>Other</title>")
+
+    await fetch_og("https://evil.example/makerworld.com/en/models/5", client_factory_answering(answer))
+    assert requested_hosts == ["evil.example"]
+
+
+async def test_a_host_that_only_mentions_printables_in_its_query_is_scraped_not_sent_to_the_printables_api():
+    requested_hosts: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requested_hosts.append(request.url.host)
+        return httpx.Response(200, text="<title>Other</title>")
+
+    await fetch_og("https://evil.example/?next=printables.com/model/5", client_factory_answering(answer))
+    assert requested_hosts == ["evil.example"]
+
+
+async def test_a_subdomain_of_makerworld_still_uses_the_makerworld_api():
+    requested_hosts: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requested_hosts.append(request.url.host)
+        return httpx.Response(200, json=MAKERWORLD_DESIGN)
+
+    await fetch_og("https://www.makerworld.com/en/models/5", client_factory_answering(answer))
+    assert requested_hosts == ["makerworld.com"]
+
+
+async def test_a_url_that_is_not_http_is_never_requested():
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, text="<title>x</title>")
+
+    assert await fetch_og("file:///etc/passwd", client_factory_answering(answer)) == EMPTY
+    assert requests == []
