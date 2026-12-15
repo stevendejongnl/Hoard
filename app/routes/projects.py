@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from app.config import settings
 from app.db import Database as SqliteDatabase
@@ -43,9 +43,18 @@ class ProjectUpdate(BaseModel):
 
 
 class FileAdd(BaseModel):
+    """A file added by name: only a gcode file on the printer. Other files come in through an upload or an import."""
+
     type: str
     filename: str
     label: str | None = None
+
+    @field_validator("type")
+    @classmethod
+    def require_gcode(cls, value: str) -> str:
+        if value != "gcode":
+            raise ValueError("Only a gcode file can be added by name; upload other files")
+        return value
 
 
 class LinkAdd(BaseModel):
