@@ -15,6 +15,7 @@ from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.dependencies import (
     provide_cache,
+    provide_event_hub,
     provide_frame_rates,
     provide_home_assistant,
     provide_influx,
@@ -24,7 +25,7 @@ from app.routes.dependencies import (
     provide_thumbnail_cache,
 )
 from app.routes.thumbnail_cache import ThumbnailCache
-from app.server_sent_events import PrinterStateTracker
+from app.server_sent_events import PrinterStateTracker, SSEHub
 from app.services import install_services
 
 
@@ -179,3 +180,32 @@ def test_the_provider_hands_out_the_influx_client_of_the_app():
     install_services(application, Database("unused.db"))
     request = Request({"type": "http", "app": application})
     assert provide_influx(request) is application.state.influx
+
+
+def test_the_event_hub_is_built_once_and_kept_on_the_state_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    assert isinstance(application.state.event_hub, SSEHub)
+
+
+def test_installing_again_builds_a_new_event_hub():
+    application = FastAPI()
+    install_services(application, Database("first.db"))
+    first_hub = application.state.event_hub
+    install_services(application, Database("second.db"))
+    assert application.state.event_hub is not first_hub
+
+
+def test_the_provider_hands_out_the_event_hub_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    request = Request({"type": "http", "app": application})
+    assert provide_event_hub(request) is application.state.event_hub
+
+
+def test_the_services_that_announce_events_hold_the_event_hub_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    state = application.state
+    assert state.printer_state_tracker._hub is state.event_hub
+    assert state.print_recorder._hub is state.event_hub

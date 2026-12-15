@@ -5,7 +5,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.db import Database
-from app.routes.detection import provide_event_hub
+from app.routes.dependencies import provide_event_hub
 from tests.route_fakes import ProviderOverrides, install_settings, override_provider
 
 

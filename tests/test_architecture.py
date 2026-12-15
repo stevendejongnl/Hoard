@@ -117,6 +117,7 @@ SINGLETON_CLASSES = (
     "PushNotifier",
     "ThumbnailCache",
     "FrameRates",
+    "SSEHub",
 )
 
 
@@ -227,4 +228,9 @@ def test_no_module_outside_the_root_creates_or_imports_an_influx_instance():
     created = modules_outside_the_root_that(lambda tree: module_level_instances(tree, ("InfluxClient",)))
     imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.influx.influx",)))
     assert created == set()
+    assert imported == set()
+
+
+def test_no_module_outside_the_root_imports_the_event_hub_instance():
+    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.server_sent_events.hub",)))
     assert imported == set()

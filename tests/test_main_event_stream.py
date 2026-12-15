@@ -1,5 +1,5 @@
 from app.main import _event_stream, stream
-from app.server_sent_events import SSEHub, hub
+from app.server_sent_events import SSEHub
 
 
 class FakeRequest:
@@ -25,9 +25,9 @@ async def test_event_stream_unsubscribes_the_queue_when_it_ends():
 
 
 async def test_a_stream_that_is_never_read_does_not_subscribe():
-    before = hub.client_count
-    await stream(FakeRequest([True]))
-    assert hub.client_count == before
+    event_hub = SSEHub()
+    await stream(FakeRequest([True]), event_hub)
+    assert event_hub.client_count == 0
 
 
 async def test_a_slow_client_keeps_only_the_newest_messages():
