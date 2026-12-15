@@ -159,10 +159,11 @@ class PrintRecorder:
         start_dt, end_dt = self._print_window(job)
         costs = await self._calculate_costs(job_id, filename, start_dt, end_dt)
 
+        # The database first: its writes can be repeated, and the influx entry is what tells reconcile a print is done
+        await self._store_in_database(job, costs)
         if not await self._write_to_influx(job_id, filename, end_dt, costs):
             return
 
-        await self._store_in_database(job, costs)
         await self._store_gcode_meta(job_id, filename)
         await self._hub.broadcast("history_updated", {"job_id": job_id, "filename": filename})
 
