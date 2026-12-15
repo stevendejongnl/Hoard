@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from app.detectors import Detector, DetectorUnavailableError, highest_score
 from app.obico_detector import ObicoDetector
@@ -68,8 +69,8 @@ class TierSummary:
 
 
 def _read_image(entry: Any) -> LabelledImage:
-    if not isinstance(entry, dict) or "file" not in entry:
-        raise InvalidManifestError("Every image needs a file")
+    if not isinstance(entry, dict) or not isinstance(entry.get("file"), str) or not entry["file"]:
+        raise InvalidManifestError("Every image needs a file name")
     if entry.get("tier") not in TIERS:
         raise InvalidManifestError(f"{entry['file']}: the tier is one of {', '.join(TIERS)}")
     return LabelledImage(entry["file"], entry["tier"])
@@ -81,11 +82,15 @@ def parse_manifest(data: dict[str, Any]) -> list[LabelledImage]:
     return [_read_image(entry) for entry in data["images"]]
 
 
+def _address_of(base_url: str, image: LabelledImage) -> str:
+    return f"{base_url.rstrip('/')}/{quote(image.file)}"
+
+
 async def evaluate(detector: Detector, images: Sequence[LabelledImage], base_url: str) -> list[ScoredImage]:
     results = []
     for image in images:
         try:
-            score: float | None = highest_score(await detector.detect(f"{base_url.rstrip('/')}/{image.file}"))
+            score: float | None = highest_score(await detector.detect(_address_of(base_url, image)))
         except DetectorUnavailableError:
             score = None
         results.append(ScoredImage(image, score))
