@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -43,17 +43,33 @@ jobs:
       - name: Frontend format check
         run: npm run format:check --prefix frontend
 
+      - name: Frontend lint
+        run: npm run lint --prefix frontend
+
       - name: Frontend typecheck
         run: npm run typecheck --prefix frontend
+
+      - name: Frontend typecheck of the tests
+        run: npm run typecheck:tests --prefix frontend
+
+      - name: Frontend tests
+        run: npx vitest run
+        working-directory: frontend
 
       - name: Install Python dev dependencies
         run: uv sync --group dev
 
       - name: Ruff lint
-        run: uv run ruff check app/
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
 
       - name: Mypy type check
         run: uv run mypy app/ --ignore-missing-imports
+
+      - name: Backend tests
+        run: uv run pytest -q -p no:cacheprovider
 
       - name: Install release dependencies
         # conventional-changelog-conventionalcommits pinned to 8.x: unpinned resolves
@@ -94,7 +110,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RELEASE_SHA=$(gh api repos/${{ github.repository }}/commits/main --jq '.sha')
+          RELEASE_SHA=$(git rev-parse HEAD)
           gh api repos/${{ github.repository }}/dispatches \
             --method POST \
             --field event_type='release-created' \

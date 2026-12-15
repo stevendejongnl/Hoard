@@ -1,0 +1,17 @@
+.git
+.env
+.venv
+.claude
+.github
+.mypy_cache
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+*.db
+frontend/node_modules
+frontend/dist
+frontend/parity/output
+tests
+docs
+static
