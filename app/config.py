@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
@@ -42,7 +43,7 @@ class Settings(BaseSettings):
     # Which detector judges the camera image: obico (the container behind detector_url), vision (a vision model,
     # which needs vision_api_key and sends the camera image out of the network), or chained (obico first, and the
     # vision model only for a score between chained_low and chained_high).
-    detector_backend: str = "obico"
+    detector_backend: Literal["obico", "vision", "chained"] = "obico"
     vision_api_key: str = Field(default="", repr=False)
     vision_model: str = "claude-haiku-5-5"
     vision_base_url: str = "https://api.anthropic.com"
@@ -54,6 +55,12 @@ class Settings(BaseSettings):
     mcp_clients: str = Field(default="", repr=False)
 
     model_config = {"env_file": ".env", "extra": "ignore"}
+
+    @model_validator(mode="after")
+    def keep_the_chained_band_open(self) -> "Settings":
+        if self.chained_low >= self.chained_high:
+            raise ValueError("chained_low must be lower than chained_high")
+        return self
 
     @model_validator(mode="after")
     def place_uploads_next_to_the_database(self) -> "Settings":
