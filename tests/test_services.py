@@ -6,6 +6,7 @@ from app.auto_power_off import AutoPowerOff
 from app.cache import RedisCache
 from app.db import Database
 from app.frame_rate import FrameRates
+from app.home_assistant import HomeAssistantClient
 from app.moonraker import MoonrakerClient
 from app.power_sequence import PowerSequence
 from app.printer_power import PrinterPower
@@ -14,6 +15,7 @@ from app.recorder import PrintRecorder
 from app.routes.dependencies import (
     provide_cache,
     provide_frame_rates,
+    provide_home_assistant,
     provide_moonraker,
     provide_power_sequence,
     provide_printer_power,
@@ -133,3 +135,24 @@ def test_the_providers_hand_out_the_moonraker_client_the_printer_power_and_the_p
     assert provide_moonraker(request) is application.state.moonraker
     assert provide_printer_power(request) is application.state.printer_power
     assert provide_power_sequence(request) is application.state.power_sequence
+
+
+def test_the_home_assistant_client_is_built_once_and_kept_on_the_state_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    assert isinstance(application.state.home_assistant, HomeAssistantClient)
+
+
+def test_installing_again_builds_a_new_home_assistant_client():
+    application = FastAPI()
+    install_services(application, Database("first.db"))
+    first_client = application.state.home_assistant
+    install_services(application, Database("second.db"))
+    assert application.state.home_assistant is not first_client
+
+
+def test_the_provider_hands_out_the_home_assistant_client_of_the_app():
+    application = FastAPI()
+    install_services(application, Database("unused.db"))
+    request = Request({"type": "http", "app": application})
+    assert provide_home_assistant(request) is application.state.home_assistant

@@ -197,3 +197,27 @@ def test_no_module_outside_the_root_creates_or_imports_a_printer_power_or_power_
     )
     assert created == set()
     assert imported == set()
+
+
+def imports_a_module_from_the_app_package(tree: ast.AST, module_name: str) -> bool:
+    """True for `from app import <module_name>`, which hands the module around as if it were an instance."""
+    return any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "app"
+        and module_name in [alias.name for alias in node.names]
+        for node in ast.walk(tree)
+    )
+
+
+def test_the_rules_see_a_module_imported_as_an_instance_in_source_text():
+    assert imports_a_module_from_the_app_package(ast.parse("from app import home_assistant, cache\n"), "home_assistant")
+    assert not imports_a_module_from_the_app_package(
+        ast.parse("from app.home_assistant import HomeAssistantClient\n"), "home_assistant"
+    )
+
+
+def test_no_module_outside_the_root_creates_or_imports_a_home_assistant_instance():
+    created = modules_outside_the_root_that(lambda tree: module_level_instances(tree, ("HomeAssistantClient",)))
+    imported = modules_outside_the_root_that(lambda tree: imports_a_module_from_the_app_package(tree, "home_assistant"))
+    assert created == set()
+    assert imported == set()
