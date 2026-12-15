@@ -42,7 +42,7 @@ The screenshots are taken from the app filled with sample data (`python3 -m fron
 - **Print history with costs.** Each print gets its filament cost (from the spool that was loaded when it started, or the one you assign) and its electricity cost (the power the printer drew, at the price of that hour). Prices and costs can be recalculated.
 - **Cost predictor.** Pick a G-code file and a spool and see the filament, the time and the cost before you print. The print-ready step confirms the file and the loaded spool, warns when the file is sliced for another material, and helps you recover from a powered-off printer or a firmware error.
 - **Spools.** Brand, material, colour, weight and price per gram, what is left, and the one spool that is loaded. A print takes its filament off that spool when it ends, also when it fails or is cancelled. A spool can be linked to an NFC tag and found again by scanning it (Web NFC: Chrome on Android). A tag that holds an [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-specification) (Prusament) or an [OpenSpool](https://github.com/spuder/OpenSpool) record fills in a new spool.
-- **Projects.** A project holds notes (Markdown), links with a preview (the page fetch follows at most 3 redirects and reads at most 1 MB), files (STL and G-code, with thumbnails; a G-code file can be printed from the project, after a confirmation); adding a file by name accepts only G-code on the printer, so upload other files and the prints made for it, with their totals. A project can have a cover image: set it from an image file on the printer (Hoard keeps a copy) or from the address of an image, such as a print photo, with the API or the MCP tools `set_project_cover` and `clear_project_cover`. A file name you choose is converted so it stays inside its folder: backslashes become slashes, and empty, `.` and `..` parts are dropped (a name that is empty after that is refused with 400). A G-code file bigger than one part is uploaded in parts of `UPLOAD_CHUNK_MEGABYTES` (default 50), because a proxy such as the Cloudflare free plan stops a request at 100 MB; `MAX_UPLOAD_MEGABYTES` caps the whole file (default `0`, no limit). An empty value for the notes clears them. `import_printer_file` copies a file from the printer, such as a source 3MF, into the project so it can be downloaded.
+- **Projects.** A project holds notes (Markdown), links with a preview (the page fetch follows at most 3 redirects and reads at most 1 MB), files (STL and G-code, with thumbnails; a G-code file can be printed from the project, after a confirmation); adding a file by name accepts only G-code on the printer, so upload other files and the prints made for it, with their totals. A project can have a cover image: set it from an image file on the printer (Hoard keeps a copy) or from the address of an image, such as a print photo, with the API or the MCP tools `set_project_cover` and `clear_project_cover`. A file name you choose is converted so it stays inside its folder: backslashes become slashes, and empty, `.` and `..` parts are dropped (a name that is empty after that is refused with 400). A G-code file (`.gcode` or `.g`) bigger than one part is uploaded in parts of `UPLOAD_CHUNK_MEGABYTES` (default 50), because a proxy such as the Cloudflare free plan stops a request at 100 MB; `MAX_UPLOAD_MEGABYTES` caps the whole file (default `0`, no limit). An empty value for the notes clears them. `import_printer_file` copies a file from the printer, such as a source 3MF, into the project so it can be downloaded.
 - **Print detail.** The job, the cost breakdown, and photos of the result.
 - **Search.** A command palette over prints, projects and spools (`/`).
 - **Notifications.** Web push when a print finishes or fails.
@@ -109,14 +109,15 @@ npm run dev                  # frontend, in frontend/
 | `npm run typecheck` and `npm run typecheck:tests` | TypeScript |
 | `npm run parity` | compares every screen with the design, pixel by pixel; see `frontend/parity/README.md` |
 
-Code is written test first, with a failing test committed before the code that makes it pass, and with the rules that the lint enforces: dependencies are injected, names are whole words, functions are short and flat, and a function returns what its name says.
+Code is written test first, with a failing test committed before the code that makes it pass, and with the rules that the lint enforces: dependencies are injected (the database and the cache are built once in `app/services.py`), names are whole words, functions are short and flat, and a function returns what its name says.
 
 Releases are automatic: commits to `main` follow [Conventional Commits](https://www.conventionalcommits.org/), semantic-release makes the version, the image is built and the deployment restarts.
 
 ## Layout
 
 ```
-app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant and InfluxDB clients
+app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant and InfluxDB clients;
+                  services.py builds the database, cache and other services once and injects them
 frontend/         Lit + Vite app. src/ is the code, parity/ the comparison with the design
 frontend/parity/  Renders the app with sample data and compares it with the design boards
 docs/screenshots/ The screenshots above
