@@ -85,12 +85,12 @@ class PrintWatcher:
     async def _watch(self, filename: str) -> WatchStatus:
         settings = await self._load_settings()
         if not settings.enabled:
-            return WatchStatus("off")
+            return self._status_without_judging("off")
         try:
             detections = await self._detector.detect(self._snapshot_url)
         except DetectorUnavailableError as exc:
             log.warning("Detector unavailable: %s", exc)
-            return WatchStatus("unavailable")
+            return self._status_without_judging("unavailable")
         score = highest_score(detections)
         window = self._window_for(settings)
         window.record(score)
@@ -98,6 +98,12 @@ class PrintWatcher:
             self._alerted = True
             await self._report(FailureReport(filename, score, detections))
         return WatchStatus("alert" if self._alerted else "watching", score=score)
+
+    def _status_without_judging(self, state: str) -> WatchStatus:
+        if not self._alerted:
+            return WatchStatus(state)
+        scores = self._window.scores() if self._window else []
+        return WatchStatus("alert", score=scores[-1] if scores else None)
 
     def _window_for(self, settings: DetectionSettings) -> FailureWindow:
         shape = (settings.window_size, settings.required_frames, settings.threshold)
