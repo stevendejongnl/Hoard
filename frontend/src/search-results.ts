@@ -9,6 +9,7 @@ export interface SearchPayload {
   history?: { job_id: string; filename: string; time?: number | null }[]
   spools?: { id: number; brand: string; material: string; color: string }[]
   projects?: { id: number; name: string; print_count: number }[]
+  history_unavailable?: boolean
 }
 
 export interface SearchResult {

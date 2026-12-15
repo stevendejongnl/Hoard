@@ -408,6 +408,11 @@ async def _fetch_inserted_row(connection: aiosqlite.Connection, table: str, row_
     return dict(row)
 
 
+def escape_like(text: str) -> str:
+    """The text with the wildcards of LIKE made plain, for use with ESCAPE '\\'."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class Database:
     """The SQLite database of Hoard. Every query opens its own connection through `connect`, so how connections are
     made can be injected: a test or another caller creates its own Database for its own file."""
@@ -638,6 +643,20 @@ class Database:
             async with connection.execute("SELECT * FROM spools ORDER BY active DESC, created_at DESC") as cursor:
                 return [dict(row) for row in await cursor.fetchall()]
 
+    async def search_spools(self, query: str, limit: int) -> list[dict[str, Any]]:
+        """Spools whose brand, material or color contains the query, ignoring case."""
+        pattern = f"%{escape_like(query.lower())}%"
+        async with self.open_connection() as connection:
+            connection.row_factory = aiosqlite.Row
+            async with connection.execute(
+                """SELECT * FROM spools
+                   WHERE lower(brand) LIKE ? ESCAPE '\\' OR lower(material) LIKE ? ESCAPE '\\'
+                      OR lower(color) LIKE ? ESCAPE '\\'
+                   ORDER BY active DESC, created_at DESC LIMIT ?""",
+                (pattern, pattern, pattern, limit),
+            ) as cursor:
+                return [dict(row) for row in await cursor.fetchall()]
+
     async def get_spool(self, spool_id: int) -> dict[str, Any] | None:
         async with self.open_connection() as connection:
             connection.row_factory = aiosqlite.Row
@@ -782,10 +801,21 @@ class Database:
                 return dict(row) if row else None
 
     async def list_projects(self) -> list[dict[str, Any]]:
+        return await self._read_projects("", (), "")
+
+    async def search_projects(self, query: str, limit: int) -> list[dict[str, Any]]:
+        """Projects whose name or notes contain the query, ignoring case; `%` and `_` in the query are plain text."""
+        pattern = f"%{escape_like(query.lower())}%"
+        where = "WHERE lower(p.name) LIKE ? ESCAPE '\\' OR lower(COALESCE(p.notes, '')) LIKE ? ESCAPE '\\'"
+        return await self._read_projects(where, (pattern, pattern), "LIMIT ?", limit)
+
+    async def _read_projects(
+        self, where: str, parameters: tuple[Any, ...], limit_clause: str, *limit: int
+    ) -> list[dict[str, Any]]:
         async with self.open_connection() as connection:
             connection.row_factory = aiosqlite.Row
             async with connection.execute(
-                """SELECT p.*,
+                f"""SELECT p.*,
                           COALESCE(COUNT(pp.id), 0)  AS print_count,
                           SUM(pp.duration_s)          AS total_duration_s,
                           AVG(pp.duration_s)          AS avg_duration_s,
@@ -796,8 +826,11 @@ class Database:
                           MAX(pp.job_id)              AS last_job_id
                    FROM projects p
                    LEFT JOIN project_prints pp ON pp.project_id = p.id
+                   {where}
                    GROUP BY p.id
-                   ORDER BY last_job_id DESC NULLS LAST, p.created_at DESC"""
+                   ORDER BY last_job_id DESC NULLS LAST, p.created_at DESC
+                   {limit_clause}""",
+                (*parameters, *limit),
             ) as cursor:
                 return [dict(row) for row in await cursor.fetchall()]
 

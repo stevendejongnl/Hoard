@@ -9,6 +9,7 @@ import '../styles/search.css'
 
 type SearchState = 'idle' | 'found' | 'empty' | 'failed'
 
+const HISTORY_UNAVAILABLE = 'The print history is not available right now'
 const HINT = 'Type to search prints, projects and spools. Narrow with !h prints, !p projects, !s spools.'
 
 async function searchOnServer(text: string, scope: SearchScope): Promise<SearchPayload> {
@@ -31,6 +32,7 @@ export class SearchModal extends LitElement {
   @state() private query = ''
   @state() private groups: SearchGroup[] = []
   @state() private searchState: SearchState = 'idle'
+  @state() private historyUnavailable = false
   @state() private cursor = 0
 
   private debounceTimer = 0
@@ -65,6 +67,7 @@ export class SearchModal extends LitElement {
     this.isOpen = true
     this.query = ''
     this.groups = []
+    this.historyUnavailable = false
     this.searchState = 'idle'
     this.cursor = 0
     void this.updateComplete.then(() => this.querySelector<HTMLInputElement>('input.search-input')?.focus())
@@ -97,6 +100,7 @@ export class SearchModal extends LitElement {
       const found = await this.runSearch(text, scope)
       if (searchNumber !== this.latestSearchNumber) return
       this.groups = buildSearchGroups(found)
+      this.historyUnavailable = found.history_unavailable === true
       this.searchState = this.groups.length > 0 ? 'found' : 'empty'
     } catch {
       if (searchNumber !== this.latestSearchNumber) return
@@ -147,11 +151,19 @@ export class SearchModal extends LitElement {
   }
 
   private renderResults(): TemplateResult {
-    return html`${this.groups.map((group, index) => this.renderGroup(group, this.countResultsBefore(index)))}`
+    return html`${this.groups.map((group, index) => this.renderGroup(group, this.countResultsBefore(index)))}${this
+      .historyUnavailable
+      ? html`<div class="search-hint">${HISTORY_UNAVAILABLE}</div>`
+      : nothing}`
+  }
+
+  private describeEmpty(): string {
+    const none = `No results for "${parseSearchQuery(this.query).text}"`
+    return this.historyUnavailable ? `${none}. ${HISTORY_UNAVAILABLE}` : none
   }
 
   private describeHint(): string {
-    if (this.searchState === 'empty') return `No results for "${parseSearchQuery(this.query).text}"`
+    if (this.searchState === 'empty') return this.describeEmpty()
     if (this.searchState === 'failed') return 'Search is not available right now'
     return HINT
   }
