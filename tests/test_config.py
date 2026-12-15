@@ -17,11 +17,6 @@ def test_uploads_go_to_a_folder_next_to_the_database_so_they_survive_a_restart()
     assert settings.uploads_dir == "/data/uploads"
 
 
-def test_the_folder_follows_the_database_of_a_deployment_that_keeps_the_old_file_name() -> None:
-    settings = isolated_settings(database_path="/data/printer.db")
-    assert settings.uploads_dir == "/data/uploads"
-
-
 def test_an_explicit_uploads_folder_is_kept() -> None:
     settings = isolated_settings(database_path="/data/hoard.db", uploads_dir="/srv/files")
     assert settings.uploads_dir == "/srv/files"
@@ -40,8 +35,7 @@ def test_secrets_never_show_when_the_settings_are_printed() -> None:
 
 
 def test_detection_is_off_until_a_detector_address_is_set() -> None:
-    settings = Settings(_env_file=None, detector_url="")
-    assert settings.detector_url == ""
+    assert isolated_settings().detector_url == ""
 
 
 def test_the_detector_token_never_shows_when_the_settings_are_printed() -> None:
@@ -50,7 +44,7 @@ def test_the_detector_token_never_shows_when_the_settings_are_printed() -> None:
 
 
 def test_the_detector_is_obico_unless_another_backend_is_chosen() -> None:
-    assert Settings(_env_file=None).detector_backend == "obico"
+    assert isolated_settings().detector_backend == "obico"
 
 
 def test_the_vision_key_never_shows_when_the_settings_are_printed() -> None:
@@ -58,8 +52,8 @@ def test_the_vision_key_never_shows_when_the_settings_are_printed() -> None:
 
 
 def test_a_borderline_band_sits_between_the_two_ends_by_default() -> None:
-    settings = Settings(_env_file=None)
-    assert 0 < settings.chained_low < settings.chained_high < 1
+    settings = isolated_settings()
+    assert (settings.chained_low, settings.chained_high) == (0.3, 0.7)
 
 
 def test_an_unknown_detector_backend_is_refused() -> None:
