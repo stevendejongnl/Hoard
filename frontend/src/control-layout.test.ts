@@ -133,6 +133,12 @@ describe('changing the layout', () => {
     expect(shiftCard(layout, 'camera', 1, 'move').order).toEqual(['macros', 'move', 'camera'])
   })
 
+  it('leaves the layout as it is when the card is not among the cards of the filter', () => {
+    const layout = layoutOf(['macros', 'camera', 'move'])
+    expect(shiftCard(layout, 'macros', 1, 'move')).toEqual(layout)
+    expect(shiftCard(layout, 'macros', -1, 'move')).toEqual(layout)
+  })
+
   it('sets the span of a card, and one column is the same as none', () => {
     expect(setSpan(layoutOf(['camera']), 'camera', 3).spans).toEqual({ camera: 3 })
     expect(setSpan(layoutOf(['camera'], [], { camera: 3 }), 'camera', 1).spans).toEqual({})
