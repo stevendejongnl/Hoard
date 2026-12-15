@@ -85,6 +85,7 @@ class PrinterPower:
             await self._klipper.post(RESTART_PATH)
         except Exception as exc:
             log.warning("Firmware restart after the power came on failed: %s", exc)
+            return False
         return True
 
 
