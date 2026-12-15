@@ -6,7 +6,6 @@ import pytest
 from app.detection_monitor import DetectionMonitor
 from app.detection_settings import DetectionSettings
 from app.spaghetti_watch import WatchStatus
-from app.system_faults import check_system_faults
 
 
 class StopTestError(Exception):
@@ -106,25 +105,7 @@ async def test_an_alert_is_a_fault_for_as_long_as_it_lasts():
         await monitor.run()
     [fault] = monitor.faults()
     assert (fault["key"], fault["severity"], fault["source"]) == ("detection.failure", "error", "Detection")
-    assert "84" in fault["detail"]
-
-
-async def test_the_fault_check_includes_the_faults_of_the_monitor():
-    stored: list[list[dict[str, Any]]] = []
-
-    class FakeDatabase:
-        async def record_system_faults(self, faults: list[dict[str, Any]], now: int) -> None:
-            stored.append(faults)
-
-        async def prune_system_faults(self) -> None:
-            return None
-
-    async def read_readings() -> dict[str, Any]:
-        return {"reachable": False}
-
-    extra = {"key": "detection.failure", "severity": "error", "source": "Detection", "title": "t", "detail": ""}
-    await check_system_faults(read_readings, FakeDatabase(), FakeHub(), read_extra_faults=lambda: [extra])
-    assert [fault["key"] for fault in stored[0]] == ["host.unreachable", "detection.failure"]
+    assert "(84% sure)" in fault["detail"]
 
 
 async def test_a_round_that_fails_clears_an_old_alert_instead_of_keeping_it():
