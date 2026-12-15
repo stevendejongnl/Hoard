@@ -48,7 +48,9 @@ function readUnsigned(bytes: Uint8Array, offset: number, size: number): number {
   if (size === 1) return view.getUint8(offset)
   if (size === 2) return view.getUint16(offset)
   if (size === 4) return view.getUint32(offset)
-  return Number(view.getBigUint64(offset))
+  const value = view.getBigUint64(offset)
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('CBOR integer is too large to keep exactly')
+  return Number(value)
 }
 
 function readArgument(bytes: Uint8Array, offset: number, additionalInformation: number): Argument {
@@ -94,6 +96,11 @@ function readSimple(bytes: Uint8Array, offset: number, additionalInformation: nu
   throw new Error('CBOR simple value is not supported')
 }
 
+function finishUnknownLength(items: CborValue[], nextOffset: number, argument: number | null) {
+  if (argument !== null) throw new Error('CBOR break inside an item of known length')
+  return { items, nextOffset }
+}
+
 function readItems(bytes: Uint8Array, offset: number, argument: number | null, itemsPerEntry: number) {
   const items: CborValue[] = []
   const wanted = argument === null ? Infinity : argument * itemsPerEntry
@@ -101,7 +108,7 @@ function readItems(bytes: Uint8Array, offset: number, argument: number | null, i
   while (items.length < wanted) {
     const result = decodeAny(bytes, position)
     position = result.nextOffset
-    if (result.isBreak) break
+    if (result.isBreak) return finishUnknownLength(items, position, argument)
     items.push(result.value)
   }
   return { items, nextOffset: position }
@@ -114,6 +121,7 @@ function readArray(bytes: Uint8Array, offset: number, argument: number | null): 
 
 function readMap(bytes: Uint8Array, offset: number, argument: number | null): Result {
   const { items, nextOffset } = readItems(bytes, offset, argument, 2)
+  if (items.length % 2 !== 0) throw new Error('CBOR map has an odd number of items')
   const map = new Map<CborValue, CborValue>()
   for (let index = 0; index + 1 < items.length; index += 2) map.set(items[index], items[index + 1])
   return { value: map, nextOffset }
