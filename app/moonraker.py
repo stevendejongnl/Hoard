@@ -64,7 +64,8 @@ class MoonrakerClient:
         """A client for the printer's host: it fails at once while the printer is known to be off."""
         return httpx.AsyncClient(transport=GuardedTransport(self.breaker), timeout=timeout)
 
-    def _client_base(self) -> str:
+    @property
+    def base_url(self) -> str:
         return self._settings.moonraker_url
 
     # ── REST ──────────────────────────────────────────────────────────────────

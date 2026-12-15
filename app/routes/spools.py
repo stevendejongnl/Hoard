@@ -7,14 +7,14 @@ from pydantic import BaseModel
 
 from app.background_tasks import run_in_background
 from app.db import Database as SqliteDatabase
-from app.recorder import _recalculate_spool_prints
+from app.recorder import recalculate_spool_prints
 from app.routes.dependencies import Cache, Database
 
 router = APIRouter(prefix="/api/spools", tags=["spools"])
 
 
 def provide_spool_price_recalculator() -> Callable[[int], Coroutine[Any, Any, None]]:
-    return _recalculate_spool_prints
+    return recalculate_spool_prints
 
 
 SpoolPriceRecalculator = Annotated[

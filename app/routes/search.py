@@ -17,7 +17,7 @@ def _parse_scopes(scope: str) -> set[str]:
 
 
 def _match_history(result: dict[str, Any], query: str) -> list[dict[str, Any]]:
-    jobs = [job for job in result.get("jobs", []) if job.get("status") == "completed"]
+    jobs = [job for job in result.get("jobs", []) if job.get("status") == "completed" and "job_id" in job]
     matched = [
         {
             "job_id": job["job_id"],

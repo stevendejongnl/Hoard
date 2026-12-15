@@ -28,7 +28,7 @@ def _translate_webcam_errors() -> Iterator[None]:
 async def _resolved_cams(moonraker: MoonrakerClient) -> list[dict]:
     data = await moonraker.get("/server/webcams/list")
     cams = data.get("webcams", [])
-    base = moonraker._client_base()
+    base = moonraker.base_url
     for cam in cams:
         for field in ("stream_url", "snapshot_url"):
             url = cam.get(field, "")

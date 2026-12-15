@@ -321,7 +321,7 @@ class PrintRecorder:
         snapshot_url: str = webcams[0].get("snapshot_url", "")
         # Resolve relative URLs to Moonraker base
         if snapshot_url.startswith("/"):
-            return self._moonraker._client_base() + snapshot_url
+            return self._moonraker.base_url + snapshot_url
         return snapshot_url
 
     def _open_printer_client(self) -> Any:
@@ -535,7 +535,7 @@ async def startup_reconcile(lookback: int = 1000) -> None:
     await print_recorder.startup_reconcile(lookback)
 
 
-async def _recalculate_spool_prints(spool_id: int) -> None:
+async def recalculate_spool_prints(spool_id: int) -> None:
     await print_recorder.recalculate_spool_prints(spool_id)
 
 

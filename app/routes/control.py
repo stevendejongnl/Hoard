@@ -241,7 +241,7 @@ async def web_clients(moonraker: Moonraker) -> list[dict]:
         config = (await moonraker.get("/server/config"))["config"]
     except Exception:
         return []
-    parts = urlsplit(moonraker._client_base())
+    parts = urlsplit(moonraker.base_url)
     return [{"name": name, "url": f"{parts.scheme}://{parts.hostname}"} for name in find_installed_clients(config)]
 
 
