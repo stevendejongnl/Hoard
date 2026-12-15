@@ -66,3 +66,19 @@ async def test_a_connection_opens_through_the_injected_connect_and_keeps_its_row
             row = await cursor.fetchone()
     assert row is not None
     assert row["one"] == 1
+
+
+async def test_initialising_removes_rows_that_an_earlier_delete_left_behind(tmp_path):
+    path = str(tmp_path / "orphans.db")
+    database = Database(path)
+    await database.initialise()
+    project, _ = await create_project_with_children(database)
+    async with aiosqlite.connect(path) as raw_connection:
+        await raw_connection.execute("DELETE FROM projects WHERE id = ?", (project["id"],))
+        await raw_connection.commit()
+
+    await database.initialise()
+
+    assert await count_rows(database, "project_files") == 0
+    assert await count_rows(database, "project_links") == 0
+    assert await count_rows(database, "project_prints") == 0

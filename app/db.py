@@ -338,6 +338,31 @@ async def _move_charge(connection: aiosqlite.Connection, job_id: str, new_spool_
     await connection.execute(change, (-grams, new_spool_id))
 
 
+class ForeignKeyConnection:
+    """A connection that turns on foreign keys when it opens: SQLite has them off for every new connection."""
+
+    def __init__(self, connection: aiosqlite.Connection) -> None:
+        self.connection = connection
+
+    async def __aenter__(self) -> aiosqlite.Connection:
+        opened = await self.connection.__aenter__()
+        await opened.execute("PRAGMA foreign_keys = ON")
+        return opened
+
+    async def __aexit__(self, *exception_details: Any) -> None:
+        await self.connection.__aexit__(*exception_details)
+
+
+async def _remove_orphan_project_rows(connection: aiosqlite.Connection) -> None:
+    """Rows that stayed behind while foreign keys were off: children of a project or file that is gone."""
+    for table in ("project_files", "project_links", "project_prints"):
+        await connection.execute(f"DELETE FROM {table} WHERE project_id NOT IN (SELECT id FROM projects)")
+    await connection.execute(
+        "UPDATE project_prints SET project_file_id = NULL "
+        "WHERE project_file_id IS NOT NULL AND project_file_id NOT IN (SELECT id FROM project_files)"
+    )
+
+
 class Database:
     """The SQLite database of Hoard. Every query opens its own connection through `connect`, so how connections are
     made can be injected: a test or another caller creates its own Database for its own file."""
@@ -376,10 +401,11 @@ class Database:
             await _create_system_tables(connection)
             await connection.commit()
             await _create_indexes(connection)
+            await _remove_orphan_project_rows(connection)
             await connection.commit()
 
-    def open_connection(self) -> aiosqlite.Connection:
-        return self._connect(self.path, timeout=self._timeout)
+    def open_connection(self) -> ForeignKeyConnection:
+        return ForeignKeyConnection(self._connect(self.path, timeout=self._timeout))
 
     async def record_system_faults(self, faults: list[dict[str, Any]], now: int) -> None:
         """Brings the open faults in line with what is wrong now: new ones start, gone ones are cleared."""
