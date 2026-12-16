@@ -1,6 +1,6 @@
 from typing import Any
 
-from app.system_snapshot import build_sections
+from app.health.domain.system_sections import build_sections
 
 PI_READINGS: dict[str, Any] = {
     "system_info": {

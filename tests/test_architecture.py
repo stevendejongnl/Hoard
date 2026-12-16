@@ -501,3 +501,52 @@ def test_the_control_routes_live_in_the_interface_of_the_context():
         "printer_routes.py",
         "request_models.py",
     }
+
+
+# The health context: its domain is pure, and the rest of the app reaches it only through its contracts.
+HEALTH_DIRECTORY = APP_DIRECTORY / "health"
+
+
+def imports_of_the_app_outside(tree: ast.AST, package: str) -> set[str]:
+    return {name for name in imported_names(tree) if is_inside(name, "app") and not is_inside(name, package)}
+
+
+def test_the_rules_see_an_import_of_the_app_outside_a_package_in_source_text():
+    tree = ast.parse("from app.power.contracts import x\nfrom app.health.domain.host_objects import y\nimport math\n")
+    assert imports_of_the_app_outside(tree, "app.health.domain") == {"app.power.contracts", "app.power.contracts.x"}
+
+
+def test_the_health_domain_has_modules():
+    assert modules_in(HEALTH_DIRECTORY / "domain")
+
+
+def test_the_health_domain_imports_no_framework_client_driver_or_route():
+    found = [
+        path.name
+        for path in modules_in(HEALTH_DIRECTORY / "domain")
+        if imports_any(parse_module(path), FORBIDDEN_FOR_A_DOMAIN)
+    ]
+    assert found == []
+
+
+def test_the_health_domain_imports_nothing_else_of_the_app():
+    found = [
+        path.name
+        for path in modules_in(HEALTH_DIRECTORY / "domain")
+        if imports_of_the_app_outside(parse_module(path), "app.health.domain")
+    ]
+    assert found == []
+
+
+def test_only_the_contracts_and_the_composition_of_health_are_imported_from_outside_the_context():
+    allowed = ("app.health.contracts", "app.health.composition")
+    found = {
+        str(path.relative_to(APP_DIRECTORY))
+        for path in app_module_paths()
+        if HEALTH_DIRECTORY not in path.parents
+        and any(
+            is_inside(name, "app.health") and not any(is_inside(name, ok) for ok in allowed)
+            for name in imported_names(parse_module(path))
+        )
+    }
+    assert found == set()
