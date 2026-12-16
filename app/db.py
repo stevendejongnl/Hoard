@@ -57,7 +57,7 @@ async def _create_push_subscriptions(connection: aiosqlite.Connection) -> None:
     """)
 
 
-async def _create_system_tables(connection: aiosqlite.Connection) -> None:
+async def create_detection_tables(connection: aiosqlite.Connection) -> None:
     await connection.execute("""
         CREATE TABLE IF NOT EXISTS detection_settings (
             key   TEXT PRIMARY KEY,
@@ -183,7 +183,7 @@ class Database:
             await connection.commit()
             await _create_push_subscriptions(connection)
             await connection.commit()
-            await _create_system_tables(connection)
+            await create_detection_tables(connection)
             await connection.commit()
             await _create_indexes(connection)
             await connection.commit()
