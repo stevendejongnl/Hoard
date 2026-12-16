@@ -47,3 +47,11 @@ def describe_status(status: dict, fan_objects: list[str]) -> dict:
         "manual_probe": describe_manual_probe(status["manual_probe"]),
         "fans": describe_fans(status, fan_objects),
     }
+
+
+def describe_klipper_info(info: object) -> dict | None:
+    """What Klipper says about itself, or None when the answer has no state."""
+    try:
+        return {"state": info["state"], "message": info.get("state_message", "")}  # type: ignore[index, attr-defined]
+    except (KeyError, TypeError, AttributeError):
+        return None

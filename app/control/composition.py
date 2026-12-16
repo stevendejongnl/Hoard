@@ -14,6 +14,7 @@ from app.control.infrastructure.sqlite_control_layouts import SqliteControlLayou
 from app.control.interface.access_routes import router as access_router
 from app.control.interface.klipper_routes import router as klipper_router
 from app.control.interface.layout_routes import router as layout_router
+from app.control.interface.moonraker_printer_line import MoonrakerPrinterLine
 from app.control.interface.printer_failure import explain_failure
 from app.control.interface.printer_gateway import ask_printer, command_printer
 from app.control.interface.printer_routes import router as printer_router
@@ -26,6 +27,7 @@ def build_control_access(announce: Callable[[dict[str, Any]], Awaitable[None]]) 
 
 
 __all__ = [
+    "MoonrakerPrinterLine",
     "InMemoryControlLayoutRepository",
     "SqliteControlLayoutRepository",
     "create_control_schema",

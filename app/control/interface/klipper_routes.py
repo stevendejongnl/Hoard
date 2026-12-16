@@ -1,51 +1,28 @@
-from collections.abc import Callable
 from urllib.parse import urlsplit
 
-import httpx
 from fastapi import APIRouter, HTTPException, Response
 
 from app.control.domain.web_clients import find_installed_clients
+from app.control.interface.dependencies import Console
+from app.control.interface.error_mapping import control_errors
 from app.control.interface.printer_failure import explain_failure
-from app.control.interface.printer_gateway import command_printer
-from app.moonraker import MoonrakerClient
 from app.power.composition import power_on_for_print
 from app.routes.dependencies import AppSettings, HomeAssistant, HttpClientFactory, Moonraker, PrinterPowerControl
 
 router = APIRouter(prefix="/api/control", tags=["control"])
 
-CreateClient = Callable[..., httpx.AsyncClient]
-
-
-async def _command_printer(moonraker: MoonrakerClient, path: str, answer: dict | None = None, **data: str) -> dict:
-    """Post a command to Moonraker; a printer that refuses is a 502."""
-    await command_printer(moonraker, path, **data)
-    return answer if answer is not None else {"ok": True}
-
-
-async def _restart_printer(moonraker: MoonrakerClient, printer_power: PrinterPowerControl, path: str) -> dict:
-    """A restart that went through makes the loss of Klipper expected for a while."""
-    answer = await _command_printer(moonraker, path)
-    printer_power.note_expected_restart()
-    return answer
-
 
 @router.post("/restart")
-async def restart_klipper(moonraker: Moonraker, printer_power: PrinterPowerControl) -> dict:
-    return await _restart_printer(moonraker, printer_power, "/printer/restart")
+async def restart_klipper(printer_console: Console) -> dict:
+    with control_errors():
+        return await printer_console.restart("/printer/restart")
 
 
 @router.get("/klipper")
-async def klipper_state(moonraker: Moonraker) -> dict:
+async def klipper_state(printer_console: Console) -> dict:
     """What Klipper says about itself; when Klipper does not answer, what Moonraker says about Klipper."""
-    try:
-        info = await moonraker.get("/printer/info")
-        return {"state": info["state"], "message": info.get("state_message", "")}
-    except Exception:
-        pass
-    try:
-        return {"state": (await moonraker.get("/server/info"))["klippy_state"], "message": ""}
-    except Exception as exc:
-        raise await explain_failure(moonraker, exc) from exc
+    with control_errors():
+        return await printer_console.klipper_state()
 
 
 LOG_NAMES = ("klippy", "moonraker")
@@ -75,40 +52,46 @@ async def web_clients(moonraker: Moonraker) -> list[dict]:
 
 
 @router.post("/firmware_restart")
-async def firmware_restart(moonraker: Moonraker, printer_power: PrinterPowerControl) -> dict:
-    return await _restart_printer(moonraker, printer_power, "/printer/firmware_restart")
+async def firmware_restart(printer_console: Console) -> dict:
+    with control_errors():
+        return await printer_console.restart("/printer/firmware_restart")
 
 
 @router.post("/emergency_stop")
-async def emergency_stop(moonraker: Moonraker) -> dict:
-    return await _command_printer(moonraker, "/printer/emergency_stop")
+async def emergency_stop(printer_console: Console) -> dict:
+    with control_errors():
+        return await printer_console.command("/printer/emergency_stop")
 
 
 @router.post("/pause")
-async def pause_print(moonraker: Moonraker) -> dict:
-    return await _command_printer(moonraker, "/printer/print/pause")
+async def pause_print(printer_console: Console) -> dict:
+    with control_errors():
+        return await printer_console.command("/printer/print/pause")
 
 
 @router.post("/resume")
-async def resume_print(moonraker: Moonraker) -> dict:
-    return await _command_printer(moonraker, "/printer/print/resume")
+async def resume_print(printer_console: Console) -> dict:
+    with control_errors():
+        return await printer_console.command("/printer/print/resume")
 
 
 @router.post("/cancel")
-async def cancel_print(moonraker: Moonraker) -> dict:
-    return await _command_printer(moonraker, "/printer/print/cancel")
+async def cancel_print(printer_console: Console) -> dict:
+    with control_errors():
+        return await printer_console.command("/printer/print/cancel")
 
 
 @router.post("/print")
 async def start_print(
     filename: str,
-    moonraker: Moonraker,
+    printer_console: Console,
     create_client: HttpClientFactory,
     home_assistant: HomeAssistant,
     printer_power: PrinterPowerControl,
     app_settings: AppSettings,
 ) -> dict:
     await power_on_for_print(create_client, home_assistant, printer_power, app_settings)
-    return await _command_printer(
-        moonraker, "/printer/print/start", {"ok": True, "filename": filename}, filename=filename
-    )
+    with control_errors():
+        return await printer_console.command(
+            "/printer/print/start", {"ok": True, "filename": filename}, filename=filename
+        )
