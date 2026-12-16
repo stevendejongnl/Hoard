@@ -7,6 +7,7 @@ from httpx import AsyncClient
 
 from app import recorder
 from app.db import Database
+from app.printing.composition import SqlitePrintJobRepository, SqlitePrintPhotoRepository
 from app.projects.composition import SqliteProjectRepository
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
@@ -37,7 +38,8 @@ def recorder_on_the_database(
         influx_client=world.influx,
         event_hub=world.hub,
         home_assistant=world.home_assistant,
-        database=database,
+        print_jobs=SqlitePrintJobRepository(database),
+        print_photos=SqlitePrintPhotoRepository(database),
         print_spools=PrintSpools(spool_repository, world.cache),
         projects=SqliteProjectRepository(database),
         cache_store=world.cache,

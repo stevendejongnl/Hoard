@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.db import Database
 from app.main import app
+from app.printing.composition import SqlitePrintJobRepository, SqlitePrintPhotoRepository
 from app.projects.composition import SqliteProjectRepository
 from app.routes.dependencies import provide_printer_power, provide_uploads_directory
 from app.services import install_services
@@ -76,3 +77,15 @@ def project_repository(database: Database) -> SqliteProjectRepository:
 def spool_repository(database: Database) -> SqliteSpoolRepository:
     """The spools in the SQLite file of the database of the test."""
     return SqliteSpoolRepository(database)
+
+
+@pytest.fixture
+def print_job_repository(database: Database) -> SqlitePrintJobRepository:
+    """The print jobs in the SQLite file of the database of the test."""
+    return SqlitePrintJobRepository(database)
+
+
+@pytest.fixture
+def print_photo_repository(database: Database) -> SqlitePrintPhotoRepository:
+    """The print photos in the SQLite file of the database of the test."""
+    return SqlitePrintPhotoRepository(database)
