@@ -2,8 +2,8 @@ import httpx
 import pytest
 from httpx import AsyncClient
 
+from app.control.interface.printer_errors import explain_printer_error
 from app.moonraker_connection import PrinterUnreachableError
-from app.printer_errors import explain_printer_error
 from tests.route_fakes import FakeMoonraker, install_fakes
 
 PRINTER_ADDRESS = "http://192.168.1.102/printer/gcode/script"

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
-from app.control_layout import DEVICES, ControlLayout
+from app.control.domain.layout import DEVICES
+from app.control.interface.layout_models import ControlLayout
 from app.routes.dependencies import Database
 
 router = APIRouter(prefix="/api/control/layout", tags=["control"])

@@ -235,7 +235,9 @@ def test_no_module_outside_the_root_creates_or_imports_an_influx_instance():
 
 def test_no_module_outside_the_root_imports_the_event_hub_or_control_access_instance():
     imported = modules_outside_the_root_that(
-        lambda tree: imports_a_name(tree, ("app.server_sent_events.hub", "app.control_access.control_access"))
+        lambda tree: imports_a_name(
+            tree, ("app.server_sent_events.hub", "app.control.application.control_access.control_access")
+        )
     )
     assert imported == set()
 

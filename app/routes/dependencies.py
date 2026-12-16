@@ -15,7 +15,7 @@ import httpx
 from fastapi import Depends, Request
 
 from app.config import Settings
-from app.control_access import ControlAccess
+from app.control.contracts import ControlAccess
 from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 
 from app.cache import RedisCache
 from app.config import Settings
-from app.control_access import ControlAccess
+from app.control.composition import build_control_access
 from app.db import Database
 from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient
@@ -49,7 +49,7 @@ def install_services(
     home_assistant = HomeAssistantClient(influx, app_settings)
     application.state.settings = app_settings
     application.state.event_hub = event_hub
-    application.state.control_access = ControlAccess(announce=partial(event_hub.broadcast, "control_access"))
+    application.state.control_access = build_control_access(partial(event_hub.broadcast, "control_access"))
     application.state.influx = influx
     application.state.moonraker = moonraker
     application.state.home_assistant = home_assistant

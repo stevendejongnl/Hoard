@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.config_save import CONFIGFILE_ATTRIBUTES, SAVE_CONFIG_SCRIPT, describe_pending_changes
-from app.moonraker import MoonrakerClient
-from app.printer_commands import (
-    CALIBRATION_STEPS,
-    FLUIDD_MACROS_KEY,
-    FLUIDD_NAMESPACE,
+from app.control.domain.commands import CALIBRATION_STEPS, is_locked
+from app.control.domain.config_save import CONFIGFILE_ATTRIBUTES, SAVE_CONFIG_SCRIPT, describe_pending_changes
+from app.control.domain.macros import FLUIDD_MACROS_KEY, FLUIDD_NAMESPACE, describe_macros
+from app.control.domain.probe_offset import find_probe_offset
+from app.control.domain.status import describe_status, list_fan_objects
+from app.control.interface.printer_failure import explain_failure
+from app.control.interface.printer_gateway import ask_printer, command_printer
+from app.control.interface.request_models import (
     BabystepRequest,
     ExtrudeRequest,
     FanRequest,
@@ -17,15 +19,9 @@ from app.printer_commands import (
     ProbeRequest,
     SpeedRequest,
     TemperatureRequest,
-    describe_macros,
-    describe_status,
-    is_locked,
-    list_fan_objects,
 )
-from app.probe_offset import find_probe_offset
+from app.moonraker import MoonrakerClient
 from app.routes.dependencies import Moonraker, PrinterPowerControl
-from app.routes.printer_failure import explain_failure
-from app.routes.printer_gateway import ask_printer, command_printer
 
 router = APIRouter(prefix="/api/control", tags=["control"])
 

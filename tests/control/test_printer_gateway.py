@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from app.routes.printer_gateway import ask_printer, command_printer
+from app.control.composition import ask_printer, command_printer
 
 
 class FakeMoonraker:

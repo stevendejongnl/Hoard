@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app import recorder, server_sent_events, system_faults
 from app.chunk_reaper import run_chunk_reaper
 from app.config import Settings
+from app.control.composition import routers as control_routers
 from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
@@ -30,23 +31,17 @@ from app.projects.composition import LinkEnrichment
 from app.projects.composition import router as project_router
 from app.routes import (
     chunks,
-    control,
-    control_layout,
     detection,
     energy,
     files,
     history,
     predict,
-    printer_commands,
     prints,
     push,
     search,
     system,
     temperatures,
     webcams,
-)
-from app.routes import (
-    control_access as control_access_routes,
 )
 from app.routes.dependencies import AppSettings, EventHub, provide_chunk_directory
 from app.services import install_services
@@ -175,13 +170,10 @@ def create_lifespan(app_settings: Any):
 
 _ROUTERS = (
     switch_router,
-    control.router,
+    *control_routers,
     auto_power_off_router,
     power_sequence_router,
     energy.router,
-    control_access_routes.router,
-    control_layout.router,
-    printer_commands.router,
     chunks.router,
     files.router,
     webcams.router,

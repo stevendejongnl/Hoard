@@ -4,11 +4,12 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, HTTPException, Response
 
+from app.control.domain.web_clients import find_installed_clients
+from app.control.interface.printer_failure import explain_failure
+from app.control.interface.printer_gateway import command_printer
 from app.moonraker import MoonrakerClient
 from app.power.composition import power_on_for_print
 from app.routes.dependencies import AppSettings, HomeAssistant, HttpClientFactory, Moonraker, PrinterPowerControl
-from app.routes.printer_failure import explain_failure
-from app.routes.printer_gateway import command_printer
 
 router = APIRouter(prefix="/api/control", tags=["control"])
 
@@ -60,14 +61,6 @@ async def download_log(name: str, moonraker: Moonraker) -> Response:
         raise await explain_failure(moonraker, exc) from exc
     headers = {"Content-Disposition": f'attachment; filename="{name}.log"'}
     return Response(content, media_type="text/plain; charset=utf-8", headers=headers)
-
-
-WEB_CLIENTS = {"fluidd": "Fluidd", "mainsail": "Mainsail"}
-
-
-def find_installed_clients(config: dict) -> list[str]:
-    sections = [name.lower() for name in config if name.startswith("update_manager")]
-    return [label for key, label in WEB_CLIENTS.items() if any(key in section for section in sections)]
 
 
 @router.get("/web_clients")

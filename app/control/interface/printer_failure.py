@@ -1,8 +1,8 @@
 import httpx
 from fastapi import HTTPException
 
+from app.control.interface.printer_errors import explain_printer_error
 from app.moonraker import MoonrakerClient
-from app.printer_errors import explain_printer_error
 
 
 async def read_klipper_state(moonraker: MoonrakerClient) -> dict | None:

@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.control_access import ControlAccess
+from app.control.contracts import ControlAccess
 from app.routes.dependencies import provide_control_access
 
 router = APIRouter(prefix="/api/control/access", tags=["control"])

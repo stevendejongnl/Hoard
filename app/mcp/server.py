@@ -4,7 +4,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 
-from app.control_access import GRANT_SECONDS, REQUEST_SECONDS, ControlAccess
+from app.control.contracts import GRANT_SECONDS, REQUEST_SECONDS, ControlAccess
 from app.mcp.api_request import ApiReply, ApiRequest, ToolArgumentError, build_api_request
 from app.mcp.catalog import ToolDefinition
 from app.mcp.tokens import McpClient
