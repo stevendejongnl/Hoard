@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 
 from app.gcode_meta import extract_gcode_meta
 from app.ports import CachePort
-from app.spools.contracts import grams_of_job
+from app.spools.contracts import PrintSpools, grams_of_job
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +79,7 @@ class PrintRecorder:
         event_hub: Any,
         home_assistant: Any,
         database: Any,
+        print_spools: PrintSpools,
         cache_store: CachePort,
         app_settings: Any,
         gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] | None = None,
@@ -93,6 +94,7 @@ class PrintRecorder:
         self._hub = event_hub
         self._home_assistant = home_assistant
         self.database = database
+        self.print_spools = print_spools
         self._cache = cache_store
         self._extract_gcode_meta = gcode_meta_extractor or partial(extract_gcode_meta, moonraker=moonraker_client)
         self._sleep = sleep
@@ -110,8 +112,7 @@ class PrintRecorder:
         job_id = job.get("job_id", "")
         if not job_id:
             return
-        spool = await self.database.get_active_spool()
-        await self.database.note_print_start(job_id, spool["id"] if spool else None)
+        await self.print_spools.note_print_start(job_id)
 
     async def finish_print(self, job: dict[str, Any]) -> None:
         """Take the filament off the spool, however the print ended, and record the cost of a completed one."""
@@ -134,8 +135,7 @@ class PrintRecorder:
         job_id = job.get("job_id", "")
         if not job_id:
             return
-        if await self.database.charge_print(job_id, self._used_grams(job, slicer_grams)):
-            await self._cache.invalidate("spools:list")
+        await self.print_spools.charge_print(job_id, self._used_grams(job, slicer_grams))
 
     def _used_grams(self, job: dict[str, Any], slicer_grams: float | None) -> float:
         """The slicer's weight for a completed print, else the length the printer really fed."""
@@ -145,10 +145,7 @@ class PrintRecorder:
 
     async def _spool_of(self, job_id: str) -> dict[str, Any] | None:
         """The spool the print is linked to; a print without a link was printed from the loaded one."""
-        link = await self.database.get_print_spool(job_id)
-        if link is None:
-            return await self.database.get_active_spool()
-        return await self.database.get_spool(link["spool_id"])
+        return await self.print_spools.spool_of(job_id)
 
     # ── One print ─────────────────────────────────────────────────────────────
 
@@ -282,7 +279,7 @@ class PrintRecorder:
         end_timestamp: float = job.get("end_time", 0)
         await self._cache.invalidate_prefix("history:")
         await self._cache.invalidate(f"print:{job_id}")
-        await self.database.link_print_spool(job_id, costs.spool_id, costs.filament_grams)
+        await self.print_spools.link_print(job_id, costs.spool_id, costs.filament_grams)
         # Keep project_prints stats in sync so projects auto-update without manual refresh
         await self.database.refresh_project_prints_stats(
             job_id, costs.duration_seconds, costs.filament_grams, costs.total
@@ -383,7 +380,7 @@ class PrintRecorder:
         """Prints that ended while Hoard was away still have to come off their spool."""
         if not jobs:
             return
-        awaiting = await self.database.list_jobs_awaiting_charge()
+        awaiting = await self.print_spools.list_jobs_awaiting_charge()
         for job in jobs:
             if job.get("job_id") in awaiting and job.get("status") != "in_progress":
                 await self._charge_spool(job, await self._slicer_grams(job))
@@ -398,8 +395,8 @@ class PrintRecorder:
 
     async def _jobs_missing_cost_data(self, jobs: list[dict], influx_index: dict[tuple[str, int], dict]) -> list[dict]:
         # Spool assignments let us detect zero-filament-cost issues
-        print_spools = {entry["job_id"]: entry for entry in await self.database.list_print_spools()}
-        spools_by_id = {spool["id"]: spool for spool in await self.database.list_spools()}
+        print_spools = await self.print_spools.links_by_job()
+        spools_by_id = await self.print_spools.spools_by_id()
         return [job for job in jobs if self._lacks_cost_data(job, influx_index, print_spools, spools_by_id)]
 
     @staticmethod
@@ -454,34 +451,20 @@ class PrintRecorder:
 
         Triggered when a spool's cost_per_gram is updated.
         """
-        try:
-            print_spools = await self.database.list_print_spools()
-            job_ids = [entry["job_id"] for entry in print_spools if entry.get("spool_id") == spool_id]
-            if not job_ids:
-                return
-            log.info("spool cost update: recalculating %d prints for spool %d", len(job_ids), spool_id)
-            semaphore = asyncio.Semaphore(3)
-            done = {"count": 0}
+        await self.print_spools.recalculate_spool_prints(spool_id, self._recalculate_one)
 
-            async def fix_one(job_id: str) -> None:
-                async with semaphore:
-                    await self._recalculate_one(job_id, done)
-
-            await asyncio.gather(*[fix_one(job_id) for job_id in job_ids])
-            log.info("spool cost update: recalculated %d/%d prints", done["count"], len(job_ids))
-        except Exception as exc:
-            log.warning("spool cost update failed: %s", exc)
-
-    async def _recalculate_one(self, job_id: str, done: dict[str, int]) -> None:
+    async def _recalculate_one(self, job_id: str) -> bool:
+        """Record the print again with the price of its spool; False when that could not be done."""
         try:
             job_data = await self._moonraker.get("/server/history/job", uid=job_id)
             job = job_data.get("job", {})
             if not job:
-                return
+                return False
             await self.record_print(job, skip_settle=True)
-            done["count"] += 1
         except Exception as exc:
             log.warning("spool recalc: failed %s: %s", job_id, exc)
+            return False
+        return True
 
     async def periodic_reconcile(self, interval_s: int = 300) -> None:
         """Run a quick reconcile every N seconds covering the last 20 prints.

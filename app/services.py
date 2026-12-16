@@ -20,6 +20,8 @@ from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import PrinterStateTracker, SSEHub
+from app.spools.composition import SqliteSpoolRepository
+from app.spools.contracts import PrintSpools
 
 
 def install_services(
@@ -27,6 +29,8 @@ def install_services(
 ) -> None:
     cache = cache or RedisCache()
     push_notifier = PushNotifier(database, app_settings)
+    spool_repository = SqliteSpoolRepository(database)
+    print_spools = PrintSpools(spool_repository, cache)
     event_hub = SSEHub()
     moonraker = MoonrakerClient(app_settings)
     printer_power = PrinterPower(moonraker)
@@ -44,6 +48,8 @@ def install_services(
     )
     application.state.database = database
     application.state.cache = cache
+    application.state.spool_repository = spool_repository
+    application.state.print_spools = print_spools
     application.state.push_notifier = push_notifier
     application.state.print_recorder = PrintRecorder(
         moonraker_client=moonraker,
@@ -51,6 +57,7 @@ def install_services(
         event_hub=event_hub,
         influx_client=influx,
         database=database,
+        print_spools=print_spools,
         cache_store=cache,
         app_settings=app_settings,
     )

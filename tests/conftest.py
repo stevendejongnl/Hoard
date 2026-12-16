@@ -8,6 +8,7 @@ from app.db import Database
 from app.main import app
 from app.routes.dependencies import provide_printer_power, provide_uploads_directory
 from app.services import install_services
+from app.spools.composition import SqliteSpoolRepository
 from tests.database_registry import close_created_databases, create_initialised_database, track_database
 from tests.route_fakes import FakePrinterPower, ProviderOverrides, override_provider
 from tests.settings_fakes import isolated_settings
@@ -62,3 +63,9 @@ async def close_databases_of_the_test():
     """Closes every Database the test made, so no connection outlives its test."""
     yield
     await close_created_databases()
+
+
+@pytest.fixture
+def spool_repository(database: Database) -> SqliteSpoolRepository:
+    """The spools in the SQLite file of the database of the test."""
+    return SqliteSpoolRepository(database)

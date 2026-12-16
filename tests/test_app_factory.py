@@ -2,6 +2,7 @@ import httpx
 
 from app.main import create_app
 from app.mcp.tokens import hash_token
+from app.spools.composition import SqliteSpoolRepository
 from tests.settings_fakes import IsolatedSettings, isolated_settings
 
 TOOLS_LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
@@ -71,7 +72,7 @@ async def test_the_app_builds_one_database_from_the_settings_it_is_given(tmp_pat
 async def test_the_routes_read_the_database_of_the_app_they_belong_to(tmp_path):
     app = create_app(create_settings(database_path=str(tmp_path / "routes.db")))
     await app.state.database.initialise()
-    await app.state.database.create_spool(
+    await SqliteSpoolRepository(app.state.database).create_spool(
         {
             "brand": "eSUN",
             "material": "PLA",

@@ -3,44 +3,19 @@
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
-from app.spools.domain.errors import DuplicateSpoolTagError
+from app.spools.infrastructure.in_memory_spools import InMemorySpoolRepository
 
 
-class FakeSpoolRepository:
+class CountingSpoolRepository(InMemorySpoolRepository):
+    """The in-memory repository, and how often the list was read."""
+
     def __init__(self) -> None:
-        self.spools: dict[int, dict[str, Any]] = {}
-        self.spools_with_prints: set[int] = set()
+        super().__init__()
         self.listed = 0
 
     async def list_spools(self) -> list[dict[str, Any]]:
         self.listed += 1
-        return list(self.spools.values())
-
-    async def find_spool_by_tag(self, tag_id: str) -> dict[str, Any] | None:
-        return next((spool for spool in self.spools.values() if spool.get("tag_id") == tag_id), None)
-
-    async def create_spool(self, data: dict[str, Any]) -> dict[str, Any]:
-        self.refuse_a_tag_in_use(None, data.get("tag_id"))
-        spool = {**data, "id": len(self.spools) + 1}
-        self.spools[spool["id"]] = spool
-        return spool
-
-    async def update_spool(self, spool_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
-        if spool_id not in self.spools:
-            return None
-        self.refuse_a_tag_in_use(spool_id, data.get("tag_id"))
-        self.spools[spool_id] = {**self.spools[spool_id], **data}
-        return self.spools[spool_id]
-
-    async def delete_spool(self, spool_id: int) -> bool:
-        if spool_id in self.spools_with_prints:
-            return False
-        self.spools.pop(spool_id, None)
-        return True
-
-    def refuse_a_tag_in_use(self, spool_id: int | None, tag_id: str | None) -> None:
-        if tag_id and any(s.get("tag_id") == tag_id and s["id"] != spool_id for s in self.spools.values()):
-            raise DuplicateSpoolTagError
+        return await super().list_spools()
 
 
 class FakeSpoolCache:

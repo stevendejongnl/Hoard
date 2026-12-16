@@ -87,9 +87,9 @@ async def test_a_spool_without_prints_can_be_deleted(client: AsyncClient):
     assert (await client.get("/api/spools")).json() == []
 
 
-async def test_a_spool_with_linked_prints_cannot_be_deleted(client: AsyncClient, database):
+async def test_a_spool_with_linked_prints_cannot_be_deleted(client: AsyncClient, database, spool_repository):
     spool = (await client.post("/api/spools", json=SPOOL)).json()
-    await database.link_print_spool("job-1", spool["id"], 5.0)
+    await spool_repository.link_print_spool("job-1", spool["id"], 5.0)
     response = await client.delete(f"/api/spools/{spool['id']}")
     assert (response.status_code, response.json()["detail"]) == (409, "Spool has linked prints — unlink first")
 

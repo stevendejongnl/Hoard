@@ -4,6 +4,7 @@ import aiosqlite
 import pytest
 
 from app.db import Database
+from app.spools.composition import SqliteSpoolRepository
 from tests.database_registry import create_initialised_database
 
 SPOOL = {
@@ -39,7 +40,7 @@ async def create_database(tmp_path, connect=aiosqlite.connect) -> Database:
 
 
 async def brands(database: Database) -> list[str]:
-    return [spool["brand"] for spool in await database.list_spools()]
+    return [spool["brand"] for spool in await SqliteSpoolRepository(database).list_spools()]
 
 
 async def test_many_queries_share_one_connection(tmp_path):
@@ -47,9 +48,9 @@ async def test_many_queries_share_one_connection(tmp_path):
     database = await create_database(tmp_path, connect)
     connect.calls.clear()
     try:
-        await database.create_spool(SPOOL)
-        await database.list_spools()
-        await database.list_spools()
+        await SqliteSpoolRepository(database).create_spool(SPOOL)
+        await SqliteSpoolRepository(database).list_spools()
+        await SqliteSpoolRepository(database).list_spools()
         assert len(connect.calls) == 1
     finally:
         await database.close()
@@ -59,7 +60,7 @@ async def test_a_unit_of_work_can_call_the_database_again_without_a_deadlock(tmp
     database = await create_database(tmp_path)
     try:
         async with database.open_connection():
-            await asyncio.wait_for(database.create_spool(SPOOL), timeout=3)
+            await asyncio.wait_for(SqliteSpoolRepository(database).create_spool(SPOOL), timeout=3)
         assert await brands(database) == ["eSUN"]
     finally:
         await database.close()
@@ -82,7 +83,7 @@ async def test_a_write_that_was_not_committed_does_not_reach_the_next_unit_of_wo
     try:
         async with database.open_connection() as connection:
             await connection.execute(INSERT_SPOOL)
-        await database.create_spool(SPOOL)
+        await SqliteSpoolRepository(database).create_spool(SPOOL)
         assert await brands(database) == ["eSUN"]
     finally:
         await database.close()
@@ -99,7 +100,7 @@ async def test_a_rollback_does_not_undo_the_write_of_another_writer(tmp_path):
 
     async def committing_writer() -> None:
         await asyncio.sleep(0.01)
-        await database.create_spool(SPOOL)
+        await SqliteSpoolRepository(database).create_spool(SPOOL)
 
     try:
         results = await asyncio.gather(failing_writer(), committing_writer(), return_exceptions=True)
@@ -112,8 +113,8 @@ async def test_a_rollback_does_not_undo_the_write_of_another_writer(tmp_path):
 async def test_many_concurrent_writers_all_write(tmp_path):
     database = await create_database(tmp_path)
     try:
-        await asyncio.gather(*(database.create_spool(SPOOL) for _ in range(25)))
-        assert len(await database.list_spools()) == 25
+        await asyncio.gather(*(SqliteSpoolRepository(database).create_spool(SPOOL) for _ in range(25)))
+        assert len(await SqliteSpoolRepository(database).list_spools()) == 25
     finally:
         await database.close()
 
@@ -131,7 +132,7 @@ async def test_a_connection_has_foreign_keys_on_and_rows_with_names(tmp_path):
 async def test_close_closes_the_connection_and_a_later_query_opens_a_new_one(tmp_path):
     connect = RecordingConnect()
     database = await create_database(tmp_path, connect)
-    await database.create_spool(SPOOL)
+    await SqliteSpoolRepository(database).create_spool(SPOOL)
     await database.close()
     await database.close()
     assert await brands(database) == ["eSUN"]

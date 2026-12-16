@@ -45,8 +45,10 @@ async def test_a_prediction_without_a_spool_costs_only_electricity(client: Async
     }
 
 
-async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: AsyncClient, database, provider_overrides):
-    spool = await database.create_spool({**SPOOL, "active": 1})
+async def test_a_prediction_uses_the_active_spool_when_none_is_given(
+    client: AsyncClient, database, spool_repository, provider_overrides
+):
+    spool = await spool_repository.create_spool({**SPOOL, "active": 1})
     install_fakes(
         provider_overrides,
         moonraker=moonraker_with_metadata({"filament_weight_total": 10.0, "estimated_time": 3600}),
@@ -59,10 +61,10 @@ async def test_a_prediction_uses_the_active_spool_when_none_is_given(client: Asy
 
 
 async def test_a_prediction_uses_the_given_spool_and_the_filament_length_of_cura(
-    client: AsyncClient, database, provider_overrides
+    client: AsyncClient, database, spool_repository, provider_overrides
 ):
-    await database.create_spool({**SPOOL, "active": 1})
-    other = await database.create_spool({**SPOOL, "material": "PETG", "cost_per_gram": 0.05})
+    await spool_repository.create_spool({**SPOOL, "active": 1})
+    other = await spool_repository.create_spool({**SPOOL, "material": "PETG", "cost_per_gram": 0.05})
     install_fakes(
         provider_overrides,
         moonraker=moonraker_with_metadata({"filament_total": 1000.0}),
@@ -140,9 +142,11 @@ async def test_an_empty_search_finds_nothing(client: AsyncClient):
     }
 
 
-async def test_the_search_finds_completed_prints_spools_and_projects(client: AsyncClient, database, provider_overrides):
+async def test_the_search_finds_completed_prints_spools_and_projects(
+    client: AsyncClient, database, spool_repository, provider_overrides
+):
     install_fakes(provider_overrides, moonraker=history_of("Bracket-v1.gcode", "Vase.gcode"))
-    await database.create_spool(SPOOL)
+    await spool_repository.create_spool(SPOOL)
     project = await database.create_project("Bracket holder")
     body = (await client.get("/api/search?q=BRACKET")).json()
     assert body["history"] == [{"job_id": "0", "filename": "Bracket-v1.gcode", "time": 100, "duration_s": 5}]
@@ -224,10 +228,10 @@ async def test_a_percent_sign_in_the_query_is_text_and_not_a_wildcard(client: As
     assert names == ["100% infill test"]
 
 
-async def test_the_database_finds_spools_and_projects_with_a_limit(database):
+async def test_the_database_finds_spools_and_projects_with_a_limit(database, spool_repository):
     for number in range(12):
         await database.create_project(f"Part {number}")
-    await database.create_spool(SPOOL)
+    await spool_repository.create_spool(SPOOL)
     assert len(await database.search_projects("part", 10)) == 10
-    assert [spool["brand"] for spool in await database.search_spools("orange", 10)] == ["Prusament"]
-    assert await database.search_spools("blue", 10) == []
+    assert [spool["brand"] for spool in await spool_repository.search_spools("orange", 10)] == ["Prusament"]
+    assert await spool_repository.search_spools("blue", 10) == []

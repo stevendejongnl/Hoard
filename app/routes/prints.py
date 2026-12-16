@@ -13,8 +13,8 @@ from pydantic import BaseModel, ConfigDict
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort
-from app.routes.dependencies import Cache, Database, GcodeMetaReader, Influx, Moonraker, PhotosDirectory
-from app.spools.contracts import describe_print_spool, grams_of_job
+from app.routes.dependencies import Cache, Database, GcodeMetaReader, Influx, Moonraker, PhotosDirectory, SpoolStore
+from app.spools.contracts import SpoolRepository, describe_print_spool, grams_of_job
 
 router = APIRouter(tags=["prints"])
 
@@ -121,7 +121,7 @@ def _describe_job(job_id: str, job: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _get_job_stats(
-    job: dict[str, Any], influx: InfluxClient, database: DatabasePort, job_id: str
+    job: dict[str, Any], influx: InfluxClient, spools: SpoolRepository, job_id: str
 ) -> dict[str, Any]:
     """Stats for a single job from its Moonraker job + InfluxDB + SQLite."""
     record = _describe_job(job_id, job)
@@ -130,7 +130,7 @@ async def _get_job_stats(
         cost = await influx.query_by_end_time(record["filename"], end_timestamp)
         for field in _COST_FIELDS:
             record[field] = cost.get(field) if cost else None
-    print_spool = await database.get_print_spool(job_id)
+    print_spool = await spools.get_print_spool(job_id)
     if print_spool:
         record["spool"] = describe_print_spool(print_spool)
     return record
@@ -162,13 +162,14 @@ async def _build_print_detail(
     moonraker: MoonrakerClient,
     influx: InfluxClient,
     database: DatabasePort,
+    spools: SpoolRepository,
     read_gcode_meta: GcodeMetaFunction,
     job_id: str,
 ) -> dict[str, Any]:
     job_row = await database.get_or_create_print_job(job_id)
     job = await _read_job(moonraker, job_id)
     await _lazy_load_gcode_meta(job, database, read_gcode_meta, job_id, job_row)
-    stats = await _get_job_stats(job, influx, database, job_id)
+    stats = await _get_job_stats(job, influx, spools, job_id)
     photos = await database.list_print_photos(job_id)
     project = await database.get_project_for_job(job_id)
     return {
@@ -185,11 +186,12 @@ async def get_print_detail(
     moonraker: Moonraker,
     influx: Influx,
     database: Database,
+    spools: SpoolStore,
     cache: Cache,
     read_gcode_meta: GcodeMetaReader,
 ) -> PrintDetail:
     async def fetch_detail() -> dict[str, Any]:
-        return await _build_print_detail(moonraker, influx, database, read_gcode_meta, job_id)
+        return await _build_print_detail(moonraker, influx, database, spools, read_gcode_meta, job_id)
 
     return PrintDetail.model_validate(await cache.get_or_set(f"print:{job_id}", fetch_detail, ttl=3600))
 

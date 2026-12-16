@@ -2,7 +2,8 @@ import aiosqlite
 
 from app import db
 from app.db import Database
-from app.routes.dependencies import provide_database
+from app.routes.dependencies import provide_spool_repository
+from app.spools.composition import SqliteSpoolRepository
 from tests.database_registry import create_initialised_database, track_database
 from tests.route_fakes import override_provider
 
@@ -37,23 +38,23 @@ class RecordingConnect:
 async def test_two_databases_do_not_see_each_others_rows(tmp_path):
     first = await create_database(tmp_path, "first.db")
     second = await create_database(tmp_path, "second.db")
-    await first.create_spool(SPOOL)
-    assert [spool["brand"] for spool in await first.list_spools()] == ["eSUN"]
-    assert await second.list_spools() == []
+    await SqliteSpoolRepository(first).create_spool(SPOOL)
+    assert [spool["brand"] for spool in await SqliteSpoolRepository(first).list_spools()] == ["eSUN"]
+    assert await SqliteSpoolRepository(second).list_spools() == []
 
 
-async def test_a_query_opens_its_connection_through_the_injected_connect_with_the_timeout(tmp_path, database):
+async def test_a_query_opens_its_connection_through_the_injected_connect_with_the_timeout(tmp_path):
     await create_database(tmp_path, "injected.db")
     connect = RecordingConnect()
     database = track_database(Database(str(tmp_path / "injected.db"), connect=connect, timeout=2.5))
-    await database.list_spools()
+    await SqliteSpoolRepository(database).list_spools()
     assert [(path, options["timeout"]) for path, options in connect.calls] == [(str(tmp_path / "injected.db"), 2.5)]
 
 
 async def test_a_route_reads_from_the_database_that_is_injected(client, provider_overrides, tmp_path):
     other = await create_database(tmp_path, "other.db")
-    await other.create_spool(SPOOL)
-    override_provider(provider_overrides, provide_database, other)
+    await SqliteSpoolRepository(other).create_spool(SPOOL)
+    override_provider(provider_overrides, provide_spool_repository, SqliteSpoolRepository(other))
     response = await client.get("/api/spools")
     assert [spool["brand"] for spool in response.json()] == ["eSUN"]
 

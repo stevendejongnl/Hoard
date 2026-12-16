@@ -10,14 +10,14 @@ from app.spools.domain.errors import (
     SpoolNotFoundError,
     SpoolTagNotFoundError,
 )
-from tests.spools.spool_fakes import FakeSpoolCache, FakeSpoolRepository, RecordingSpawner
+from tests.spools.spool_fakes import CountingSpoolRepository, FakeSpoolCache, RecordingSpawner
 
 SPOOL = {"brand": "eSUN", "material": "PLA", "color": "Black", "cost_per_gram": 0.012, "tag_id": None}
 
 
 class Fixture:
     def __init__(self) -> None:
-        self.repository = FakeSpoolRepository()
+        self.repository = CountingSpoolRepository()
         self.cache = FakeSpoolCache()
         self.spawner = RecordingSpawner()
         self.recalculated: list[int] = []
@@ -104,6 +104,6 @@ async def test_a_spool_without_prints_is_deleted(fixture: Fixture):
 
 async def test_a_spool_with_prints_is_not_deleted(fixture: Fixture):
     spool = await fixture.service.create_spool(SPOOL)
-    fixture.repository.spools_with_prints.add(spool["id"])
+    await fixture.repository.link_print_spool("job1", spool["id"], 1.0)
     with pytest.raises(SpoolInUseError):
         await fixture.service.delete_spool(spool["id"])

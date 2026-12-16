@@ -1,4 +1,5 @@
 from app.db import Database
+from app.spools.composition import SqliteSpoolRepository
 from tests.database_registry import create_initialised_database
 
 
@@ -68,7 +69,7 @@ async def test_update_project_without_changes_returns_the_project_unchanged(tmp_
 
 async def test_update_spool_without_changes_returns_the_spool_unchanged(tmp_path):
     database = await create_database(tmp_path, "empty-spool-update.db")
-    spool = await database.create_spool(
+    spool = await SqliteSpoolRepository(database).create_spool(
         {
             "brand": "Prusa",
             "material": "PLA",
@@ -81,7 +82,7 @@ async def test_update_spool_without_changes_returns_the_spool_unchanged(tmp_path
         }
     )
 
-    result = await database.update_spool(spool["id"], {})
+    result = await SqliteSpoolRepository(database).update_spool(spool["id"], {})
 
     assert result is not None
     assert result["brand"] == "Prusa"

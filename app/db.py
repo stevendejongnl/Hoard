@@ -2,12 +2,12 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 import aiosqlite
 
-from app.spools.composition import SqliteSpoolQueries, create_spool_tables
+from app.spools.composition import create_spool_schema
 from app.sqlite_helpers import add_column_if_missing, escape_like, fetch_inserted_row, table_has_column
 
 
@@ -285,6 +285,9 @@ async def _fetch_project_prints(connection: aiosqlite.Connection, project_id: in
         return [dict(row) for row in await cursor.fetchall()]
 
 
+SchemaStep = Callable[[aiosqlite.Connection], Awaitable[None]]
+
+
 class UnitOfWork:
     """One unit of work on the shared connection of a Database: the writes of the block stay together, and a block that
     fails or does not commit is rolled back. The same task may enter again inside its own block."""
@@ -327,7 +330,7 @@ async def _store_settings(database: "Database", table: str, values: dict[str, An
         await connection.commit()
 
 
-class Database(SqliteSpoolQueries):
+class Database:
     """The SQLite database of Hoard. It keeps one long-lived connection, made through `connect` when it is first needed,
     so how the connection is made can be injected: a test or another caller creates its own Database for its own file.
     Each unit of work holds a lock, so writers wait for each other. Call `close` when the Database is no longer used."""
@@ -337,8 +340,10 @@ class Database(SqliteSpoolQueries):
         path: str = "",
         connect: Callable[..., aiosqlite.Connection] = aiosqlite.connect,
         timeout: float = 5,
+        schema_steps: Sequence[SchemaStep] = (create_spool_schema,),
     ) -> None:
         self.path = path
+        self.schema_steps = schema_steps
         self._connect = connect
         self._timeout = timeout
         self._lock = asyncio.Lock()
@@ -351,7 +356,8 @@ class Database(SqliteSpoolQueries):
         async with self._connect(self.path) as connection:
             await connection.execute("PRAGMA journal_mode=WAL")
             await connection.execute("PRAGMA busy_timeout=5000")
-            await create_spool_tables(connection)
+            for schema_step in self.schema_steps:
+                await schema_step(connection)
             await _create_projects(connection)
             await _create_project_files(connection)
             await _drop_project_files_type_check(connection)

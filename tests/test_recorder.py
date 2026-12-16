@@ -5,6 +5,8 @@ from typing import Any
 import pytest
 
 from app import recorder
+from app.spools.contracts import PrintSpools
+from app.spools.infrastructure.in_memory_spools import InMemorySpoolRepository
 from tests.settings_fakes import isolated_settings
 
 START = 1_700_000_000
@@ -88,25 +90,47 @@ class FakeInflux:
         return self.records
 
 
+LOADED_SPOOL = {
+    "id": 7,
+    "brand": "eSUN",
+    "material": "PLA",
+    "color": "Black",
+    "color_hex": None,
+    "cost_per_gram": 0.02,
+    "initial_weight_g": 1000,
+    "current_weight_g": 1000,
+    "notes": None,
+    "active": 1,
+    "tag_id": None,
+    "created_at": 1,
+}
+
+
+class RecordingSpoolRepository(InMemorySpoolRepository):
+    """The in-memory spools, with the spool 7 loaded, and a journal of the links that are stored."""
+
+    def __init__(self, journal: Journal) -> None:
+        super().__init__()
+        self.journal = journal
+        self.spools[7] = dict(LOADED_SPOOL)
+
+    async def link_print_spool(self, job_id: str, spool_id: int | None, filament_used_g: float) -> None:
+        self.journal.record("db.link_print_spool", job_id, spool_id, filament_used_g)
+        await super().link_print_spool(job_id, spool_id, filament_used_g)
+
+    def replace_links(self, links: list[dict[str, Any]]) -> None:
+        self.links = {
+            link["job_id"]: {"filament_used_g": 0, "awaiting_charge": 0, "charged_g": None, **link} for link in links
+        }
+
+    def replace_spools(self, spools: list[dict[str, Any]]) -> None:
+        self.spools = {spool["id"]: {**LOADED_SPOOL, "active": 0, **spool} for spool in spools}
+
+
 class FakeDatabase:
     def __init__(self, journal: Journal) -> None:
         self.journal = journal
-        self.active_spool: dict[str, Any] | None = {"id": 7, "material": "PLA", "cost_per_gram": 0.02}
-        self.print_spools: list[dict[str, Any]] = []
-        self.spools: list[dict[str, Any]] = []
         self.stale_photos = 0
-
-    async def get_active_spool(self):
-        return self.active_spool
-
-    async def get_print_spool(self, job_id):
-        return None
-
-    async def list_jobs_awaiting_charge(self):
-        return set()
-
-    async def link_print_spool(self, job_id, spool_id, filament_g):
-        self.journal.record("db.link_print_spool", job_id, spool_id, filament_g)
 
     async def refresh_project_prints_stats(self, job_id, duration_s, filament_g, cost_total):
         self.journal.record("db.refresh_project_prints_stats", job_id, duration_s, filament_g, cost_total)
@@ -116,15 +140,6 @@ class FakeDatabase:
 
     async def update_print_job(self, job_id, fields):
         self.journal.record("db.update_print_job", job_id, fields)
-
-    async def list_print_spools(self):
-        return self.print_spools
-
-    async def list_spools(self):
-        return self.spools
-
-    async def get_spool(self, spool_id):
-        return next((spool for spool in self.spools if spool["id"] == spool_id), None)
 
     async def bulk_set_print_end_times(self, end_times):
         self.journal.record("db.bulk_set_print_end_times", end_times)
@@ -160,6 +175,7 @@ class World:
         self.home_assistant = FakeHomeAssistant(self.journal)
         self.influx = FakeInflux(self.journal)
         self.database = FakeDatabase(self.journal)
+        self.spool_repository = RecordingSpoolRepository(self.journal)
         self.cache = FakeCache(self.journal)
         self.hub = FakeHub(self.journal)
         self.gcode_meta: dict[str, Any] | None | Exception = None
@@ -186,6 +202,7 @@ def build_recorder(world: World) -> recorder.PrintRecorder:
         event_hub=world.hub,
         home_assistant=world.home_assistant,
         database=world.database,
+        print_spools=PrintSpools(world.spool_repository, world.cache),
         cache_store=world.cache,
         app_settings=isolated_settings(),
         gcode_meta_extractor=world.extract_gcode_meta,
@@ -255,7 +272,7 @@ async def test_without_exact_energy_the_average_power_and_the_recent_price_are_t
     world.home_assistant.watts = [0.5, 200.0]
     world.home_assistant.price_over = 0.0
     world.home_assistant.price_hours = 0.25
-    world.database.active_spool = None
+    world.spool_repository.spools.clear()
     target = build_recorder(world)
     await target.record_print(completed_job(), skip_settle=True)
 
@@ -298,14 +315,14 @@ async def test_a_failed_influx_write_stops_before_the_broadcast() -> None:
     assert world.journal.named("hub.broadcast") == []
 
 
-class DatabaseThatFailsToLink(FakeDatabase):
+class RepositoryThatFailsToLink(RecordingSpoolRepository):
     async def link_print_spool(self, job_id, spool_id, filament_g):
         raise RuntimeError("database locked")
 
 
 async def test_a_failed_database_store_leaves_no_influx_entry_so_reconcile_repairs_it() -> None:
     world = World()
-    world.database = DatabaseThatFailsToLink(world.journal)
+    world.spool_repository = RepositoryThatFailsToLink(world.journal)
     target = build_recorder(world)
     with pytest.raises(RuntimeError):
         await target.record_print(completed_job(), skip_settle=True)
@@ -415,8 +432,8 @@ async def test_a_print_with_zero_filament_cost_and_a_priced_spool_is_backfilled(
     job = completed_job() | {"filament_used": 4000}
     world.moonraker.history_jobs = [job]
     world.influx.records = [influx_record(job, cost_filament=0, filament_g=0)]
-    world.database.print_spools = [{"job_id": "job1", "spool_id": 7}]
-    world.database.spools = [{"id": 7, "cost_per_gram": 0.02}]
+    world.spool_repository.replace_links([{"job_id": "job1", "spool_id": 7}])
+    world.spool_repository.replace_spools([{"id": 7, "cost_per_gram": 0.02}])
     target = build_recorder(world)
     await target.startup_reconcile()
     assert len(world.journal.named("influx.write_print_job")) == 1
@@ -436,8 +453,8 @@ async def test_zero_filament_cost_without_a_priced_spool_is_left_alone(print_spo
     job = completed_job() | {"filament_used": 4000}
     world.moonraker.history_jobs = [job]
     world.influx.records = [influx_record(job, cost_filament=0, filament_g=0)]
-    world.database.print_spools = print_spools
-    world.database.spools = spools
+    world.spool_repository.replace_links(print_spools)
+    world.spool_repository.replace_spools(spools)
     target = build_recorder(world)
     await target.startup_reconcile()
     assert world.journal.named("influx.write_print_job") == []
@@ -448,8 +465,8 @@ async def test_zero_filament_cost_with_almost_no_filament_is_left_alone() -> Non
     job = completed_job() | {"filament_used": 0}
     world.moonraker.history_jobs = [job]
     world.influx.records = [influx_record(job, cost_filament=0, filament_g=0.05)]
-    world.database.print_spools = [{"job_id": "job1", "spool_id": 7}]
-    world.database.spools = [{"id": 7, "cost_per_gram": 0.02}]
+    world.spool_repository.replace_links([{"job_id": "job1", "spool_id": 7}])
+    world.spool_repository.replace_spools([{"id": 7, "cost_per_gram": 0.02}])
     target = build_recorder(world)
     await target.startup_reconcile()
     assert world.journal.named("influx.write_print_job") == []

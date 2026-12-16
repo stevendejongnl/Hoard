@@ -52,10 +52,10 @@ def influx_row(filename: str, offset_minutes: int, cost_total: float) -> dict:
 
 
 async def test_the_detail_of_a_print_joins_the_printer_the_costs_the_spool_and_the_project(
-    client: AsyncClient, database, provider_overrides
+    client: AsyncClient, database, spool_repository, provider_overrides
 ):
-    spool = await database.create_spool(SPOOL)
-    await database.link_print_spool("a", spool["id"], 3.0)
+    spool = await spool_repository.create_spool(SPOOL)
+    await spool_repository.link_print_spool("a", spool["id"], 3.0)
     project = await database.create_project("Bracket")
     await database.add_project_print(project["id"], None, "a", None, None, None)
     influx = FakeInflux([influx_row("other.gcode", 0, 8.0)])

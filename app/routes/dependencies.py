@@ -27,6 +27,7 @@ from app.printer_power import PrinterPower
 from app.push_client import PushNotifier
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import SSEHub
+from app.spools.contracts import PrintSpools, SpoolRepository
 from app.upload_limits import UploadLimits
 
 CHUNK_DIRECTORY = Path(tempfile.gettempdir()) / "printer_chunks"
@@ -84,6 +85,14 @@ def provide_database(request: Request) -> DatabasePort:
     return request.app.state.database
 
 
+def provide_spool_repository(request: Request) -> SpoolRepository:
+    return request.app.state.spool_repository
+
+
+def provide_print_spools(request: Request) -> PrintSpools:
+    return request.app.state.print_spools
+
+
 def provide_cache(request: Request) -> CachePort:
     return request.app.state.cache
 
@@ -137,6 +146,7 @@ EventHub = Annotated[SSEHub, Depends(provide_event_hub)]
 Now = Annotated[datetime, Depends(provide_now)]
 Database = Annotated[DatabasePort, Depends(provide_database)]
 PushNotifierControl = Annotated[PushNotifier, Depends(provide_push_notifier)]
+SpoolStore = Annotated[SpoolRepository, Depends(provide_spool_repository)]
 Cache = Annotated[CachePort, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]
 ThumbnailStore = Annotated[ThumbnailCache, Depends(provide_thumbnail_cache)]

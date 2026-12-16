@@ -6,10 +6,10 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.moonraker import MoonrakerClient
-from app.ports import DatabasePort, EnergyReadingsPort
-from app.routes.dependencies import Database, HomeAssistant, Moonraker
+from app.ports import EnergyReadingsPort
+from app.routes.dependencies import HomeAssistant, Moonraker, SpoolStore
 from app.routes.error_response import METADATA_FAILED, PRINTER_FAILURE_RESPONSES, hide_failure
-from app.spools.contracts import MM_TO_GRAMS
+from app.spools.contracts import MM_TO_GRAMS, SpoolRepository
 
 router = APIRouter(prefix="/api/predict", tags=["predict"])
 logger = logging.getLogger(__name__)
@@ -39,11 +39,11 @@ async def _read_metadata(moonraker: MoonrakerClient, filename: str) -> dict:
         raise hide_failure(exc, METADATA_FAILED) from exc
 
 
-async def _pick_spool(database: DatabasePort, spool_id: int | None) -> dict[str, Any] | None:
+async def _pick_spool(spools: SpoolRepository, spool_id: int | None) -> dict[str, Any] | None:
     """The spool asked for, else the active one."""
     if spool_id is None:
-        return await database.get_active_spool()
-    return next((spool for spool in await database.list_spools() if spool["id"] == spool_id), None)
+        return await spools.get_active_spool()
+    return await spools.get_spool(spool_id)
 
 
 async def _estimate_average_price(home_assistant: EnergyReadingsPort) -> float:
@@ -83,7 +83,7 @@ class Prediction(BaseModel):
 async def predict(
     filename: str,
     moonraker: Moonraker,
-    database: Database,
+    spools: SpoolStore,
     home_assistant: HomeAssistant,
     spool_id: int | None = None,
     quantity: int = Query(1, ge=1),
@@ -92,7 +92,7 @@ async def predict(
     filament_g = _filament_grams(meta)
     estimated_time_s = float(meta.get("estimated_time") or 0)
 
-    spool = await _pick_spool(database, spool_id)
+    spool = await _pick_spool(spools, spool_id)
     if spool is None and spool_id is not None:
         raise HTTPException(404, "Spool not found")
     cost_per_gram = spool["cost_per_gram"] if spool else 0.0

@@ -2,8 +2,18 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app import recorder
+from app.spools.contracts import PrintSpools
 from tests.settings_fakes import isolated_settings
-from tests.test_recorder import END, FakeDatabase, FakeMoonraker, Journal, World, build_recorder, completed_job
+from tests.test_recorder import (
+    END,
+    FakeDatabase,
+    FakeMoonraker,
+    Journal,
+    RecordingSpoolRepository,
+    World,
+    build_recorder,
+    completed_job,
+)
 
 
 class KeptNothing:
@@ -67,6 +77,7 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
         influx_client=UnusedService(),
         moonraker_client=SnapshotMoonraker(journal, webcams),
         database=database,
+        print_spools=PrintSpools(RecordingSpoolRepository(journal), KeptNothing()),
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient(requested),
         epoch_seconds=lambda: 1234.9,
@@ -97,11 +108,9 @@ async def test_no_webcam_or_no_snapshot_url_stores_no_photo(tmp_path) -> None:
 
 async def test_recalculating_a_spool_records_every_print_that_used_it() -> None:
     world = World()
-    world.database.print_spools = [
-        {"job_id": "a", "spool_id": 7},
-        {"job_id": "b", "spool_id": 8},
-        {"job_id": "c", "spool_id": 7},
-    ]
+    world.spool_repository.replace_links(
+        [{"job_id": "a", "spool_id": 7}, {"job_id": "b", "spool_id": 8}, {"job_id": "c", "spool_id": 7}]
+    )
 
     async def history_job(path: str, **params: Any) -> Any:
         return {"job": completed_job(job_id=params["uid"])} if params["uid"] == "a" else {"job": {}}
@@ -131,6 +140,7 @@ async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path
         influx_client=UnusedService(),
         moonraker_client=SnapshotMoonraker(journal, [{"snapshot_url": "/webcam/snapshot"}]),
         database=PhotoDatabase(journal),
+        print_spools=PrintSpools(RecordingSpoolRepository(journal), KeptNothing()),
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient([]),
         epoch_seconds=lambda: 1234.9,

@@ -6,7 +6,8 @@ from pydantic import BaseModel
 
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort
-from app.routes.dependencies import Database, Moonraker
+from app.routes.dependencies import Database, Moonraker, SpoolStore
+from app.spools.contracts import SpoolRepository
 
 router = APIRouter(prefix="/api/search", tags=["search"])
 
@@ -41,8 +42,8 @@ async def _search_history(moonraker: MoonrakerClient, query: str) -> list[dict[s
     return _match_history(await moonraker.get("/server/history/list", limit=500, order="desc"), query)
 
 
-async def _search_spools(database: DatabasePort, query: str) -> list[dict[str, Any]]:
-    return await database.search_spools(query, RESULT_LIMIT)
+async def _search_spools(spools: SpoolRepository, query: str) -> list[dict[str, Any]]:
+    return await spools.search_spools(query, RESULT_LIMIT)
 
 
 async def _search_projects(database: DatabasePort, query: str) -> list[dict[str, Any]]:
@@ -66,7 +67,9 @@ class SearchResults(BaseModel):
 
 
 @router.get("")
-async def search(moonraker: Moonraker, database: Database, q: str = "", scope: str = "all") -> SearchResults:
+async def search(
+    moonraker: Moonraker, database: Database, spools: SpoolStore, q: str = "", scope: str = "all"
+) -> SearchResults:
     """Search across history, spools and projects.
 
     scope: comma-separated list of 'h', 's', 'p' or 'all'.
@@ -80,7 +83,7 @@ async def search(moonraker: Moonraker, database: Database, q: str = "", scope: s
     if "h" in scopes:
         results.history, results.history_unavailable = await _read_history(moonraker, query)
     if "s" in scopes:
-        results.spools = await _search_spools(database, query)
+        results.spools = await _search_spools(spools, query)
     if "p" in scopes:
         results.projects = await _search_projects(database, query)
     return results
