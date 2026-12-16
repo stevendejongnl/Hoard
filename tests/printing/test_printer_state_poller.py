@@ -1,7 +1,7 @@
 import asyncio
 from typing import Any
 
-from app import server_sent_events
+from app.printing.application.printer_state_poller import poll_printer_state
 
 
 class OnePassSleep:
@@ -39,7 +39,7 @@ async def test_the_printer_state_fallback_hands_the_status_to_the_status_handler
     moonraker = FakeMoonraker(status={"print_stats": {"state": "printing"}})
     sleep = OnePassSleep(1)
     try:
-        await server_sent_events._poll_printer_state(10, moonraker_client=moonraker, sleep=sleep)
+        await poll_printer_state(10, moonraker_client=moonraker, sleep=sleep)
     except asyncio.CancelledError:
         pass
     assert sleep.seconds == [10, 10]
@@ -52,7 +52,7 @@ async def failing_handler(params: list[Any]) -> None:
 
 async def run_printer_state_poll(moonraker: FakeMoonraker) -> None:
     try:
-        await server_sent_events._poll_printer_state(10, moonraker_client=moonraker, sleep=OnePassSleep(1))
+        await poll_printer_state(10, moonraker_client=moonraker, sleep=OnePassSleep(1))
     except asyncio.CancelledError:
         pass
 

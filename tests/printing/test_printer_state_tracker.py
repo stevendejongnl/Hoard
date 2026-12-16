@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from app import server_sent_events
+from app.printing.application.printer_state_tracker import PrinterStateTracker
 
 
 class FakeHub:
@@ -69,7 +69,7 @@ class World:
 
 
 def build_handler(world: World):
-    tracker = server_sent_events.PrinterStateTracker(
+    tracker = PrinterStateTracker(
         event_hub=world.hub,
         notifier=world.notifier,
         sleep=world.sleep,
@@ -81,7 +81,7 @@ def build_handler(world: World):
 
 def build_progress_handler(world: World):
     """A tracker that asks the world, not the printer, for the start and end of the gcode."""
-    tracker = server_sent_events.PrinterStateTracker(
+    tracker = PrinterStateTracker(
         event_hub=world.hub,
         notifier=world.notifier,
         sleep=world.sleep,

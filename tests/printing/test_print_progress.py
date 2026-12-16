@@ -1,4 +1,4 @@
-from app.print_progress import blend_progress, file_relative_progress
+from app.printing.domain.print_progress import blend_progress, file_relative_progress
 
 
 def test_the_file_progress_counts_from_the_start_of_the_gcode_to_its_end() -> None:

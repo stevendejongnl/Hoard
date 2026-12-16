@@ -16,7 +16,6 @@ APP_DIRECTORY = Path(__file__).resolve().parent.parent / "app"
 PURE_MODULES = (
     "file_names",
     "frame_rate",
-    "print_progress",
     "threshold_tuning",
 )
 FORBIDDEN_FOR_PURE_MODULES = ("fastapi", "httpx", "aiosqlite", "app.routes")
@@ -725,6 +724,25 @@ def test_the_file_library_no_longer_lives_at_the_top_of_the_app_or_in_the_routes
         "dependencies.py",
         "file_routes.py",
     }
+
+
+def test_the_live_printer_state_lives_in_the_printing_context():
+    assert not (APP_DIRECTORY / "print_progress.py").exists()
+    assert {path.name for path in modules_in(PRINTING_DIRECTORY / "domain")} >= {
+        "print_progress.py",
+        "printer_state.py",
+    }
+    assert {path.name for path in modules_in(PRINTING_DIRECTORY / "application")} >= {
+        "printer_state_poller.py",
+        "printer_state_tracker.py",
+    }
+
+
+def test_the_server_sent_events_module_holds_only_the_hub():
+    tree = parse_module(APP_DIRECTORY / "server_sent_events.py")
+    assert not imports_any(tree, ("app",))
+    definitions = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    assert [node.name for node in tree.body if isinstance(node, definitions)] == ["SSEHub"]
 
 
 def test_the_printing_contracts_publish_only_names_that_code_outside_the_context_imports():

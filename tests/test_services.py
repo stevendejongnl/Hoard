@@ -10,7 +10,7 @@ from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.platform.moonraker.client import MoonrakerClient
 from app.power.contracts import AutoPowerOff, PowerSequence, PrinterPower
-from app.printing.composition import ThumbnailCache
+from app.printing.composition import PrinterStateTracker, ThumbnailCache
 from app.printing.interface.dependencies import provide_thumbnail_cache
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
@@ -25,7 +25,7 @@ from app.routes.dependencies import (
     provide_power_sequence,
     provide_printer_power,
 )
-from app.server_sent_events import PrinterStateTracker, SSEHub
+from app.server_sent_events import SSEHub
 from app.services import install_services
 from tests.settings_fakes import isolated_settings
 
