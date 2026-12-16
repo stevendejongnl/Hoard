@@ -8,6 +8,7 @@ from typing import Any
 import aiosqlite
 
 from app.control.composition import create_control_schema
+from app.health.composition import create_health_schema
 from app.power.composition import create_power_schema
 from app.projects.composition import create_project_schema
 from app.spools.composition import create_spool_schema
@@ -58,19 +59,6 @@ async def _create_push_subscriptions(connection: aiosqlite.Connection) -> None:
 
 async def _create_system_tables(connection: aiosqlite.Connection) -> None:
     await connection.execute("""
-        CREATE TABLE IF NOT EXISTS system_faults (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            key        TEXT NOT NULL,
-            severity   TEXT NOT NULL,
-            source     TEXT NOT NULL,
-            title      TEXT NOT NULL,
-            detail     TEXT NOT NULL,
-            first_seen INTEGER NOT NULL,
-            last_seen  INTEGER NOT NULL,
-            cleared_at INTEGER
-        )
-    """)
-    await connection.execute("""
         CREATE TABLE IF NOT EXISTS detection_settings (
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -85,11 +73,6 @@ async def _create_system_tables(connection: aiosqlite.Connection) -> None:
             detections TEXT NOT NULL,
             has_frame  INTEGER NOT NULL DEFAULT 0,
             verdict    TEXT
-        )
-    """)
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS hidden_system_rows (
-            key TEXT PRIMARY KEY
         )
     """)
 
@@ -174,6 +157,7 @@ class Database:
             create_power_schema,
             create_project_schema,
             create_control_schema,
+            create_health_schema,
         ),
     ) -> None:
         self.path = path
@@ -251,50 +235,6 @@ class Database:
             stack, self._stack, self._connection = self._stack, None, None
             if stack is not None:
                 await stack.aclose()
-
-    async def record_system_faults(self, faults: list[dict[str, Any]], now: int) -> None:
-        """Brings the open faults in line with what is wrong now: new ones start, gone ones are cleared."""
-        async with self.open_connection() as connection:
-            await self._clear_gone_system_faults(connection, [fault["key"] for fault in faults], now)
-            for fault in faults:
-                await self._save_system_fault(connection, fault, now)
-            await connection.commit()
-
-    async def _clear_gone_system_faults(self, connection: aiosqlite.Connection, keys: list[str], now: int) -> None:
-        placeholders = ",".join("?" for _ in keys)
-        await connection.execute(
-            f"UPDATE system_faults SET cleared_at = ? WHERE cleared_at IS NULL AND key NOT IN ({placeholders})",
-            (now, *keys),
-        )
-
-    async def _save_system_fault(self, connection: aiosqlite.Connection, fault: dict[str, Any], now: int) -> None:
-        cursor = await connection.execute(
-            "UPDATE system_faults SET last_seen = ?, detail = ? WHERE cleared_at IS NULL AND key = ?",
-            (now, fault["detail"], fault["key"]),
-        )
-        if cursor.rowcount > 0:
-            return
-        await connection.execute(
-            """INSERT INTO system_faults (key, severity, source, title, detail, first_seen, last_seen)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (fault["key"], fault["severity"], fault["source"], fault["title"], fault["detail"], now, now),
-        )
-
-    async def list_system_faults(self, limit: int = 100) -> list[dict[str, Any]]:
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                "SELECT * FROM system_faults ORDER BY first_seen DESC, id DESC LIMIT ?", (limit,)
-            ) as cursor:
-                return [dict(row) for row in await cursor.fetchall()]
-
-    async def prune_system_faults(self, keep: int = 500) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute(
-                """DELETE FROM system_faults WHERE cleared_at IS NOT NULL AND id NOT IN
-                   (SELECT id FROM system_faults ORDER BY first_seen DESC, id DESC LIMIT ?)""",
-                (keep,),
-            )
-            await connection.commit()
 
     async def get_detection_settings(self) -> dict[str, Any]:
         return await _load_settings(self, "detection_settings")
@@ -376,21 +316,6 @@ class Database:
             )
             await connection.commit()
         return removed
-
-    async def list_hidden_system_rows(self) -> list[str]:
-        async with (
-            self.open_connection() as connection,
-            connection.execute("SELECT key FROM hidden_system_rows") as cursor,
-        ):
-            return [row[0] for row in await cursor.fetchall()]
-
-    async def set_hidden_system_rows(self, keys: list[str]) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute("DELETE FROM hidden_system_rows")
-            await connection.executemany(
-                "INSERT OR IGNORE INTO hidden_system_rows (key) VALUES (?)", [(key,) for key in keys]
-            )
-            await connection.commit()
 
     async def get_or_create_print_job(self, job_id: str) -> dict[str, Any]:
         """Return existing print_jobs row, creating it if necessary."""

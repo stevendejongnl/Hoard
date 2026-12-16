@@ -18,6 +18,7 @@ from app.config import Settings
 from app.control.contracts import ControlAccess
 from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
+from app.health.contracts import HiddenRowsRepository, SystemFaultRepository
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
@@ -91,6 +92,14 @@ def provide_now() -> datetime:
 
 def provide_database(request: Request) -> DatabasePort:
     return request.app.state.database
+
+
+def provide_system_fault_repository(request: Request) -> SystemFaultRepository:
+    return request.app.state.system_fault_repository
+
+
+def provide_hidden_rows_repository(request: Request) -> HiddenRowsRepository:
+    return request.app.state.hidden_rows_repository
 
 
 def provide_spool_repository(request: Request) -> SpoolRepository:

@@ -91,7 +91,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
         asyncio.create_task(watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
             watch_system_faults(
-                database,
+                app.state.system_fault_repository,
                 build_host_readings(moonraker),
                 printer_power.is_expected_off,
                 event_publisher=event_hub,

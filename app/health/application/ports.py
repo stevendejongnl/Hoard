@@ -1,6 +1,6 @@
 """What the health context asks of the world, in its own words."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, Protocol
 
 Clock = Callable[[], float]
@@ -21,13 +21,17 @@ class ProcessStatsSource(Protocol):
 
 
 class SystemFaultHistory(Protocol):
-    async def list_system_faults(self) -> list[dict[str, Any]]: ...
+    async def list_system_faults(self, limit: int = 100) -> list[dict[str, Any]]: ...
 
 
 class SystemFaultRecorder(Protocol):
-    async def record_system_faults(self, faults: list[Any], now: int) -> None: ...
+    async def record_system_faults(self, faults: Sequence[Any], now: int) -> None: ...
 
-    async def prune_system_faults(self) -> None: ...
+    async def prune_system_faults(self, keep: int = 500) -> None: ...
+
+
+class SystemFaultRepository(SystemFaultHistory, SystemFaultRecorder, Protocol):
+    """Everything a store of the faults does: the overview reads it and the fault watcher writes it."""
 
 
 class HiddenRowsRepository(Protocol):
