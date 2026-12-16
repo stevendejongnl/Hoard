@@ -529,14 +529,48 @@ def test_the_control_interface_and_infrastructure_do_not_import_each_other():
 
 def test_the_control_routes_live_in_the_interface_of_the_context():
     names = {path.name for path in route_files()}
-    assert names & {"control.py", "control_access.py", "control_layout.py", "printer_commands.py"} == set()
+    old = {"control.py", "control_access.py", "control_layout.py", "printer_commands.py", "temperatures.py"}
+    assert names & old == set()
+    assert not (APP_DIRECTORY / "control_layout.py").exists()
     assert {path.name for path in modules_in(CONTROL_DIRECTORY / "interface")} >= {
         "access_routes.py",
         "klipper_routes.py",
         "layout_routes.py",
         "printer_routes.py",
         "request_models.py",
+        "temperature_routes.py",
     }
+
+
+def test_the_temperature_routes_reach_the_printer_only_through_the_readings():
+    imported = imported_names(parse_module(CONTROL_DIRECTORY / "interface" / "temperature_routes.py"))
+    forbidden = ("app.routes", "app.platform.moonraker")
+    assert sorted(name for name in imported if any(is_inside(name, package) for package in forbidden)) == []
+
+
+def used_names(tree: ast.AST) -> set[str]:
+    """The names a module reads, and the names it takes from another module."""
+    read = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    return read | {name.rsplit(".", 1)[-1] for name in imported_names(tree)}
+
+
+def defined_names(tree: ast.Module) -> set[str]:
+    functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    targets = [target for node in tree.body if isinstance(node, ast.Assign) for target in node.targets]
+    return functions | {target.id for target in targets if isinstance(target, ast.Name)}
+
+
+def test_the_rules_see_a_defined_and_a_used_name_in_source_text():
+    tree = ast.parse("from app.x import taken\nAlias = make(provide)\ndef provide(): ...\n")
+    assert defined_names(tree) == {"Alias", "provide"}
+    assert used_names(tree) >= {"taken", "make", "provide"}
+    assert "Alias" not in used_names(tree)
+
+
+def test_every_provider_and_alias_of_the_route_dependencies_is_used():
+    dependencies = APP_DIRECTORY / "routes" / "dependencies.py"
+    used = set().union(*(used_names(parse_module(path)) for path in app_module_paths()))
+    assert sorted(defined_names(parse_module(dependencies)) - used) == []
 
 
 def test_the_klipper_routes_reach_the_printer_and_its_power_only_through_the_console():
