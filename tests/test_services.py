@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI, Request
 
+from app.bootstrap.services import install_services
 from app.cache import RedisCache
 from app.control.contracts import ControlAccess
 from app.db import Database
@@ -25,7 +26,6 @@ from app.routes.dependencies import (
     provide_printer_power,
 )
 from app.server_sent_events import SSEHub
-from app.services import install_services
 from tests.settings_fakes import isolated_settings
 
 

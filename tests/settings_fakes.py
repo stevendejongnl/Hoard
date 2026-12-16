@@ -2,7 +2,7 @@ from typing import Any
 
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 
 
 class IsolatedSettings(Settings):

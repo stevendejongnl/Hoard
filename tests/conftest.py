@@ -4,12 +4,12 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
+from app.bootstrap.services import install_services
 from app.db import Database
 from app.main import app
 from app.printing.composition import SqlitePrintJobRepository, SqlitePrintPhotoRepository
 from app.projects.composition import SqliteProjectRepository
 from app.routes.dependencies import provide_printer_power, provide_uploads_directory
-from app.services import install_services
 from app.spools.composition import SqliteSpoolRepository
 from tests.database_registry import close_created_databases, create_initialised_database, track_database
 from tests.route_fakes import FakePrinterPower, ProviderOverrides, override_provider

@@ -1,6 +1,7 @@
 import httpx
 
-from app.main import app, create_app
+from app.bootstrap.app_factory import create_app
+from app.main import app
 from app.mcp.catalog import build_tool_definitions
 from app.mcp.new_token import create_client_entry
 from app.mcp.tokens import hash_token, parse_registered_clients

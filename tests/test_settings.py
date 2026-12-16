@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 from tests.settings_fakes import isolated_settings
 
 

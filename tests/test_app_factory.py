@@ -1,6 +1,6 @@
 import httpx
 
-from app.main import create_app
+from app.bootstrap.app_factory import create_app
 from app.mcp.tokens import hash_token
 from app.spools.composition import SqliteSpoolRepository
 from tests.settings_fakes import IsolatedSettings, isolated_settings

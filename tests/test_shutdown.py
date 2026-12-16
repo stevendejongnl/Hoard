@@ -3,7 +3,8 @@ import logging
 
 import pytest
 
-from app.main import _run_logged, _stop_background_tasks
+from app.bootstrap.background import run_logged
+from app.bootstrap.lifespan import stop_background_tasks
 
 
 class FakeShutdown:
@@ -38,7 +39,7 @@ async def test_the_stores_are_closed_after_the_background_tasks_have_finished():
     tasks = [asyncio.create_task(run_until_cancelled(finished))]
     await asyncio.sleep(0)
     shutdown = FakeShutdown(lambda: bool(finished))
-    await _stop_background_tasks(
+    await stop_background_tasks(
         tasks, shutdown.stop_moonraker, shutdown.close_influx, shutdown.close_cache, shutdown.close_database
     )
     assert shutdown.calls == [("moonraker", False), ("influx", True), ("cache", True), ("database", True)]
@@ -48,7 +49,7 @@ async def test_a_one_shot_task_that_fails_is_logged(caplog: pytest.LogCaptureFix
     async def fails() -> None:
         raise RuntimeError("influx is down")
 
-    with caplog.at_level(logging.ERROR, logger="app.main"):
-        await _run_logged("startup reconcile", fails())
+    with caplog.at_level(logging.ERROR, logger="app.bootstrap.background"):
+        await run_logged("startup reconcile", fails())
     assert "startup reconcile" in caplog.text
     assert "influx is down" in caplog.text

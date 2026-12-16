@@ -4,6 +4,7 @@ import asyncio
 
 from fastapi import FastAPI, Request
 
+from app.bootstrap.services import install_services
 from app.db import Database
 from app.health.composition import (
     build_fault_watcher,
@@ -15,7 +16,6 @@ from app.health.interface.dependencies import (
     provide_system_fault_repository,
     provide_system_overview_factory,
 )
-from app.services import install_services
 from tests.health.health_fakes import OnePassSleep, RecordingPublisher
 from tests.route_fakes import FakeMoonraker
 from tests.settings_fakes import isolated_settings

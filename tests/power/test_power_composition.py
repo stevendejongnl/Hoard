@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 from app.db import Database
 from app.power.application.auto_power_off import watch_auto_power_off
 from app.power.application.auto_power_off_settings import AutoPowerOffSettingsService

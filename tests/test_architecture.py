@@ -107,7 +107,7 @@ def test_a_route_opens_a_database_connection_only_where_it_is_allowed():
 
 
 # The composition root builds the cache, the recorder, the state tracker and the push notifier, once per app.
-COMPOSITION_ROOT = {"services.py"}
+BOOTSTRAP_DIRECTORY = APP_DIRECTORY / "bootstrap"
 SINGLETON_CLASSES = (
     "RedisCache",
     "PrintRecorder",
@@ -141,7 +141,7 @@ def modules_outside_the_root_that(rule) -> set[str]:
     return {
         str(path.relative_to(APP_DIRECTORY))
         for path in app_module_paths()
-        if path.name not in COMPOSITION_ROOT and rule(parse_module(path))
+        if BOOTSTRAP_DIRECTORY not in path.parents and rule(parse_module(path))
     }
 
 
@@ -248,13 +248,13 @@ def test_no_module_outside_the_root_imports_the_event_hub_or_control_access_inst
     assert imported == set()
 
 
-def test_no_module_imports_the_settings_instance_of_the_config_module():
-    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.config.settings",)))
+def test_no_module_imports_a_settings_instance_of_the_settings_module():
+    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.bootstrap.settings.settings",)))
     assert imported == set()
 
 
-def test_the_config_module_has_no_module_level_settings_instance():
-    tree = parse_module(APP_DIRECTORY / "config.py")
+def test_the_settings_module_has_no_module_level_settings_instance():
+    tree = parse_module(BOOTSTRAP_DIRECTORY / "settings.py")
     assert module_level_instances(tree, ("Settings",)) == []
 
 
@@ -937,3 +937,56 @@ def test_every_name_of_the_shared_kernel_has_two_or_more_users():
                 if f"{module}.{name}" in imported_names(parse_module(user))
             }
             assert len(areas) >= 2, f"{module}.{name} is used by {areas or 'nobody'}"
+
+
+# Bootstrap is the composition root: it sees every composition, and the app above it is only the entry module.
+# These modules name the class of the settings in a type; nothing else of bootstrap is imported from outside.
+MODULES_THAT_NAME_THE_SETTINGS_CLASS = {
+    "control/interface/switch_power_for_print.py",
+    "home_assistant.py",
+    "power/interface/switch_routes.py",
+    "printing/interface/dependencies.py",
+    "routes/dependencies.py",
+}
+ENTRY_MODULE = "main.py"
+SETTINGS_CLASS_IMPORTS = {"app.bootstrap.settings", "app.bootstrap.settings.Settings"}
+
+
+def imports_of_a_package(tree: ast.AST, package: str) -> set[str]:
+    return {name for name in imported_names(tree) if is_inside(name, package)}
+
+
+def test_the_composition_root_lives_in_bootstrap():
+    names = {path.name for path in modules_in(BOOTSTRAP_DIRECTORY)}
+    assert names >= {"app_factory.py", "background.py", "lifespan.py", "services.py", "settings.py", "static_site.py"}
+    assert [name for name in ("config.py", "services.py") if (APP_DIRECTORY / name).exists()] == []
+
+
+def test_outside_bootstrap_only_the_entry_module_and_the_settings_types_import_it():
+    found = {
+        str(path.relative_to(APP_DIRECTORY))
+        for path in app_module_paths()
+        if BOOTSTRAP_DIRECTORY not in path.parents and imports_of_a_package(parse_module(path), "app.bootstrap")
+    }
+    assert found == MODULES_THAT_NAME_THE_SETTINGS_CLASS | {ENTRY_MODULE}
+
+
+def test_a_module_that_names_the_settings_class_imports_nothing_else_of_bootstrap():
+    for name in MODULES_THAT_NAME_THE_SETTINGS_CLASS:
+        found = imports_of_a_package(parse_module(APP_DIRECTORY / name), "app.bootstrap")
+        assert found == SETTINGS_CLASS_IMPORTS, name
+
+
+def test_the_entry_module_only_builds_the_app():
+    tree = parse_module(APP_DIRECTORY / ENTRY_MODULE)
+    definitions = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    assert [node.name for node in tree.body if isinstance(node, definitions)] == []
+    assert imports_of_a_package(tree, "app") == {
+        "app.bootstrap.app_factory",
+        "app.bootstrap.app_factory.create_app",
+    }
+
+
+def test_no_module_of_the_app_imports_the_entry_module():
+    found = [path.name for path in app_module_paths() if imports_any(parse_module(path), ("app.main",))]
+    assert found == []
