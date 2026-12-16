@@ -52,7 +52,7 @@ class FakePhotoFiles:
 
 
 def create_album(files: FakePhotoFiles, cache: FakeSpoolCache) -> PhotoAlbum:
-    return PhotoAlbum(InMemoryPrintPhotoRepository(), files, cache)
+    return PhotoAlbum(InMemoryPrintPhotoRepository(InMemoryPrintJobRepository()), files, cache)
 
 
 async def read_content() -> bytes:
@@ -119,7 +119,7 @@ async def test_an_update_without_fields_keeps_the_cached_detail() -> None:
         FakeMoonraker(),
         FakeInflux(),
         InMemoryPrintJobRepository(),
-        InMemoryPrintPhotoRepository(),
+        InMemoryPrintPhotoRepository(InMemoryPrintJobRepository()),
         InMemorySpoolRepository(),
         InMemoryProjectRepository(),
         None,
