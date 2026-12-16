@@ -12,15 +12,16 @@ from pydantic import BaseModel, ConfigDict
 
 from app.influx import InfluxClient
 from app.platform.moonraker.client import MoonrakerClient
-from app.ports import DatabasePort
+from app.printing.contracts import PrintJobRepository, PrintPhotoRepository
 from app.projects.contracts import ProjectRepository
 from app.routes.dependencies import (
     Cache,
-    Database,
     GcodeMetaReader,
     Influx,
     Moonraker,
     PhotosDirectory,
+    PrintJobStore,
+    PrintPhotoStore,
     ProjectStore,
     SpoolStore,
 )
@@ -148,7 +149,7 @@ async def _get_job_stats(
 
 async def _lazy_load_gcode_meta(
     job: dict[str, Any],
-    database: DatabasePort,
+    print_jobs: PrintJobRepository,
     read_gcode_meta: GcodeMetaFunction,
     job_id: str,
     job_row: dict[str, Any],
@@ -162,7 +163,7 @@ async def _lazy_load_gcode_meta(
     try:
         gcode_meta = await read_gcode_meta(filename)
         if gcode_meta is not None:
-            await database.update_print_job(job_id, {"gcode_meta": _json.dumps(gcode_meta)})
+            await print_jobs.update_print_job(job_id, {"gcode_meta": _json.dumps(gcode_meta)})
             job_row["gcode_meta"] = gcode_meta
     except Exception as exc:
         log.debug("prints: lazy gcode_meta failed for %s: %s", job_id, exc)
@@ -171,17 +172,18 @@ async def _lazy_load_gcode_meta(
 async def _build_print_detail(
     moonraker: MoonrakerClient,
     influx: InfluxClient,
-    database: DatabasePort,
+    print_jobs: PrintJobRepository,
+    print_photos: PrintPhotoRepository,
     spools: SpoolRepository,
     projects: ProjectRepository,
     read_gcode_meta: GcodeMetaFunction,
     job_id: str,
 ) -> dict[str, Any]:
-    job_row = await database.get_or_create_print_job(job_id)
+    job_row = await print_jobs.get_or_create_print_job(job_id)
     job = await _read_job(moonraker, job_id)
-    await _lazy_load_gcode_meta(job, database, read_gcode_meta, job_id, job_row)
+    await _lazy_load_gcode_meta(job, print_jobs, read_gcode_meta, job_id, job_row)
     stats = await _get_job_stats(job, influx, spools, job_id)
-    photos = await database.list_print_photos(job_id)
+    photos = await print_photos.list_print_photos(job_id)
     project = await projects.get_project_for_job(job_id)
     return {
         **stats,
@@ -196,14 +198,17 @@ async def get_print_detail(
     job_id: str,
     moonraker: Moonraker,
     influx: Influx,
-    database: Database,
+    print_jobs: PrintJobStore,
+    print_photos: PrintPhotoStore,
     spools: SpoolStore,
     projects: ProjectStore,
     cache: Cache,
     read_gcode_meta: GcodeMetaReader,
 ) -> PrintDetail:
     async def fetch_detail() -> dict[str, Any]:
-        return await _build_print_detail(moonraker, influx, database, spools, projects, read_gcode_meta, job_id)
+        return await _build_print_detail(
+            moonraker, influx, print_jobs, print_photos, spools, projects, read_gcode_meta, job_id
+        )
 
     return PrintDetail.model_validate(await cache.get_or_set(f"print:{job_id}", fetch_detail, ttl=3600))
 
@@ -221,27 +226,27 @@ def _collect_print_changes(body: PrintUpdate) -> dict[str, Any]:
 
 
 @router.patch("/api/prints/{job_id}")
-async def update_print(job_id: str, body: PrintUpdate, database: Database, cache: Cache) -> PrintJobRecord:
+async def update_print(job_id: str, body: PrintUpdate, print_jobs: PrintJobStore, cache: Cache) -> PrintJobRecord:
     changes = _collect_print_changes(body)
-    result = await database.update_print_job(job_id, changes)
+    result = await print_jobs.update_print_job(job_id, changes)
     if changes:
         await cache.invalidate(f"print:{job_id}")
     return PrintJobRecord.model_validate(result)
 
 
 @router.get("/api/prints/{job_id}/photos")
-async def list_photos(job_id: str, database: Database) -> list[PrintPhoto]:
-    return [PrintPhoto.model_validate(photo) for photo in await database.list_print_photos(job_id)]
+async def list_photos(job_id: str, print_photos: PrintPhotoStore) -> list[PrintPhoto]:
+    return [PrintPhoto.model_validate(photo) for photo in await print_photos.list_print_photos(job_id)]
 
 
 @router.post("/api/prints/{job_id}/photos")
 async def upload_photo(
-    job_id: str, file: UploadFile, database: Database, cache: Cache, photos_root: PhotosDirectory
+    job_id: str, file: UploadFile, print_photos: PrintPhotoStore, cache: Cache, photos_root: PhotosDirectory
 ) -> PrintPhoto:
     safe_name = Path(file.filename or "photo.jpg").name
     filename = f"{int(time.time())}_{safe_name}"
     (_photos_dir(photos_root, job_id) / filename).write_bytes(await file.read())
-    result = await database.add_print_photo(job_id, filename, source="upload")
+    result = await print_photos.add_print_photo(job_id, filename, source="upload")
     await cache.invalidate(f"print:{job_id}")
     return PrintPhoto.model_validate(result)
 
@@ -258,14 +263,14 @@ def _remove_photo_file(photos_root: Path, job_id: str, filename: str) -> None:
 
 @router.delete("/api/prints/{job_id}/photos/{photo_id}")
 async def delete_photo(
-    job_id: str, photo_id: int, database: Database, cache: Cache, photos_root: PhotosDirectory
+    job_id: str, photo_id: int, print_photos: PrintPhotoStore, cache: Cache, photos_root: PhotosDirectory
 ) -> DeletedPhoto:
-    photos = await database.list_print_photos(job_id)
+    photos = await print_photos.list_print_photos(job_id)
     photo = next((photo for photo in photos if photo["id"] == photo_id), None)
     if not photo:
         raise HTTPException(404, "Photo not found")
     _remove_photo_file(photos_root, job_id, photo["filename"])
-    await database.delete_print_photo(photo_id)
+    await print_photos.delete_print_photo(photo_id)
     await cache.invalidate(f"print:{job_id}")
     return DeletedPhoto(deleted=photo_id)
 

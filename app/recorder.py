@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from app.ports import CachePort
-from app.printing.contracts import extract_gcode_meta
+from app.printing.contracts import PrintJobRepository, PrintPhotoRepository, extract_gcode_meta
 from app.projects.contracts import ProjectRepository
 from app.spools.contracts import PrintSpools, grams_of_job
 
@@ -79,7 +79,8 @@ class PrintRecorder:
         influx_client: Any,
         event_hub: Any,
         home_assistant: Any,
-        database: Any,
+        print_jobs: PrintJobRepository,
+        print_photos: PrintPhotoRepository,
         print_spools: PrintSpools,
         projects: ProjectRepository,
         cache_store: CachePort,
@@ -95,7 +96,8 @@ class PrintRecorder:
         self._influx = influx_client
         self._hub = event_hub
         self._home_assistant = home_assistant
-        self.database = database
+        self.print_jobs = print_jobs
+        self.print_photos = print_photos
         self.print_spools = print_spools
         self.projects = projects
         self._cache = cache_store
@@ -289,7 +291,7 @@ class PrintRecorder:
         )
         # Store end_time so we can detect stale webcam photos from reconcile runs
         if end_timestamp:
-            await self.database.set_print_end_time(job_id, int(end_timestamp))
+            await self.print_jobs.set_print_end_time(job_id, int(end_timestamp))
 
     async def _store_gcode_meta(self, job_id: str, filename: str) -> None:
         """Extract and store gcode metadata while the file is still on the printer."""
@@ -297,7 +299,7 @@ class PrintRecorder:
             gcode_meta = await self._extract_gcode_meta(filename)
             if gcode_meta is None:
                 return
-            await self.database.update_print_job(job_id, {"gcode_meta": json.dumps(gcode_meta)})
+            await self.print_jobs.update_print_job(job_id, {"gcode_meta": json.dumps(gcode_meta)})
             log.info("recorder: stored gcode_meta for %s (%d fields)", filename, len(gcode_meta))
         except Exception as exc:
             log.warning("recorder: gcode_meta extraction failed for %s: %s", filename, exc)
@@ -312,7 +314,7 @@ class PrintRecorder:
                 return
             image_bytes = await self._download_snapshot(snapshot_url)
             filename = self._save_snapshot(job_id, image_bytes)
-            await self.database.add_print_photo(job_id, filename, source="webcam")
+            await self.print_photos.add_print_photo(job_id, filename, source="webcam")
             log.info("recorder: saved webcam snapshot for %s → %s", job_id, filename)
         except Exception as exc:
             log.warning("recorder: webcam snapshot failed for %s: %s", job_id, exc)
@@ -370,7 +372,7 @@ class PrintRecorder:
         missing = await self._jobs_missing_cost_data(jobs, influx_index)
 
         # Bulk-store end_time for all historical prints so cleanup can detect stale photos
-        await self.database.bulk_set_print_end_times(_end_times_by_job(jobs))
+        await self.print_jobs.bulk_set_print_end_times(_end_times_by_job(jobs))
         await self._remove_stale_webcam_photos()
 
         if not missing:
@@ -424,7 +426,7 @@ class PrintRecorder:
 
     async def _remove_stale_webcam_photos(self) -> None:
         """Remove webcam photos taken during previous reconcile runs (captured long after print ended)."""
-        deleted = await self.database.cleanup_stale_webcam_photos(grace_s=3600)
+        deleted = await self.print_photos.cleanup_stale_webcam_photos(grace_s=3600)
         if deleted:
             log.info("reconcile: removed %d stale webcam photo(s) from previous reconcile runs", deleted)
 

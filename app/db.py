@@ -10,40 +10,9 @@ import aiosqlite
 from app.control.composition import create_control_schema
 from app.health.composition import create_health_schema
 from app.power.composition import create_power_schema
+from app.printing.composition import create_print_schema
 from app.projects.composition import create_project_schema
 from app.spools.composition import create_spool_schema
-from app.sqlite_helpers import add_column_if_missing, fetch_inserted_row, table_has_column
-
-
-async def _create_print_jobs(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS print_jobs (
-            job_id      TEXT PRIMARY KEY,
-            notes       TEXT,
-            settings    TEXT,
-            created_at  INTEGER NOT NULL
-        )
-    """)
-
-
-async def _create_print_photos(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS print_photos (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            job_id      TEXT    NOT NULL,
-            filename    TEXT    NOT NULL,
-            source      TEXT    NOT NULL,
-            captured_at INTEGER NOT NULL
-        )
-    """)
-
-
-async def _migrate_print_jobs_columns(connection: aiosqlite.Connection) -> None:
-    """gcode_meta stores slicer metadata as JSON, end_time the unix time a print completed."""
-    await add_column_if_missing(connection, "print_jobs", "gcode_meta", "TEXT")
-    if await table_has_column(connection, "print_jobs", "tags"):
-        await connection.execute("ALTER TABLE print_jobs DROP COLUMN tags")  # tags is no longer used
-    await add_column_if_missing(connection, "print_jobs", "end_time", "INTEGER")
 
 
 async def _create_push_subscriptions(connection: aiosqlite.Connection) -> None:
@@ -75,10 +44,6 @@ async def create_detection_tables(connection: aiosqlite.Connection) -> None:
             verdict    TEXT
         )
     """)
-
-
-async def _create_indexes(connection: aiosqlite.Connection) -> None:
-    await connection.execute("CREATE INDEX IF NOT EXISTS idx_print_photos_job_id ON print_photos(job_id)")
 
 
 IDENTIFIERS_PER_STATEMENT = 500
@@ -158,6 +123,7 @@ class Database:
             create_project_schema,
             create_control_schema,
             create_health_schema,
+            create_print_schema,
         ),
     ) -> None:
         self.path = path
@@ -176,16 +142,9 @@ class Database:
             await connection.execute("PRAGMA busy_timeout=5000")
             for schema_step in self.schema_steps:
                 await schema_step(connection)
-            await _create_print_jobs(connection)
-            await _create_print_photos(connection)
-            await connection.commit()
-            await _migrate_print_jobs_columns(connection)
-            await connection.commit()
             await _create_push_subscriptions(connection)
             await connection.commit()
             await create_detection_tables(connection)
-            await connection.commit()
-            await _create_indexes(connection)
             await connection.commit()
 
     def open_connection(self) -> UnitOfWork:
@@ -317,121 +276,6 @@ class Database:
             await connection.commit()
         return removed
 
-    async def get_or_create_print_job(self, job_id: str) -> dict[str, Any]:
-        """Return existing print_jobs row, creating it if necessary."""
-        async with self.open_connection() as connection:
-            await connection.execute(
-                "INSERT OR IGNORE INTO print_jobs (job_id, created_at) VALUES (?, ?)",
-                (job_id, int(time.time())),
-            )
-            await connection.commit()
-            async with connection.execute("SELECT * FROM print_jobs WHERE job_id = ?", (job_id,)) as cursor:
-                row = await cursor.fetchone()
-                assert row is not None
-                result = dict(row)
-        # Deserialize JSON-stored fields
-        for field, default in (("settings", None), ("gcode_meta", None)):
-            raw = result.get(field)
-            if raw is not None:
-                try:
-                    result[field] = json.loads(raw)
-                except Exception:
-                    result[field] = default
-            else:
-                result[field] = default
-        return result
-
-    async def update_print_job(self, job_id: str, data: dict[str, Any]) -> dict[str, Any]:
-        """Update allowed fields on a print_jobs row and return the updated row."""
-        allowed = {column: value for column, value in data.items() if column in ("notes", "settings", "gcode_meta")}
-        if allowed:
-            assignments = ", ".join(f"{column} = :{column}" for column in allowed)
-            async with self.open_connection() as connection:
-                await connection.execute(
-                    f"UPDATE print_jobs SET {assignments} WHERE job_id = :_id",
-                    {**allowed, "_id": job_id},
-                )
-                await connection.commit()
-        return await self.get_or_create_print_job(job_id)
-
-    async def add_print_photo(self, job_id: str, filename: str, source: str) -> dict[str, Any]:
-        """Insert a photo record and return it."""
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "INSERT INTO print_photos (job_id, filename, source, captured_at) VALUES (?, ?, ?, ?)",
-                (job_id, filename, source, int(time.time())),
-            )
-            await connection.commit()
-            return await fetch_inserted_row(connection, "print_photos", cursor.lastrowid)
-
-    async def list_print_photos(self, job_id: str) -> list[dict[str, Any]]:
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                "SELECT * FROM print_photos WHERE job_id = ? ORDER BY captured_at",
-                (job_id,),
-            ) as cursor:
-                return [dict(row) for row in await cursor.fetchall()]
-
-    async def delete_print_photo(self, photo_id: int) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute("DELETE FROM print_photos WHERE id = ?", (photo_id,))
-            await connection.commit()
-
-    async def set_print_end_time(self, job_id: str, end_time: int) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute(
-                "UPDATE print_jobs SET end_time = ? WHERE job_id = ? AND end_time IS NULL",
-                (end_time, job_id),
-            )
-            await connection.commit()
-
-    async def bulk_set_print_end_times(self, job_end_times: dict[str, int]) -> None:
-        """Set end_time for many jobs at once (only fills nulls). Used by reconcile."""
-        if not job_end_times:
-            return
-        async with self.open_connection() as connection:
-            await connection.executemany(
-                "UPDATE print_jobs SET end_time = ? WHERE job_id = ? AND end_time IS NULL",
-                [(end_time, job_id) for job_id, end_time in job_end_times.items()],
-            )
-            await connection.commit()
-
-    async def cleanup_stale_webcam_photos(self, grace_s: int = 3600) -> int:
-        """Delete webcam photos captured > grace_s after their print ended.
-
-        Only acts on jobs that have a known end_time. Returns total deleted count.
-        """
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                """
-                DELETE FROM print_photos
-                WHERE source = 'webcam'
-                  AND id IN (
-                    SELECT pp.id FROM print_photos pp
-                    JOIN print_jobs pj ON pj.job_id = pp.job_id
-                    WHERE pj.end_time IS NOT NULL
-                      AND pp.captured_at > pj.end_time + ?
-                  )
-                """,
-                (grace_s,),
-            )
-            await connection.commit()
-            return cursor.rowcount or 0
-
-    async def delete_stale_webcam_photos(self, job_id: str, print_end_time: int, grace_s: int = 3600) -> int:
-        """Delete webcam photos captured more than grace_s after the print ended.
-
-        Returns count of deleted rows. Used to clean up snapshots taken during reconcile backfill.
-        """
-        cutoff = print_end_time + grace_s
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "DELETE FROM print_photos WHERE job_id = ? AND source = 'webcam' AND captured_at > ?",
-                (job_id, cutoff),
-            )
-            await connection.commit()
-            return cursor.rowcount or 0
-
     async def add_push_subscription(self, endpoint: str, p256dh: str, auth: str) -> None:
         async with self.open_connection() as connection:
             await connection.execute(
@@ -451,24 +295,3 @@ class Database:
         async with self.open_connection() as connection:
             await connection.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
             await connection.commit()
-
-    async def get_print_detail_counts(self, job_ids: list[str]) -> dict[str, dict[str, Any]]:
-        """Return has_detail and photo_count for each job_id in a single batch query."""
-        if not job_ids:
-            return {}
-        placeholders = ",".join("?" * len(job_ids))
-        result: dict[str, dict[str, Any]] = {job_id: {"has_detail": False, "photo_count": 0} for job_id in job_ids}
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                f"SELECT job_id FROM print_jobs WHERE job_id IN ({placeholders})",
-                job_ids,
-            ) as cursor:
-                for row in await cursor.fetchall():
-                    result[row["job_id"]]["has_detail"] = True
-            async with connection.execute(
-                f"SELECT job_id, COUNT(*) AS photo_count FROM print_photos WHERE job_id IN ({placeholders}) GROUP BY job_id",
-                job_ids,
-            ) as cursor:
-                for row in await cursor.fetchall():
-                    result[row["job_id"]]["photo_count"] = row["photo_count"]
-        return result

@@ -24,7 +24,14 @@ from app.power.composition import (
     build_power_sequence,
 )
 from app.power.contracts import AutoPowerOffSettingsService, PrinterPower
-from app.printing.composition import PrinterStateTracker, ThumbnailCache, printing_adapters
+from app.printing.composition import (
+    PrinterStateTracker,
+    SqlitePrintDetailCounts,
+    SqlitePrintJobRepository,
+    SqlitePrintPhotoRepository,
+    ThumbnailCache,
+    printing_adapters,
+)
 from app.projects.composition import SqliteProjectRepository, fetch_og, project_adapters
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
@@ -40,7 +47,7 @@ def install_control(application: FastAPI, database: Database) -> None:
 def install_context_stores(application: FastAPI, database: Database) -> None:
     install_control(application, database)
     install_health(application, database)
-    install_printing(application)
+    install_printing(application, database)
     install_projects(application, database)
 
 
@@ -50,7 +57,10 @@ def install_health(application: FastAPI, database: Database) -> None:
     application.state.system_overview_factory = build_system_overview
 
 
-def install_printing(application: FastAPI) -> None:
+def install_printing(application: FastAPI, database: Database) -> None:
+    application.state.print_job_repository = SqlitePrintJobRepository(database)
+    application.state.print_photo_repository = SqlitePrintPhotoRepository(database)
+    application.state.print_detail_counts = SqlitePrintDetailCounts(database)
     application.state.thumbnail_cache = ThumbnailCache()
     application.state.printing_adapters = printing_adapters()
 
@@ -95,7 +105,8 @@ def install_services(
         home_assistant=home_assistant,
         event_hub=event_hub,
         influx_client=influx,
-        database=database,
+        print_jobs=application.state.print_job_repository,
+        print_photos=application.state.print_photo_repository,
         print_spools=print_spools,
         projects=application.state.project_repository,
         cache_store=cache,

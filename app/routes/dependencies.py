@@ -25,7 +25,12 @@ from app.power.contracts import (
     PowerSequence,
     PrinterPower,
 )
-from app.printing.contracts import extract_gcode_meta
+from app.printing.contracts import (
+    PrintDetailCounts,
+    PrintJobRepository,
+    PrintPhotoRepository,
+    extract_gcode_meta,
+)
 from app.projects.contracts import ProjectRepository
 from app.push_client import PushNotifier
 from app.server_sent_events import SSEHub
@@ -88,6 +93,18 @@ def provide_database(request: Request) -> DatabasePort:
     return request.app.state.database
 
 
+def provide_print_job_repository(request: Request) -> PrintJobRepository:
+    return request.app.state.print_job_repository
+
+
+def provide_print_photo_repository(request: Request) -> PrintPhotoRepository:
+    return request.app.state.print_photo_repository
+
+
+def provide_print_detail_counts(request: Request) -> PrintDetailCounts:
+    return request.app.state.print_detail_counts
+
+
 def provide_spool_repository(request: Request) -> SpoolRepository:
     return request.app.state.spool_repository
 
@@ -142,6 +159,9 @@ EventHub = Annotated[SSEHub, Depends(provide_event_hub)]
 Now = Annotated[datetime, Depends(provide_now)]
 Database = Annotated[DatabasePort, Depends(provide_database)]
 PushNotifierControl = Annotated[PushNotifier, Depends(provide_push_notifier)]
+PrintJobStore = Annotated[PrintJobRepository, Depends(provide_print_job_repository)]
+PrintPhotoStore = Annotated[PrintPhotoRepository, Depends(provide_print_photo_repository)]
+PrintDetailCountStore = Annotated[PrintDetailCounts, Depends(provide_print_detail_counts)]
 SpoolStore = Annotated[SpoolRepository, Depends(provide_spool_repository)]
 ProjectStore = Annotated[ProjectRepository, Depends(provide_project_repository)]
 Cache = Annotated[CachePort, Depends(provide_cache)]

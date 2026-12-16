@@ -1,4 +1,5 @@
-"""What the file library and the live printer state need from the outside, in the words of the printing context."""
+"""What the file library, the live printer state and the print records need from the outside, in the words of the
+printing context."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -18,6 +19,32 @@ class PrinterFiles(Protocol):
     async def download_file_partial(self, filename: str, size: int = ...) -> Any: ...
 
     async def upload_file(self, filename: str, content: Any) -> Any: ...
+
+
+class PrintJobRepository(Protocol):
+    async def get_or_create_print_job(self, job_id: str) -> dict[str, Any]: ...
+
+    async def update_print_job(self, job_id: str, data: dict[str, Any]) -> dict[str, Any]: ...
+
+    async def set_print_end_time(self, job_id: str, end_time: int) -> None: ...
+
+    async def bulk_set_print_end_times(self, job_end_times: dict[str, int]) -> None: ...
+
+
+class PrintPhotoRepository(Protocol):
+    async def add_print_photo(self, job_id: str, filename: str, source: str) -> dict[str, Any]: ...
+
+    async def list_print_photos(self, job_id: str) -> list[dict[str, Any]]: ...
+
+    async def delete_print_photo(self, photo_id: int) -> None: ...
+
+    async def cleanup_stale_webcam_photos(self, grace_s: int = ...) -> int: ...
+
+    async def delete_stale_webcam_photos(self, job_id: str, print_end_time: int, grace_s: int = ...) -> int: ...
+
+
+class PrintDetailCounts(Protocol):
+    async def get_print_detail_counts(self, job_ids: list[str]) -> dict[str, dict[str, Any]]: ...
 
 
 class ThumbnailStore(Protocol):

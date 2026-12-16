@@ -1,7 +1,7 @@
 """The one file of the printing context that sees all its layers.
 
-The composition root builds the thumbnail cache, the adapters of the file routes and the tracker of the printer
-state. The app includes the chunk and file routers, registers the handlers of the printer, and starts the poller of
+The database runs the schema step of the printing context. The composition root builds the repositories of the print
+jobs and photos, the thumbnail cache, the adapters of the file routes and the tracker of the printer state. The app includes the chunk and file routers, registers the handlers of the printer, and starts the poller of
 the printer state and the reaper of abandoned uploads.
 """
 
@@ -16,7 +16,13 @@ from app.printing.application.printer_state_poller import poll_printer_state
 from app.printing.application.printer_state_tracker import PrinterStateTracker
 from app.printing.infrastructure.chunk_reaper import run_chunk_reaper
 from app.printing.infrastructure.disk_chunk_store import DiskChunkStore
+from app.printing.infrastructure.in_memory_print_jobs import InMemoryPrintJobRepository
+from app.printing.infrastructure.in_memory_print_photos import InMemoryPrintPhotoRepository
 from app.printing.infrastructure.printer_gateway import MoonrakerThumbnailFiles, read_file_start
+from app.printing.infrastructure.schema import create_print_schema
+from app.printing.infrastructure.sqlite_print_detail_counts import SqlitePrintDetailCounts
+from app.printing.infrastructure.sqlite_print_jobs import SqlitePrintJobRepository
+from app.printing.infrastructure.sqlite_print_photos import SqlitePrintPhotoRepository
 from app.printing.infrastructure.stl_thumbnail_renderer import render_stl_thumbnails_in_worker
 from app.printing.infrastructure.thumbnail_cache import ThumbnailCache
 from app.printing.interface.chunk_routes import router as chunk_router
@@ -52,11 +58,17 @@ def register_ws_handlers(tracker: PrinterStateTracker, moonraker_client: Any) ->
 
 
 __all__ = [
+    "InMemoryPrintJobRepository",
+    "InMemoryPrintPhotoRepository",
     "PrinterStateTracker",
+    "SqlitePrintDetailCounts",
+    "SqlitePrintJobRepository",
+    "SqlitePrintPhotoRepository",
     "ThumbnailCache",
     "build_chunk_reaper",
     "build_printer_state_poller",
     "chunk_router",
+    "create_print_schema",
     "file_router",
     "printing_adapters",
     "register_ws_handlers",
