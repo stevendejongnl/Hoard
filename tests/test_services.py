@@ -3,7 +3,7 @@
 from fastapi import FastAPI, Request
 
 from app.cache import RedisCache
-from app.control_access import ControlAccess
+from app.control.contracts import ControlAccess
 from app.db import Database
 from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient

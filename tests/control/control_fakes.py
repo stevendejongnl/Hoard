@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 
-from app.control_access import ControlAccess
+from app.control.contracts import ControlAccess
 
 
 class PassingTime:

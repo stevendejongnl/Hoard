@@ -1,9 +1,9 @@
-from app.control_access import ControlAccess
+from app.control.contracts import ControlAccess
 from app.main import app
 from app.mcp.catalog import build_tool_definitions
 from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient
-from tests.access_fakes import PassingTime
+from tests.control.control_fakes import PassingTime
 from tests.test_mcp_server import FakeApi, FakeAudit, call_tool, create_tool, request
 
 READER = McpClient(name="laptop", scope="read")

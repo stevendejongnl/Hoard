@@ -1,7 +1,7 @@
 import pytest
 
-from app.control_access import GRANT_SECONDS, REQUEST_SECONDS, ControlAccess
-from tests.access_fakes import PassingTime
+from app.control.contracts import GRANT_SECONDS, REQUEST_SECONDS, ControlAccess
+from tests.control.control_fakes import PassingTime
 
 
 class Clock:

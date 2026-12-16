@@ -1,4 +1,4 @@
-from app.probe_offset import find_probe_offset
+from app.control.domain.probe_offset import find_probe_offset
 
 
 def test_the_offset_of_a_bltouch_is_found_in_its_section():

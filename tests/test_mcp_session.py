@@ -3,12 +3,12 @@ import re
 import httpx
 from fastapi import FastAPI
 
-from app.control_access import ControlAccess
+from app.control.contracts import ControlAccess
 from app.mcp.api_request import ApiReply
 from app.mcp.endpoint import create_mcp_router
 from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, hash_token, parse_registered_clients
-from tests.access_fakes import PassingTime
+from tests.control.control_fakes import PassingTime
 from tests.test_mcp_server import create_tool
 
 REGISTERED = parse_registered_clients(f"claude:control:{hash_token('good-token')}")

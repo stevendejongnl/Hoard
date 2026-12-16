@@ -1,8 +1,8 @@
 from httpx import AsyncClient
 
-from app.control_access import GRANT_SECONDS, REQUEST_SECONDS, ControlAccess
+from app.control.contracts import GRANT_SECONDS, REQUEST_SECONDS, ControlAccess
 from app.routes.dependencies import provide_control_access
-from tests.access_fakes import PassingTime
+from tests.control.control_fakes import PassingTime
 from tests.route_fakes import override_provider
 
 

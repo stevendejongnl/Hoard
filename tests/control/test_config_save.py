@@ -1,4 +1,4 @@
-from app.config_save import describe_pending_changes
+from app.control.domain.config_save import describe_pending_changes
 
 
 def configfile(pending_items: dict, settings: dict | None = None, pending: bool = True) -> dict:

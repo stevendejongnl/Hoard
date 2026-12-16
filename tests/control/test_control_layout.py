@@ -1,7 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
-from app.control_layout import CARD_KEYS
+from app.control.domain.layout import CARD_KEYS
 
 LAYOUT = {"order": ["move", "camera"], "spans": {"camera": 2}, "hidden": ["console"]}
 
