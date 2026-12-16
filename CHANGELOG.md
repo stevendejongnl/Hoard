@@ -1,3 +1,20 @@
+## [1.83.0](https://github.com/stevendejongnl/Hoard/compare/v1.82.2...v1.83.0) (2026-12-16)
+
+### Features
+
+* **print-ready:** the spool select shows a color dot, the name, the grams left and a hint ([ecf0258](https://github.com/stevendejongnl/Hoard/commit/ecf0258c5ecd91127df7d14b22c9d4bfaf156e5a))
+
+### Code Refactoring
+
+* **control:** the control rules, the status description and the layout rules move into a pure domain, the access into the application, and the control routes and request models into the interface of the context ([fa680a3](https://github.com/stevendejongnl/Hoard/commit/fa680a353327b4113645302d781048b462d39443))
+* **control:** the layout table and queries move out of the database module into the infrastructure of the context behind a repository port ([c73d137](https://github.com/stevendejongnl/Hoard/commit/c73d13729e8407b568c8373877c243685d304e95))
+* **control:** the printer console holds the use cases of the Control page behind a line to the printer, and the routes only parse, call it and map its errors ([aa88cd9](https://github.com/stevendejongnl/Hoard/commit/aa88cd9db5815585358e9309d43e790d2fbbd7e6))
+* **projects:** the project service holds the file, cover, cost and cache work and the routes only parse, call it and map its errors ([a94a4cc](https://github.com/stevendejongnl/Hoard/commit/a94a4ccf61f8e432f8b334959c5273c57cad79ea))
+
+### Documentation
+
+* **readme:** the layout names the control context ([effa241](https://github.com/stevendejongnl/Hoard/commit/effa24113b581a558f09849509b57536a330c68b))
+
 ## [1.82.2](https://github.com/stevendejongnl/Hoard/compare/v1.82.1...v1.82.2) (2026-12-16)
 
 ### Code Refactoring
