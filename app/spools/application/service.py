@@ -3,14 +3,8 @@
 from collections.abc import Mapping
 from typing import Any
 
-from app.spools.application.ports import (
-    PRINT_HISTORY_PREFIX,
-    SPOOL_LIST_KEY,
-    BackgroundSpawner,
-    PriceRecalculator,
-    SpoolCache,
-    SpoolRepository,
-)
+from app.shared.application.ports import BackgroundSpawner, Cache
+from app.spools.application.ports import PRINT_HISTORY_PREFIX, SPOOL_LIST_KEY, PriceRecalculator, SpoolRepository
 from app.spools.domain.changes import collect_spool_changes
 from app.spools.domain.errors import SpoolInUseError, SpoolNotFoundError, SpoolTagNotFoundError
 
@@ -21,7 +15,7 @@ class SpoolService:
     def __init__(
         self,
         repository: SpoolRepository,
-        cache: SpoolCache,
+        cache: Cache,
         recalculate_prices: PriceRecalculator,
         spawn: BackgroundSpawner,
     ) -> None:

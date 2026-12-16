@@ -1,6 +1,6 @@
 """What the project use cases need from the outside, in the words of the projects context."""
 
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -63,15 +63,6 @@ class ProjectRepository(Protocol):
     ) -> None: ...
 
     async def get_project_for_job(self, job_id: str) -> dict[str, Any] | None: ...
-
-
-class ProjectCache(Protocol):
-    async def get_or_set(self, key: str, fetch: Callable[[], Awaitable[Any]], ttl: int) -> Any: ...
-
-    async def invalidate(self, *keys: str) -> None: ...
-
-
-BackgroundSpawner = Callable[[str, Coroutine[Any, Any, Any]], object]
 
 
 class UploadStore(Protocol):

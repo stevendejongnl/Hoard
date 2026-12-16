@@ -74,14 +74,9 @@ class SnapshotFiles(Protocol):
         ...
 
 
-class HistoryEvents(Protocol):
-    async def broadcast(self, event: str, data: dict[str, Any]) -> None: ...
-
-
 GcodeMetaExtractor = Callable[[str], Awaitable[dict | None]]
-Sleep = Callable[[float], Awaitable[None]]
 TaskStarter = Callable[[Any], Any]
-Clock = Callable[[], datetime]
+UtcNow = Callable[[], datetime]
 
 
 class CostLedger(Protocol):
@@ -107,14 +102,6 @@ class CostLedger(Protocol):
         cost_total: float,
         job_id: str | None = None,
     ) -> Awaitable[None]: ...
-
-
-class PrintCache(Protocol):
-    async def get_or_set(self, key: str, load: Callable[[], Awaitable[Any]], ttl: int) -> Any: ...
-
-    async def invalidate(self, *keys: str) -> None: ...
-
-    async def invalidate_prefix(self, prefix: str) -> None: ...
 
 
 class RecordedCosts(CostLedger, Protocol):

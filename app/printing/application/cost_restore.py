@@ -5,16 +5,16 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.printing.application.cost_booking import CostSources, invalidate_print, measure_electricity, write_costs
-from app.printing.application.ports import PrintCache
 from app.printing.domain.cost_window import read_job_window
 from app.printing.domain.print_errors import JobNotFoundError, JobTimesMissingError
+from app.shared.application.ports import Cache
 from app.spools.contracts import SpoolRepository, grams_of_job
 
 log = logging.getLogger(__name__)
 
 
 class CostRestore:
-    def __init__(self, sources: CostSources, spools: SpoolRepository, cache: PrintCache) -> None:
+    def __init__(self, sources: CostSources, spools: SpoolRepository, cache: Cache) -> None:
         self.sources = sources
         self.spools = spools
         self.cache = cache

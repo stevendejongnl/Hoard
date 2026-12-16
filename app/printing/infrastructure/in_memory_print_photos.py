@@ -1,10 +1,10 @@
 """The print photos in memory, for a test or an app that keeps nothing."""
 
 import time
-from collections.abc import Callable
 from typing import Any
 
 from app.printing.infrastructure.in_memory_print_jobs import InMemoryPrintJobRepository
+from app.shared.application.ports import Clock
 
 
 def is_late_webcam_photo(row: dict[str, Any], end_time: int | None, grace_s: int) -> bool:
@@ -14,7 +14,7 @@ def is_late_webcam_photo(row: dict[str, Any], end_time: int | None, grace_s: int
 
 
 class InMemoryPrintPhotoRepository:
-    def __init__(self, jobs: InMemoryPrintJobRepository, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, jobs: InMemoryPrintJobRepository, clock: Clock = time.time) -> None:
         self.jobs = jobs
         self.clock = clock
         self.rows: list[dict[str, Any]] = []

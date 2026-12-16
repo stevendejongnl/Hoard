@@ -20,17 +20,14 @@ from app.printing.application.cost_recording import CostRecording
 from app.printing.application.gcode_meta_reader import extract_gcode_meta
 from app.printing.application.history_reconciler import HistoryReconciler
 from app.printing.application.ports import (
-    Clock,
     GcodeMetaExtractor,
-    HistoryEvents,
-    PrintCache,
     PrinterStatusSource,
     PrintingAdapters,
     PrintJobRepository,
     PrintPhotoRepository,
     RecordedCosts,
-    Sleep,
     TaskStarter,
+    UtcNow,
 )
 from app.printing.application.print_recorder import PrintRecorder
 from app.printing.application.printer_state_poller import poll_printer_state
@@ -58,6 +55,7 @@ from app.printing.interface.history_events import handle_history_changed
 from app.printing.interface.history_routes import router as history_router
 from app.printing.interface.print_routes import router as print_router
 from app.projects.contracts import ProjectRepository
+from app.shared.application.ports import Cache, Clock, EventPublisher, Sleep
 from app.spools.contracts import PrintSpools
 
 
@@ -83,19 +81,19 @@ def build_print_recording(
     *,
     moonraker_client: Any,
     influx_client: RecordedCosts,
-    event_hub: HistoryEvents,
+    event_hub: EventPublisher,
     home_assistant: EnergyReadingsPort,
     print_jobs: PrintJobRepository,
     print_photos: PrintPhotoRepository,
     print_spools: PrintSpools,
     projects: ProjectRepository,
-    cache_store: PrintCache,
+    cache_store: Cache,
     database_path: str,
     gcode_meta_extractor: GcodeMetaExtractor | None = None,
     sleep: Sleep = asyncio.sleep,
     start_task: TaskStarter = asyncio.create_task,
-    now: Clock = lambda: datetime.now(UTC),
-    epoch_seconds: Callable[[], float] = time.time,
+    now: UtcNow = lambda: datetime.now(UTC),
+    epoch_seconds: Clock = time.time,
     http_client_factory: Callable[[], Any] | None = None,
 ) -> RecordingServices:
     """The services that record prints; the live path and the reconcile share what is being recorded."""

@@ -2,7 +2,8 @@
 
 from typing import Any
 
-_ACTIVE_STATES = ("printing", "paused")
+from app.shared.domain.print_state import BUSY_PRINT_STATES
+
 _ENDED_STATES = ("complete", "error", "cancelled")
 
 _NOTIFICATIONS = {
@@ -66,11 +67,11 @@ def has_printer_fields(status: dict[str, Any]) -> bool:
 
 def is_standby_during_print(previous_state: Any, new_state: Any) -> bool:
     """Klipper briefly reports standby during a firmware_restart before it restores the active print."""
-    return new_state == "standby" and previous_state in _ACTIVE_STATES
+    return new_state == "standby" and previous_state in BUSY_PRINT_STATES
 
 
 def is_print_ended(previous_state: Any, new_state: Any) -> bool:
-    return new_state in _ENDED_STATES and previous_state in _ACTIVE_STATES and new_state != previous_state
+    return new_state in _ENDED_STATES and previous_state in BUSY_PRINT_STATES and new_state != previous_state
 
 
 def print_ended_message(updated: dict[str, Any]) -> tuple[str, str]:

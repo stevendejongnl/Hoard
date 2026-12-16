@@ -9,7 +9,7 @@ from app.background_tasks import run_in_background
 from app.influx import InfluxClient
 from app.platform.moonraker.client import MoonrakerClient
 from app.projects.application.link_enrichment import LinkEnrichment, LinkReader
-from app.projects.application.ports import ProjectAdapters, ProjectCache, ProjectRepository
+from app.projects.application.ports import ProjectAdapters, ProjectRepository
 from app.projects.application.service import ProjectService
 from app.routes.dependencies import (
     provide_cache,
@@ -18,6 +18,7 @@ from app.routes.dependencies import (
     provide_project_repository,
     provide_uploads_directory,
 )
+from app.shared.application.ports import Cache
 
 
 def provide_link_reader(request: Request) -> LinkReader:
@@ -30,7 +31,7 @@ def provide_project_adapters(request: Request) -> ProjectAdapters:
 
 def provide_link_enrichment(
     projects: Annotated[ProjectRepository, Depends(provide_project_repository)],
-    cache: Annotated[ProjectCache, Depends(provide_cache)],
+    cache: Annotated[Cache, Depends(provide_cache)],
     read_link: Annotated[LinkReader, Depends(provide_link_reader)],
 ) -> LinkEnrichment:
     return LinkEnrichment(projects, cache, read_link)
@@ -41,7 +42,7 @@ LinkEnrichmentService = Annotated[LinkEnrichment, Depends(provide_link_enrichmen
 
 def provide_project_service(
     projects: Annotated[ProjectRepository, Depends(provide_project_repository)],
-    cache: Annotated[ProjectCache, Depends(provide_cache)],
+    cache: Annotated[Cache, Depends(provide_cache)],
     uploads_directory: Annotated[Path, Depends(provide_uploads_directory)],
     moonraker: Annotated[MoonrakerClient, Depends(provide_moonraker)],
     influx: Annotated[InfluxClient, Depends(provide_influx)],

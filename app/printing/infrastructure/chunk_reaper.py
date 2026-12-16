@@ -3,8 +3,9 @@
 import asyncio
 import logging
 import shutil
-from collections.abc import Awaitable, Callable
 from pathlib import Path
+
+from app.shared.application.ports import Clock, Sleep
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +25,7 @@ def is_abandoned(folder: Path, now: float) -> bool:
         return False  # the upload finished while the folder was read
 
 
-def remove_abandoned_uploads(directory: Path, clock: Callable[[], float]) -> list[str]:
+def remove_abandoned_uploads(directory: Path, clock: Clock) -> list[str]:
     """Remove the upload folders that nothing was added to for a day; return their names."""
     if not directory.is_dir():
         return []
@@ -35,7 +36,7 @@ def remove_abandoned_uploads(directory: Path, clock: Callable[[], float]) -> lis
     return [folder.name for folder in abandoned]
 
 
-def reap_and_log(directory: Path, clock: Callable[[], float]) -> None:
+def reap_and_log(directory: Path, clock: Clock) -> None:
     try:
         removed = remove_abandoned_uploads(directory, clock)
     except Exception:
@@ -47,8 +48,8 @@ def reap_and_log(directory: Path, clock: Callable[[], float]) -> None:
 
 async def run_chunk_reaper(
     directory: Path,
-    clock: Callable[[], float],
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    clock: Clock,
+    sleep: Sleep = asyncio.sleep,
 ) -> None:
     """Clean at once, which is the start of the app, and again every hour."""
     while True:

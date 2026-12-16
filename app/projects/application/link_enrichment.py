@@ -3,8 +3,9 @@
 import logging
 from typing import Any, Protocol
 
-from app.projects.application.ports import PROJECT_LIST_KEY, ProjectCache, ProjectRepository
+from app.projects.application.ports import PROJECT_LIST_KEY, ProjectRepository
 from app.projects.domain.link_metadata import cover_of_enriched_link
+from app.shared.application.ports import Cache
 
 log = logging.getLogger(__name__)
 
@@ -14,7 +15,7 @@ class LinkReader(Protocol):
 
 
 class LinkEnrichment:
-    def __init__(self, projects: ProjectRepository, cache: ProjectCache, read_link: LinkReader) -> None:
+    def __init__(self, projects: ProjectRepository, cache: Cache, read_link: LinkReader) -> None:
         self.projects = projects
         self.cache = cache
         self.read_link = read_link

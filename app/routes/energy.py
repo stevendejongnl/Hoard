@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter
 from pydantic import AwareDatetime
 
-from app.power.contracts import BUSY_PRINT_STATES
 from app.routes.dependencies import HomeAssistant, Moonraker, Now
+from app.shared.domain.print_state import BUSY_PRINT_STATES
 
 log = logging.getLogger(__name__)
 

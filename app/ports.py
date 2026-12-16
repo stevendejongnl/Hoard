@@ -1,4 +1,4 @@
-"""The ports of the routes: what a route may ask of the printer, the database, the cache and the energy readings.
+"""The ports of the routes: what a route may ask of the printer, the database and the energy readings.
 
 The real classes and modules follow them, and a test passes a hand-written fake that follows them too.
 """
@@ -40,15 +40,6 @@ class DatabasePort(Protocol):
     async def save_detection_settings(self, *arguments: Any, **options: Any) -> Any: ...
 
     async def set_detection_verdicts(self, *arguments: Any, **options: Any) -> Any: ...
-
-
-@runtime_checkable
-class CachePort(Protocol):
-    async def get_or_set(self, *arguments: Any, **options: Any) -> Any: ...
-
-    async def invalidate(self, *arguments: Any, **options: Any) -> Any: ...
-
-    async def invalidate_prefix(self, *arguments: Any, **options: Any) -> Any: ...
 
 
 @runtime_checkable

@@ -4,7 +4,8 @@ import asyncio
 import logging
 from typing import Any
 
-from app.spools.application.ports import SPOOL_LIST_KEY, PrintRecalculator, SpoolCache, SpoolRepository
+from app.shared.application.ports import Cache
+from app.spools.application.ports import SPOOL_LIST_KEY, PrintRecalculator, SpoolRepository
 
 log = logging.getLogger(__name__)
 
@@ -12,7 +13,7 @@ RECALCULATIONS_AT_ONCE = 3
 
 
 class PrintSpools:
-    def __init__(self, repository: SpoolRepository, cache: SpoolCache) -> None:
+    def __init__(self, repository: SpoolRepository, cache: Cache) -> None:
         self.repository = repository
         self.cache = cache
 

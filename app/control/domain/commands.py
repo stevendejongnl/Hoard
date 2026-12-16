@@ -2,7 +2,8 @@
 
 from collections.abc import Sequence
 
-LOCKED_STATES = frozenset({"printing", "paused"})
+from app.shared.domain.print_state import BUSY_PRINT_STATES
+
 HEATER_LIMITS = {"extruder": 300, "heater_bed": 130}
 HEATER_LABELS = {"extruder": "Nozzle", "heater_bed": "Bed"}
 MACRO_NAME_PATTERN = r"^[A-Za-z0-9_]+$"
@@ -32,7 +33,7 @@ CALIBRATION_STEPS = {
 
 
 def is_locked(state: str) -> bool:
-    return state in LOCKED_STATES
+    return state in BUSY_PRINT_STATES
 
 
 def number(value: float) -> str:

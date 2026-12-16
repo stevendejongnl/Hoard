@@ -1,11 +1,12 @@
 """The webcam photos on disk, in the photo folder of their print."""
 
-from collections.abc import Callable
 from pathlib import Path
+
+from app.shared.application.ports import Clock
 
 
 class DiskSnapshotFiles:
-    def __init__(self, root: Path, epoch_seconds: Callable[[], float]) -> None:
+    def __init__(self, root: Path, epoch_seconds: Clock) -> None:
         self.root = root
         self.epoch_seconds = epoch_seconds
 

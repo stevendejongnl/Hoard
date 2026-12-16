@@ -1,14 +1,14 @@
 """The print jobs in memory, for a test or an app that keeps nothing."""
 
 import time
-from collections.abc import Callable
 from typing import Any
 
 from app.printing.domain.print_job import read_print_job, select_updatable_fields
+from app.shared.application.ports import Clock
 
 
 class InMemoryPrintJobRepository:
-    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, clock: Clock = time.time) -> None:
         self.rows: dict[str, dict[str, Any]] = {}
         self.clock = clock
 

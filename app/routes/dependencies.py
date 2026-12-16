@@ -18,7 +18,7 @@ from app.control.contracts import ControlAccess
 from app.frame_rate import FrameRates
 from app.influx import InfluxClient
 from app.platform.moonraker.client import MoonrakerClient
-from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
+from app.ports import DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.power.contracts import (
     AutoPowerOff,
     AutoPowerOffSettingsService,
@@ -34,6 +34,7 @@ from app.printing.contracts import (
 from app.projects.contracts import ProjectRepository
 from app.push_client import PushNotifier
 from app.server_sent_events import SSEHub
+from app.shared.application.ports import Cache as CachePort
 from app.spools.contracts import SpoolRepository
 
 

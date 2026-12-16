@@ -23,6 +23,7 @@ from app.power.interface.auto_power_off_routes import router as auto_power_off_r
 from app.power.interface.power_sequence_routes import router as power_sequence_router
 from app.power.interface.switch_routes import power_on_for_print
 from app.power.interface.switch_routes import router as switch_router
+from app.shared.application.ports import Clock
 
 
 def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any, app_settings: Any) -> PowerSequence:
@@ -42,7 +43,7 @@ def build_auto_power_off(
     event_hub: Any,
     app_settings: Any,
     http_client_factory: Callable[..., httpx.AsyncClient] = httpx.AsyncClient,
-    clock: Callable[[], float] = time.time,
+    clock: Clock = time.time,
 ) -> AutoPowerOff:
     """What it reads, and the one switch it cuts."""
     switches = HomeAssistantSwitches(None, app_settings, http_client_factory)

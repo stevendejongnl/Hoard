@@ -15,6 +15,7 @@ from app.printing.domain.printer_state import (
     merge_temperatures,
     print_ended_message,
 )
+from app.shared.application.ports import Sleep
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ class PrinterStateTracker:
         self,
         notifier: Notifier,
         event_hub: PrinterEvents,
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        sleep: Sleep = asyncio.sleep,
         start_task: Callable[[Any], Any] = asyncio.create_task,
         standby_delay_seconds: float = 8,
         *,

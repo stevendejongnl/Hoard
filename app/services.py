@@ -17,7 +17,6 @@ from app.health.composition import (
 from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.platform.moonraker.client import MoonrakerClient
-from app.ports import CachePort
 from app.power.composition import (
     SqliteAutoPowerOffSettingsStore,
     build_auto_power_off,
@@ -36,6 +35,7 @@ from app.printing.composition import (
 from app.projects.composition import SqliteProjectRepository, fetch_og, project_adapters
 from app.push_client import PushNotifier
 from app.server_sent_events import SSEHub
+from app.shared.application.ports import Cache as CachePort
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
 

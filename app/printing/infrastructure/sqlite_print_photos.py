@@ -1,15 +1,15 @@
 """The print photos in SQLite: one row for each photo. The table is made by `schema`."""
 
 import time
-from collections.abc import Callable
 from typing import Any
 
 from app.printing.infrastructure.connection_source import ConnectionSource
+from app.shared.application.ports import Clock
 from app.sqlite_helpers import fetch_inserted_row
 
 
 class SqlitePrintPhotoRepository:
-    def __init__(self, connections: ConnectionSource, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, connections: ConnectionSource, clock: Clock = time.time) -> None:
         self.connections = connections
         self.clock = clock
 

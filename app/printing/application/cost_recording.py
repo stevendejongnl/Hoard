@@ -9,20 +9,18 @@ from typing import Any
 from app.ports import EnergyReadingsPort
 from app.printing.application.cost_booking import invalidate_print, measure_electricity
 from app.printing.application.ports import (
-    Clock,
     GcodeMetaExtractor,
-    HistoryEvents,
-    PrintCache,
     PrintedJobs,
     PrintJobRepository,
     RecordedCosts,
-    Sleep,
     TaskStarter,
+    UtcNow,
 )
 from app.printing.application.spool_charging import read_slicer_grams
 from app.printing.application.webcam_snapshot import SnapshotTaker
 from app.printing.domain.print_costs import PrintCosts, calculate_print_costs, read_print_window
 from app.projects.contracts import ProjectRepository
+from app.shared.application.ports import Cache, EventPublisher, Sleep
 from app.spools.contracts import PrintSpools
 
 log = logging.getLogger(__name__)
@@ -37,16 +35,16 @@ class CostRecording:
     printed_jobs: PrintedJobs
     energy: EnergyReadingsPort
     ledger: RecordedCosts
-    events: HistoryEvents
+    events: EventPublisher
     print_jobs: PrintJobRepository
     print_spools: PrintSpools
     projects: ProjectRepository
-    cache: PrintCache
+    cache: Cache
     snapshots: SnapshotTaker
     extract_gcode_meta: GcodeMetaExtractor
     sleep: Sleep
     start_task: TaskStarter
-    now: Clock
+    now: UtcNow
     recording: set[str]
 
     async def record_print(

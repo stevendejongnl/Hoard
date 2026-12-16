@@ -7,12 +7,10 @@ from typing import Any
 from app.projects.application.ports import (
     PROJECT_DETAIL_SECONDS,
     PROJECT_LIST_KEY,
-    BackgroundSpawner,
     CostLookup,
     JobReader,
     LinkEnricher,
     PrinterFiles,
-    ProjectCache,
     ProjectRepository,
     UploadStore,
 )
@@ -36,6 +34,7 @@ from app.projects.domain.files import (
     require_importable,
 )
 from app.projects.domain.print_stats import PrintStats, first_cost_of_file
+from app.shared.application.ports import BackgroundSpawner, Cache
 from app.spools.contracts import grams_of_job
 
 COST_HISTORY_ROWS = 500
@@ -49,7 +48,7 @@ class ProjectService:
     def __init__(
         self,
         projects: ProjectRepository,
-        cache: ProjectCache,
+        cache: Cache,
         uploads: UploadStore,
         printer_files: PrinterFiles,
         jobs: JobReader,

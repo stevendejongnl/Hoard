@@ -37,14 +37,5 @@ class SpoolRepository(Protocol):
     async def get_print_spool(self, job_id: str) -> dict[str, Any] | None: ...
 
 
-class SpoolCache(Protocol):
-    async def get_or_set(self, key: str, fetch: Callable[[], Awaitable[Any]], ttl: int) -> Any: ...
-
-    async def invalidate(self, *keys: str) -> None: ...
-
-    async def invalidate_prefix(self, prefix: str) -> None: ...
-
-
 PrintRecalculator = Callable[[str], Awaitable[bool]]
 PriceRecalculator = Callable[[int], Coroutine[Any, Any, None]]
-BackgroundSpawner = Callable[[str, Coroutine[Any, Any, Any]], object]

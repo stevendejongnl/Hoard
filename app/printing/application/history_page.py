@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from app.printing.application.ports import CostLedger, PrintCache, PrintDetailCounts, PrintHistorySource
+from app.printing.application.ports import CostLedger, PrintDetailCounts, PrintHistorySource
 from app.printing.domain.cost_lookup import CostIndex, find_cost, index_costs_by_file_and_minute
 from app.printing.domain.cost_window import find_cost_window
 from app.printing.domain.print_errors import HistoryUnreachableError
@@ -14,6 +14,7 @@ from app.printing.domain.print_record import (
     describe_print_project,
 )
 from app.projects.contracts import ProjectRepository
+from app.shared.application.ports import Cache
 from app.spools.contracts import SpoolRepository, describe_print_spool
 
 
@@ -25,7 +26,7 @@ class HistoryPage:
         detail_counts: PrintDetailCounts,
         spools: SpoolRepository,
         projects: ProjectRepository,
-        cache: PrintCache,
+        cache: Cache,
     ) -> None:
         self.history = history
         self.ledger = ledger

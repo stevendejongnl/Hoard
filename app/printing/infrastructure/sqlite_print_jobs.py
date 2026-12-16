@@ -1,15 +1,15 @@
 """The print jobs in SQLite: one row for each print. The table is made by `schema`."""
 
 import time
-from collections.abc import Callable
 from typing import Any
 
 from app.printing.domain.print_job import read_print_job, select_updatable_fields
 from app.printing.infrastructure.connection_source import ConnectionSource
+from app.shared.application.ports import Clock
 
 
 class SqlitePrintJobRepository:
-    def __init__(self, connections: ConnectionSource, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, connections: ConnectionSource, clock: Clock = time.time) -> None:
         self.connections = connections
         self.clock = clock
 

@@ -5,16 +5,11 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.printing.application.ports import (
-    CostLedger,
-    PrintCache,
-    PrintHistorySource,
-    PrintJobRepository,
-    PrintPhotoRepository,
-)
+from app.printing.application.ports import CostLedger, PrintHistorySource, PrintJobRepository, PrintPhotoRepository
 from app.printing.domain.print_job import collect_print_changes
 from app.printing.domain.print_record import COST_FIELDS, describe_job, describe_print_project
 from app.projects.contracts import ProjectRepository
+from app.shared.application.ports import Cache
 from app.spools.contracts import SpoolRepository, describe_print_spool
 
 log = logging.getLogger(__name__)
@@ -32,7 +27,7 @@ class PrintDetails:
         spools: SpoolRepository,
         projects: ProjectRepository,
         read_gcode_meta: GcodeMetaFunction,
-        cache: PrintCache,
+        cache: Cache,
     ) -> None:
         self.history = history
         self.ledger = ledger

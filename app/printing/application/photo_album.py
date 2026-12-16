@@ -6,15 +6,16 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from app.printing.application.ports import PhotoFiles, PrintCache, PrintPhotoRepository
+from app.printing.application.ports import PhotoFiles, PrintPhotoRepository
 from app.printing.domain.photo_files import is_single_path_part, name_uploaded_photo
 from app.printing.domain.print_errors import InvalidJobIdError, PhotoNotFoundError
+from app.shared.application.ports import Cache
 
 log = logging.getLogger(__name__)
 
 
 class PhotoAlbum:
-    def __init__(self, print_photos: PrintPhotoRepository, files: PhotoFiles, cache: PrintCache) -> None:
+    def __init__(self, print_photos: PrintPhotoRepository, files: PhotoFiles, cache: Cache) -> None:
         self.print_photos = print_photos
         self.files = files
         self.cache = cache

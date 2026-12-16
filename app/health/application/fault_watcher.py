@@ -7,17 +7,11 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.health.application.host_reader import read_host
-from app.health.application.ports import (
-    Clock,
-    EventPublisher,
-    ExpectedOffReader,
-    HostReadingsSource,
-    Sleep,
-    SystemFaultRecorder,
-)
+from app.health.application.ports import ExpectedOffReader, HostReadingsSource, SystemFaultRecorder
 from app.health.domain.fault_detectors import detect_faults
 from app.health.domain.system_fault import Fault
 from app.power.contracts import without_expected_faults
+from app.shared.application.ports import Clock, EventPublisher, Sleep
 
 log = logging.getLogger(__name__)
 

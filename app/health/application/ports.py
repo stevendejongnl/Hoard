@@ -1,10 +1,8 @@
 """What the health context asks of the world, in its own words."""
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
-Clock = Callable[[], float]
-Sleep = Callable[[float], Awaitable[None]]
 ExpectedOffReader = Callable[[], bool]
 
 
@@ -38,7 +36,3 @@ class HiddenRowsRepository(Protocol):
     async def list_hidden_system_rows(self) -> list[str]: ...
 
     async def set_hidden_system_rows(self, keys: list[str]) -> None: ...
-
-
-class EventPublisher(Protocol):
-    async def broadcast(self, event: str, data: dict[str, Any]) -> None: ...

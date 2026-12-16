@@ -5,9 +5,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.ports import EnergyReadingsPort
-from app.printing.application.ports import CostLedger, PrintCache, PrintHistorySource
+from app.printing.application.ports import CostLedger, PrintHistorySource
 from app.printing.domain.cost_window import read_job_window
 from app.printing.domain.electricity import ElectricityUsage, price_costs, read_recorded_usage
+from app.shared.application.ports import Cache
 from app.spools.contracts import SpoolRepository, grams_of_job
 
 FALLBACK_HOURS = 27
@@ -119,6 +120,6 @@ async def recalculate_costs(
     return duration_s, filament_g, costs["cost_total"]
 
 
-async def invalidate_print(cache: PrintCache, job_id: str) -> None:
+async def invalidate_print(cache: Cache, job_id: str) -> None:
     await cache.invalidate_prefix("history:")
     await cache.invalidate(f"print:{job_id}")

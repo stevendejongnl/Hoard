@@ -6,6 +6,8 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.shared.application.ports import Clock, Sleep
+
 GRANT_SECONDS = 30 * 60
 REQUEST_SECONDS = 30
 ANSWER_POLL_SECONDS = 0.5
@@ -23,10 +25,10 @@ class ControlAccess:
 
     def __init__(
         self,
-        clock: Callable[[], float] = time.time,
+        clock: Clock = time.time,
         announce: Announce = announce_nothing,
         new_identifier: Callable[[], str] = lambda: secrets.token_urlsafe(8),
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        sleep: Sleep = asyncio.sleep,
     ) -> None:
         self.clock = clock
         self.announce = announce

@@ -3,9 +3,9 @@
 import logging
 
 from app.printing.application.cost_booking import CostSources, invalidate_print, recalculate_costs
-from app.printing.application.ports import PrintCache
 from app.printing.domain.print_errors import CostsNotRecalculatedError, NoSpoolAssignedError, SpoolNotFoundError
 from app.projects.contracts import ProjectRepository
+from app.shared.application.ports import Cache
 from app.spools.contracts import SpoolRepository
 
 log = logging.getLogger(__name__)
@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 
 class SpoolAssignment:
     def __init__(
-        self, sources: CostSources, spools: SpoolRepository, projects: ProjectRepository, cache: PrintCache
+        self, sources: CostSources, spools: SpoolRepository, projects: ProjectRepository, cache: Cache
     ) -> None:
         self.sources = sources
         self.spools = spools

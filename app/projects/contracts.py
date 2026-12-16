@@ -1,5 +1,5 @@
-"""What the rest of the app may use of the projects context: the ports of the project store and cache."""
+"""What the rest of the app may use of the projects context: the port of the project store."""
 
-from app.projects.application.ports import ProjectCache, ProjectRepository
+from app.projects.application.ports import ProjectRepository
 
-__all__ = ["ProjectCache", "ProjectRepository"]
+__all__ = ["ProjectRepository"]

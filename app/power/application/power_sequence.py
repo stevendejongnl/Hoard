@@ -11,7 +11,6 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.power.domain.auto_power_off import BUSY_PRINT_STATES
 from app.power.domain.power_sequence import (
     HALT_SETTLE_SECONDS,
     HOST_SHUTDOWN_PATH,
@@ -35,6 +34,8 @@ from app.power.domain.switches import (
     SwitchDefinition,
     find_dependents,
 )
+from app.shared.application.ports import Clock, Sleep
+from app.shared.domain.print_state import BUSY_PRINT_STATES
 
 log = logging.getLogger(__name__)
 
@@ -48,8 +49,8 @@ class PowerSequence:
         klipper: Any,
         printer_power: Any,
         read_print_state: Callable[[], str],
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-        clock: Callable[[], float] = time.monotonic,
+        sleep: Sleep = asyncio.sleep,
+        clock: Clock = time.monotonic,
     ) -> None:
         self._read_definitions = read_definitions
         self._switches = switches

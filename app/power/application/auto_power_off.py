@@ -13,6 +13,7 @@ from app.power.domain.auto_power_off import (
     PrinterActivity,
     is_busy,
 )
+from app.shared.application.ports import Clock, Sleep
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ class AutoPowerOff:
         read_activity: Callable[[], Awaitable[PrinterActivity]],
         load_settings: Callable[[], Awaitable[AutoPowerOffSettings]],
         power_off: Callable[[], Awaitable[None]],
-        clock: Callable[[], float] = time.time,
+        clock: Clock = time.time,
     ) -> None:
         self._read_activity = read_activity
         self._load_settings = load_settings
@@ -96,7 +97,7 @@ async def read_printer_activity(
 
 async def watch_auto_power_off(
     auto_power_off: Any,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    sleep: Sleep = asyncio.sleep,
     interval: float = CHECK_SECONDS,
 ) -> None:
     """Runs all the time, so a printer that has been idle long enough is switched off."""

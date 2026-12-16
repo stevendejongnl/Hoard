@@ -6,6 +6,8 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.shared.application.ports import Clock, Sleep
+
 log = logging.getLogger(__name__)
 
 RESTART_PATH = "/printer/firmware_restart"
@@ -20,9 +22,9 @@ class PrinterPower:
     def __init__(
         self,
         klipper: Any,
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        sleep: Sleep = asyncio.sleep,
         attempts: int = READY_ATTEMPTS,
-        clock: Callable[[], float] = time.monotonic,
+        clock: Clock = time.monotonic,
         grace_seconds: float = POWER_CUT_GRACE_SECONDS,
     ) -> None:
         self._klipper = klipper
@@ -91,7 +93,7 @@ class PrinterPower:
 async def watch_printer_power(
     read_switch_state: Callable[[], Awaitable[str]],
     power: PrinterPower,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    sleep: Sleep = asyncio.sleep,
     interval: float = SWITCH_WATCH_SECONDS,
 ) -> None:
     """Runs all the time: tells the power what the printer's switch says."""

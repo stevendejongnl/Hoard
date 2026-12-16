@@ -3,7 +3,8 @@
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-BUSY_PRINT_STATES = ("printing", "paused")
+from app.shared.domain.print_state import BUSY_PRINT_STATES
+
 COOL_BELOW_CELSIUS = 45.0
 DEFAULT_IDLE_MINUTES = 30
 MAX_IDLE_MINUTES = 24 * 60

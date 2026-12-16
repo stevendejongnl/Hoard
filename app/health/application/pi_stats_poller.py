@@ -4,7 +4,8 @@ import asyncio
 import logging
 from typing import Any
 
-from app.health.application.ports import EventPublisher, ProcessStatsSource, Sleep
+from app.health.application.ports import ProcessStatsSource
+from app.shared.application.ports import EventPublisher, Sleep
 
 log = logging.getLogger(__name__)
 

@@ -7,11 +7,9 @@ from app.power.application.ports import AutoPowerOffSettingsStore, SwitchGateway
 from app.power.application.power_poller import poll_power, read_switch_state_from_hub
 from app.power.application.power_sequence import PowerSequence
 from app.power.application.printer_power import PrinterPower, watch_printer_power
-from app.power.domain.auto_power_off import BUSY_PRINT_STATES
 from app.power.domain.printer_power import without_expected_faults
 
 __all__ = [
-    "BUSY_PRINT_STATES",
     "AutoPowerOff",
     "AutoPowerOffSettingsService",
     "AutoPowerOffSettingsStore",

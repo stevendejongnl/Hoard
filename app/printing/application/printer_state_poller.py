@@ -2,10 +2,10 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.printing.application.ports import PrinterStatusSource
+from app.shared.application.ports import Sleep
 
 log = logging.getLogger(__name__)
 
@@ -14,7 +14,7 @@ async def poll_printer_state(
     interval: int = 10,
     *,
     moonraker_client: PrinterStatusSource,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    sleep: Sleep = asyncio.sleep,
 ) -> None:
     """Poll Moonraker REST every 10s as a fallback so live status is always accurate.
 

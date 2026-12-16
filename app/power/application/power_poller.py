@@ -6,6 +6,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.shared.application.ports import Sleep
+
 log = logging.getLogger(__name__)
 
 POWER_POLL_SECONDS = 30
@@ -18,7 +20,7 @@ async def poll_power(
     home_assistant: Any,
     event_hub: Any,
     read_switch_state: Callable[[], Awaitable[str]] | None = None,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    sleep: Sleep = asyncio.sleep,
 ) -> None:
     """Runs all the time: broadcasts the power event, and logs a failed reading without stopping."""
     while True:
