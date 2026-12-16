@@ -1,3 +1,29 @@
+## [1.81.1](https://github.com/stevendejongnl/Hoard/compare/v1.81.0...v1.81.1) (2026-12-15)
+
+### Performance Improvements
+
+* **db:** the totals of every project file come from one query ([c624fd0](https://github.com/stevendejongnl/Hoard/commit/c624fd074c919e12cdf339e631f07a72fc394f3b))
+* **detection:** the dataset reads labelled alerts only and is served from a file ([309d998](https://github.com/stevendejongnl/Hoard/commit/309d99880e01382fd55e13001c8fbccf5b1160f8))
+* **recorder:** a completed print makes one metadata request ([42f19fb](https://github.com/stevendejongnl/Hoard/commit/42f19fb58b129cc44721cd3195215b8ff167371b))
+
+### Code Refactoring
+
+* **config:** the app factory builds the settings once and every module gets them injected ([8183a24](https://github.com/stevendejongnl/Hoard/commit/8183a2499fd3654057e08e04d42a708f920a237d))
+* **control:** the control routes ask and command the printer through one gateway ([298553c](https://github.com/stevendejongnl/Hoard/commit/298553c7177b9f7b2d57259a2058802bf63c5e50))
+* **db:** the settings tables and the insert-then-read pattern share helpers ([26a98ed](https://github.com/stevendejongnl/Hoard/commit/26a98ed59682f06261a0d0ba48a9c8233bee913b))
+* **power:** one Home Assistant switch adapter serves the auto power-off and the power sequence ([c50d656](https://github.com/stevendejongnl/Hoard/commit/c50d656fa6d8808935999d5835f762e9978eecb9))
+* **prints:** one filament module and one job read for the print detail ([5561a96](https://github.com/stevendejongnl/Hoard/commit/5561a96dfdbc2ac3f969d38b4a0a343758d93236))
+* **services:** the control access is built in the composition root ([d82fe64](https://github.com/stevendejongnl/Hoard/commit/d82fe64d00f8bc0d8bb9aebe04fc043d77174004))
+* **services:** the event hub is built in the composition root ([86150fa](https://github.com/stevendejongnl/Hoard/commit/86150fa475c5eff024b747ef7c7c62c815d46f62))
+* **services:** the home assistant client is built in the composition root and holds the influx client ([1097f44](https://github.com/stevendejongnl/Hoard/commit/1097f440c4c4e11b97b0b5577ecce2ede1dd6e53))
+* **services:** the influx client is built in the composition root ([45031dd](https://github.com/stevendejongnl/Hoard/commit/45031dd4ca23765854e2b2c9d6261a4dc2d833e7))
+* **services:** the moonraker client, the printer power and the power sequence are built in the composition root ([131d126](https://github.com/stevendejongnl/Hoard/commit/131d12621ed8d0a22eadf617058083eeebf669f9))
+
+### Documentation
+
+* **readme:** the moonraker, influx and home assistant clients are built in the composition root ([55d3d89](https://github.com/stevendejongnl/Hoard/commit/55d3d8934c3d0aaccc196b12e5c271d9fedf24f8))
+* **readme:** the settings are built in the app factory ([a5eb9e8](https://github.com/stevendejongnl/Hoard/commit/a5eb9e8f866d35b2a8060d5bcbb85ab6c4e90964))
+
 ## [1.81.0](https://github.com/stevendejongnl/Hoard/compare/v1.80.0...v1.81.0) (2026-12-15)
 
 ### Features
