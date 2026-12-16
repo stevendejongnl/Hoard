@@ -4,8 +4,9 @@ from app import home_assistant
 from app.cache import RedisCache
 from app.db import Database
 from app.platform.moonraker.client import MoonrakerClient
-from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
+from app.ports import DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.routes import dependencies
+from app.shared.application.ports import Cache
 
 
 class FakeEnergyReadings:
@@ -47,16 +48,16 @@ def test_the_real_database_and_printer_client_follow_their_ports():
 
 def test_a_hand_written_fake_follows_the_energy_and_cache_ports():
     assert isinstance(FakeEnergyReadings(), EnergyReadingsPort)
-    assert isinstance(FakeCache(), CachePort)
+    assert isinstance(FakeCache(), Cache)
 
 
 def test_the_providers_are_annotated_with_the_ports():
     assert return_type(dependencies.provide_database) is DatabasePort
     assert return_type(dependencies.provide_moonraker) is PrinterClientPort
     assert return_type(dependencies.provide_home_assistant) is EnergyReadingsPort
-    assert return_type(dependencies.provide_cache) is CachePort
+    assert return_type(dependencies.provide_cache) is Cache
 
 
 def test_the_redis_cache_and_the_home_assistant_module_follow_their_ports():
-    assert isinstance(RedisCache(), CachePort)
+    assert isinstance(RedisCache(), Cache)
     assert isinstance(home_assistant, EnergyReadingsPort)

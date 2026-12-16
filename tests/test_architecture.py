@@ -641,7 +641,7 @@ def test_the_health_application_imports_no_framework_client_driver_or_adapter():
 
 
 def test_the_health_application_imports_only_its_context_and_the_contracts_of_other_contexts():
-    allowed = ("app.health.domain", "app.health.application", "app.power.contracts")
+    allowed = ("app.health.domain", "app.health.application", "app.power.contracts", "app.shared")
     found = {
         name
         for path in modules_in(HEALTH_DIRECTORY / "application")
@@ -696,7 +696,7 @@ def test_the_printing_domain_imports_no_framework_client_driver_or_route():
 
 
 def test_the_printing_domain_imports_only_itself_and_the_contracts_of_other_contexts():
-    allowed = ("app.printing.domain", "app.spools.contracts")
+    allowed = ("app.printing.domain", "app.spools.contracts", "app.shared.domain")
     found = {
         name
         for path in modules_in(PRINTING_DIRECTORY / "domain")
@@ -822,3 +822,118 @@ def test_the_recorder_lives_in_the_printing_context():
         "webcam_snapshot.py",
     }
     assert "history_events.py" in {path.name for path in modules_in(PRINTING_DIRECTORY / "interface")}
+
+
+# The shared kernel: what two or more contexts need. It holds no I/O and knows no context, platform or framework.
+SHARED_DIRECTORY = APP_DIRECTORY / "shared"
+ALLOWED_IMPORTS_OF_THE_SHARED_KERNEL = ("app.shared", "collections.abc", "dataclasses", "enum", "typing")
+CONTEXT_DIRECTORIES = (
+    CONTROL_DIRECTORY,
+    HEALTH_DIRECTORY,
+    POWER_DIRECTORY,
+    PRINTING_DIRECTORY,
+    PROJECTS_DIRECTORY,
+    SPOOLS_DIRECTORY,
+)
+NAMES_OF_THE_SHARED_PORTS = (
+    "BackgroundSpawner",
+    "Cache",
+    "CachePort",
+    "Clock",
+    "EventPublisher",
+    "HistoryEvents",
+    "PrintCache",
+    "ProjectCache",
+    "Sleep",
+    "SpoolCache",
+)
+
+
+def context_module_paths() -> list[Path]:
+    return [path for directory in CONTEXT_DIRECTORIES for path in modules_in(directory)]
+
+
+def declared_names(tree: ast.Module) -> set[str]:
+    """The classes and the module level aliases of a module."""
+    classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
+    aliases = {
+        target.id
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    return classes | aliases
+
+
+def literal_strings(node: ast.AST) -> set[object]:
+    if not isinstance(node, ast.Tuple | ast.Set | ast.List):
+        return set()
+    return {element.value for element in node.elts if isinstance(element, ast.Constant)}
+
+
+def spells_the_busy_print_states(tree: ast.AST) -> bool:
+    return any(literal_strings(node) == {"printing", "paused"} for node in ast.walk(tree))
+
+
+def test_the_rules_see_a_declared_alias_and_the_busy_states_in_source_text():
+    tree = ast.parse('Sleep = object\nclass Cache: ...\nSTATES = frozenset({"paused", "printing"})\n')
+    assert declared_names(tree) == {"Sleep", "Cache", "STATES"}
+    assert spells_the_busy_print_states(tree)
+    assert not spells_the_busy_print_states(ast.parse('STATES = ("printing", "complete")'))
+
+
+def test_the_shared_kernel_holds_the_print_state_and_the_ports():
+    paths = {str(path.relative_to(SHARED_DIRECTORY)) for path in modules_in(SHARED_DIRECTORY)}
+    assert paths >= {"application/ports.py", "domain/print_state.py"}
+
+
+def test_the_shared_kernel_imports_no_io_context_platform_or_framework():
+    found = {
+        node.module if isinstance(node, ast.ImportFrom) else alias.name
+        for path in modules_in(SHARED_DIRECTORY)
+        for node in ast.walk(parse_module(path))
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        for alias in node.names
+    }
+    assert [name for name in found if not any(is_inside(name, ok) for ok in ALLOWED_IMPORTS_OF_THE_SHARED_KERNEL)] == []
+
+
+def test_the_shared_domain_does_not_import_the_shared_application():
+    found = [
+        path.name
+        for path in modules_in(SHARED_DIRECTORY / "domain")
+        if imports_any(parse_module(path), ("app.shared.application",))
+    ]
+    assert found == []
+
+
+def test_no_context_declares_its_own_copy_of_a_shared_port():
+    found = {
+        f"{path.relative_to(APP_DIRECTORY)}: {name}"
+        for path in [*context_module_paths(), APP_DIRECTORY / "ports.py"]
+        for name in declared_names(parse_module(path)) & set(NAMES_OF_THE_SHARED_PORTS)
+    }
+    assert found == set()
+
+
+def test_no_context_spells_out_the_busy_print_states_itself():
+    found = [
+        str(path.relative_to(APP_DIRECTORY))
+        for path in context_module_paths()
+        if spells_the_busy_print_states(parse_module(path))
+    ]
+    assert found == []
+
+
+def test_every_name_of_the_shared_kernel_has_two_or_more_users():
+    users = [*context_module_paths(), *route_files()]
+    for module in ("app.shared.application.ports", "app.shared.domain.print_state"):
+        path = APP_DIRECTORY.parent / f"{module.replace('.', '/')}.py"
+        for name in declared_names(parse_module(path)):
+            areas = {
+                user.relative_to(APP_DIRECTORY).parts[0]
+                for user in users
+                if f"{module}.{name}" in imported_names(parse_module(user))
+            }
+            assert len(areas) >= 2, f"{module}.{name} is used by {areas or 'nobody'}"
