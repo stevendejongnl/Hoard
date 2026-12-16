@@ -145,6 +145,13 @@ def modules_outside_the_root_that(rule) -> set[str]:
     }
 
 
+def test_the_rules_of_the_root_exempt_only_the_module_that_builds_the_services():
+    checked = modules_outside_the_root_that(lambda tree: True)
+    assert "bootstrap/services.py" not in checked
+    assert checked >= {f"bootstrap/{name}.py" for name in ("app_factory", "background", "event_stream", "lifespan")}
+    assert checked >= {f"bootstrap/{name}.py" for name in ("mcp_wiring", "settings", "static_site")}
+
+
 def test_the_rules_see_a_module_level_instance_in_source_text():
     tree = ast.parse("store = RedisCache()\nnotifier: PushNotifier = PushNotifier(db)\nother = Thing()\n")
     assert module_level_instances(tree, SINGLETON_CLASSES) == ["RedisCache", "PushNotifier"]
