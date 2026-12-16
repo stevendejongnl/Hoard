@@ -30,3 +30,12 @@ def find_cost(costs: CostIndex, filename: str, minute: int) -> dict[str, Any] | 
             if cost:
                 return cost
     return None
+
+
+def find_earliest_cost(costs: CostIndex, filename: str, minute: int) -> dict[str, Any] | None:
+    """The first cost within five minutes of the end minute, from the earliest minute on."""
+    for offset in range(-NEIGHBOUR_MINUTES, NEIGHBOUR_MINUTES + 1):
+        cost = costs.get((filename, minute + offset))
+        if cost:
+            return cost
+    return None

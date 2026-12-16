@@ -12,7 +12,7 @@ from app.spools.application.service import SpoolService
 
 
 def provide_spool_price_recalculator(request: Request) -> Callable[[int], Coroutine[Any, Any, None]]:
-    return request.app.state.print_recorder.recalculate_spool_prints
+    return request.app.state.history_reconciler.recalculate_spool_prints
 
 
 def provide_spool_service(

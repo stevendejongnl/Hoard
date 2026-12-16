@@ -12,7 +12,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import recorder
 from app.config import Settings
 from app.control.composition import routers as control_routers
 from app.db import Database
@@ -34,6 +33,7 @@ from app.printing.composition import (
     file_router,
     history_router,
     print_router,
+    register_history_handlers,
     register_ws_handlers,
 )
 from app.projects.composition import LinkEnrichment
@@ -106,8 +106,8 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     # Full backfill on startup, then quick reconcile every 5 minutes
     cancellable_tasks.extend(
         [
-            asyncio.create_task(_run_logged("startup reconcile", app.state.print_recorder.startup_reconcile())),
-            asyncio.create_task(app.state.print_recorder.periodic_reconcile()),
+            asyncio.create_task(_run_logged("startup reconcile", app.state.history_reconciler.startup_reconcile())),
+            asyncio.create_task(app.state.history_reconciler.periodic_reconcile()),
             asyncio.create_task(
                 _run_logged(
                     "link enrichment",
@@ -156,7 +156,7 @@ def create_lifespan(app_settings: Any):
         await app.state.cache.connect(app_settings.redis_url)
 
         register_ws_handlers(app.state.printer_state_tracker, app.state.moonraker)
-        recorder.register_ws_handlers(app.state.print_recorder, app.state.moonraker)
+        register_history_handlers(app.state.print_recorder, app.state.moonraker)
         cancellable_tasks = _start_background_tasks(app)
 
         log.info("Hoard started, db=%s", app_settings.database_path)

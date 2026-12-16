@@ -52,6 +52,38 @@ class PrintHistorySource(Protocol):
     async def get(self, path: str, **params: Any) -> Any: ...
 
 
+class PrintedJobs(Protocol):
+    async def list_jobs(self, lookback: int) -> list[dict[str, Any]]: ...
+
+    async def read_job(self, job_id: str) -> dict[str, Any]: ...
+
+    async def read_filament_weight(self, filename: str) -> float: ...
+
+
+class Webcam(Protocol):
+    async def read_snapshot_url(self) -> str:
+        """Empty when the printer has no webcam with a snapshot."""
+        ...
+
+    async def download_snapshot(self, snapshot_url: str) -> bytes: ...
+
+
+class SnapshotFiles(Protocol):
+    def save(self, job_id: str, image: bytes) -> str:
+        """Returns the name of the new file."""
+        ...
+
+
+class HistoryEvents(Protocol):
+    async def broadcast(self, event: str, data: dict[str, Any]) -> None: ...
+
+
+GcodeMetaExtractor = Callable[[str], Awaitable[dict | None]]
+Sleep = Callable[[float], Awaitable[None]]
+TaskStarter = Callable[[Any], Any]
+Clock = Callable[[], datetime]
+
+
 class CostLedger(Protocol):
     def query_history_between(self, start: datetime, stop: datetime) -> Awaitable[list[dict[str, Any]]]: ...
 
@@ -83,6 +115,10 @@ class PrintCache(Protocol):
     async def invalidate(self, *keys: str) -> None: ...
 
     async def invalidate_prefix(self, prefix: str) -> None: ...
+
+
+class RecordedCosts(CostLedger, Protocol):
+    def query_history(self, limit: int) -> Awaitable[list[dict[str, Any]]]: ...
 
 
 class PhotoFiles(Protocol):

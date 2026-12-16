@@ -1,6 +1,7 @@
 """The requests to the printer whose failures are told in the words of the printing context."""
 
 from collections.abc import Callable
+from typing import Any
 
 import httpx
 
@@ -44,3 +45,22 @@ class MoonrakerThumbnailFiles:
         if unreachable:
             raise ThumbnailReadFailedError("The printer did not answer")
         return None
+
+
+class MoonrakerPrintedJobs:
+    """The history of the printer and the slicer weights of its files."""
+
+    def __init__(self, moonraker: Any) -> None:
+        self.moonraker = moonraker
+
+    async def list_jobs(self, lookback: int) -> list[dict[str, Any]]:
+        result = await self.moonraker.get("/server/history/list", limit=lookback, order="desc")
+        return result.get("jobs", [])
+
+    async def read_job(self, job_id: str) -> dict[str, Any]:
+        result = await self.moonraker.get("/server/history/job", uid=job_id)
+        return result.get("job", {})
+
+    async def read_filament_weight(self, filename: str) -> float:
+        metadata = await self.moonraker.get_file_metadata(filename)
+        return float(metadata.get("filament_weight_total", 0) or 0)

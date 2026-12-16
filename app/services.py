@@ -30,11 +30,11 @@ from app.printing.composition import (
     SqlitePrintJobRepository,
     SqlitePrintPhotoRepository,
     ThumbnailCache,
+    build_print_recording,
     printing_adapters,
 )
 from app.projects.composition import SqliteProjectRepository, fetch_og, project_adapters
 from app.push_client import PushNotifier
-from app.recorder import PrintRecorder
 from app.server_sent_events import SSEHub
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
@@ -71,6 +71,25 @@ def install_projects(application: FastAPI, database: Database) -> None:
     application.state.project_adapters = project_adapters()
 
 
+def install_recording(application: FastAPI, app_settings: Settings) -> None:
+    """The services that record prints, built from the collaborators that are on the state of the app."""
+    state = application.state
+    recording = build_print_recording(
+        moonraker_client=state.moonraker,
+        home_assistant=state.home_assistant,
+        event_hub=state.event_hub,
+        influx_client=state.influx,
+        print_jobs=state.print_job_repository,
+        print_photos=state.print_photo_repository,
+        print_spools=state.print_spools,
+        projects=state.project_repository,
+        cache_store=state.cache,
+        database_path=app_settings.database_path,
+    )
+    state.print_recorder = recording.print_recorder
+    state.history_reconciler = recording.history_reconciler
+
+
 def install_services(
     application: FastAPI, database: Database, app_settings: Settings, cache: CachePort | None = None
 ) -> None:
@@ -100,18 +119,7 @@ def install_services(
     application.state.print_spools = print_spools
     install_context_stores(application, database)
     application.state.push_notifier = push_notifier
-    application.state.print_recorder = PrintRecorder(
-        moonraker_client=moonraker,
-        home_assistant=home_assistant,
-        event_hub=event_hub,
-        influx_client=influx,
-        print_jobs=application.state.print_job_repository,
-        print_photos=application.state.print_photo_repository,
-        print_spools=print_spools,
-        projects=application.state.project_repository,
-        cache_store=cache,
-        app_settings=app_settings,
-    )
+    install_recording(application, app_settings)
     application.state.auto_power_off_settings = auto_power_off_settings
     application.state.auto_power_off = build_auto_power_off(
         auto_power_off_settings, moonraker, printer_power, event_hub, app_settings
