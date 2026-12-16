@@ -6,7 +6,7 @@ from fastapi import FastAPI
 
 from app.cache import RedisCache
 from app.config import Settings
-from app.control.composition import build_control_access
+from app.control.composition import SqliteControlLayoutRepository, build_control_access
 from app.db import Database
 from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient
@@ -26,6 +26,15 @@ from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import PrinterStateTracker, SSEHub
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
+
+
+def install_control(application: FastAPI, database: Database) -> None:
+    application.state.control_layouts = SqliteControlLayoutRepository(database)
+
+
+def install_context_stores(application: FastAPI, database: Database) -> None:
+    install_control(application, database)
+    install_projects(application, database)
 
 
 def install_projects(application: FastAPI, database: Database) -> None:
@@ -61,7 +70,7 @@ def install_services(
     application.state.cache = cache
     application.state.spool_repository = spool_repository
     application.state.print_spools = print_spools
-    install_projects(application, database)
+    install_context_stores(application, database)
     application.state.push_notifier = push_notifier
     application.state.print_recorder = PrintRecorder(
         moonraker_client=moonraker,
