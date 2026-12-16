@@ -2,7 +2,7 @@
 
 import httpx
 
-from app.moonraker_connection import PrinterUnreachableError
+from app.platform.moonraker.circuit_breaker import PrinterUnreachableError
 
 UNREACHABLE_TEXT = "Hoard cannot reach the printer. Is it switched on?"
 TOO_SLOW_TEXT = "The printer did not answer in time. Try again in a moment."

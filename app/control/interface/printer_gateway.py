@@ -3,7 +3,7 @@
 from typing import Any
 
 from app.control.interface.printer_failure import explain_failure
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 
 
 async def ask_printer(moonraker: MoonrakerClient, path: str, **params: Any) -> Any:

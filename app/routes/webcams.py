@@ -7,8 +7,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
 from app.mjpeg_relay import RELAY_CONTENT_TYPE, relay_latest_frames
-from app.moonraker import MoonrakerClient
-from app.moonraker_connection import CONNECT_TIMEOUT_SECONDS
+from app.platform.moonraker.circuit_breaker import CONNECT_TIMEOUT_SECONDS
+from app.platform.moonraker.client import MoonrakerClient
 from app.routes.dependencies import FrameRatesControl, Moonraker, PrinterClientFactory
 
 router = APIRouter(prefix="/api/webcams", tags=["webcams"])

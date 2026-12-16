@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from app.moonraker_connection import PrinterUnreachableError
+from app.platform.moonraker.circuit_breaker import PrinterUnreachableError
 
 READ_FAILURES = (httpx.HTTPError, PrinterUnreachableError)
 

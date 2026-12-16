@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.influx import InfluxClient
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.ports import DatabasePort
 from app.projects.contracts import ProjectRepository
 from app.routes.dependencies import (

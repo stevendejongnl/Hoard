@@ -12,7 +12,7 @@ from app.control.composition import explain_failure
 from app.file_names import EmptyFileNameError
 from app.gcode_thumbnail import extract_thumbnail_png, inject_thumbnails
 from app.gcode_upload import GcodeUploadRequest, fingerprint
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.routes.dependencies import Moonraker, PrinterClientFactory, ThumbnailStore
 from app.routes.error_response import (
     FILE_DOWNLOAD_FAILED,

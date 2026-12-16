@@ -11,7 +11,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.protocol import State
 
 from app.file_names import convert_file_name
-from app.moonraker_connection import CONNECT_TIMEOUT_SECONDS, ConnectionBreaker, GuardedTransport
+from app.platform.moonraker.circuit_breaker import CONNECT_TIMEOUT_SECONDS, ConnectionBreaker, GuardedTransport
 
 log = logging.getLogger(__name__)
 

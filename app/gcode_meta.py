@@ -3,7 +3,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.spools.contracts import grams_of_length
 
 log = logging.getLogger(__name__)

@@ -4,7 +4,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.projects.contracts import ProjectRepository
 from app.routes.dependencies import Moonraker, ProjectStore, SpoolStore
 from app.spools.contracts import SpoolRepository

@@ -19,7 +19,7 @@ from app.control.contracts import ControlAccess
 from app.frame_rate import FrameRates
 from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.power.contracts import (
     AutoPowerOff,

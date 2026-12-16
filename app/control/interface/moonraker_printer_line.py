@@ -4,7 +4,7 @@ from typing import Any
 
 from app.control.domain.errors import PrinterFailedError
 from app.control.interface.printer_failure import describe_failure
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 
 
 class MoonrakerPrinterLine:

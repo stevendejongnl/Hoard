@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.ports import EnergyReadingsPort
 from app.routes.dependencies import HomeAssistant, Moonraker, SpoolStore
 from app.routes.error_response import METADATA_FAILED, PRINTER_FAILURE_RESPONSES, hide_failure

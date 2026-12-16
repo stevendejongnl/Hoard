@@ -16,7 +16,7 @@ from app.health.composition import (
 )
 from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.ports import CachePort
 from app.power.composition import (
     SqliteAutoPowerOffSettingsStore,

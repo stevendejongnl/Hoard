@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from app.influx import InfluxClient
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort
 from app.projects.contracts import ProjectRepository
 from app.routes.dependencies import Cache, Database, HomeAssistant, Influx, Moonraker, ProjectStore, SpoolStore

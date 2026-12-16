@@ -8,7 +8,7 @@ from app.control.application.ports import ControlLayoutRepository, PowerForPrint
 from app.control.application.printer_console import PrinterConsole
 from app.control.interface.moonraker_printer_line import MoonrakerPrinterLine
 from app.control.interface.switch_power_for_print import SwitchPowerForPrint
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.power.contracts import PrinterPower
 from app.routes.dependencies import (
     AppSettings,

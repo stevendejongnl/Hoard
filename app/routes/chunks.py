@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.routes.dependencies import ChunkDirectory, ChunkLimits, Moonraker
 from app.routes.error_response import ASSEMBLED_UPLOAD_FAILED, PRINTER_FAILURE_RESPONSES, hide_failure
 from app.upload_limits import BYTES_PER_MEGABYTE, UploadLimits

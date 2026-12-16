@@ -7,7 +7,7 @@ from fastapi import Depends, Request
 
 from app.background_tasks import run_in_background
 from app.influx import InfluxClient
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.projects.application.link_enrichment import LinkEnrichment, LinkReader
 from app.projects.application.ports import ProjectAdapters, ProjectCache, ProjectRepository
 from app.projects.application.service import ProjectService
