@@ -121,6 +121,7 @@ app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant
 app/spools/       The spools context: domain, application, infrastructure and interface layers
 app/power/        The power context (switches, power sequence, auto power-off), with the same layers
 app/projects/     The projects context (projects, files, links, covers, notes, the link of a print), with the same layers
+app/control/      The control context (printer commands, macros, status, config save, layouts, control access), with the same layers
 frontend/         Lit + Vite app. src/ is the code, parity/ the comparison with the design
 frontend/parity/  Renders the app with sample data and compares it with the design boards
 docs/screenshots/ The screenshots above
