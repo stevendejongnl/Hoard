@@ -20,8 +20,8 @@ from app.control.composition import routers as control_routers
 from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
-from app.health.composition import build_host_readings
-from app.health.contracts import poll_pi_stats, watch_system_faults
+from app.health.composition import build_fault_watcher, build_pi_stats_poller
+from app.health.composition import router as system_router
 from app.mcp.api_request import InProcessApi
 from app.mcp.catalog import build_tool_definitions
 from app.mcp.endpoint import create_mcp_router
@@ -41,7 +41,6 @@ from app.routes import (
     prints,
     push,
     search,
-    system,
     temperatures,
     webcams,
 )
@@ -85,16 +84,16 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     cancellable_tasks = [
         asyncio.create_task(moonraker.connect_ws()),
         asyncio.create_task(poll_power(home_assistant=app.state.home_assistant, event_hub=event_hub)),
-        asyncio.create_task(poll_pi_stats(stats_source=moonraker, event_publisher=event_hub)),
+        asyncio.create_task(build_pi_stats_poller(moonraker, event_hub)),
         asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
         asyncio.create_task(watch_printer_power(read_switch_state_from_hub(event_hub), printer_power)),
         asyncio.create_task(watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
-            watch_system_faults(
+            build_fault_watcher(
                 app.state.system_fault_repository,
-                build_host_readings(moonraker),
+                moonraker,
                 printer_power.is_expected_off,
-                event_publisher=event_hub,
+                event_hub,
                 read_extra_faults=detection_monitor.faults if detection_monitor else list,
             )
         ),
@@ -187,7 +186,7 @@ _ROUTERS = (
     prints.router,
     push.router,
     temperatures.router,
-    system.router,
+    system_router,
     detection.router,
 )
 

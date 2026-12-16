@@ -9,7 +9,11 @@ from app.config import Settings
 from app.control.composition import SqliteControlLayoutRepository, build_control_access
 from app.db import Database
 from app.frame_rate import FrameRates
-from app.health.composition import SqliteHiddenRowsRepository, SqliteSystemFaultRepository
+from app.health.composition import (
+    SqliteHiddenRowsRepository,
+    SqliteSystemFaultRepository,
+    build_system_overview,
+)
 from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
@@ -42,6 +46,7 @@ def install_context_stores(application: FastAPI, database: Database) -> None:
 def install_health(application: FastAPI, database: Database) -> None:
     application.state.system_fault_repository = SqliteSystemFaultRepository(database)
     application.state.hidden_rows_repository = SqliteHiddenRowsRepository(database)
+    application.state.system_overview_factory = build_system_overview
 
 
 def install_projects(application: FastAPI, database: Database) -> None:
