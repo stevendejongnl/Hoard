@@ -8,7 +8,8 @@ import pytest
 from app.config import Settings
 from app.db import Database
 from app.power.application.auto_power_off import watch_auto_power_off
-from app.power.composition_auto_power_off import build_auto_power_off
+from app.power.application.auto_power_off_settings import AutoPowerOffSettingsService
+from app.power.composition import SqliteAutoPowerOffSettingsStore, build_auto_power_off
 from tests.database_registry import create_initialised_database
 from tests.route_fakes import FakePrinterPower, recording_client_factory
 from tests.settings_fakes import isolated_settings
@@ -52,7 +53,10 @@ def make_auto_power_off(database: Database, app_settings: Settings, requests: li
     clock = FakeClock()
     hub = FakeHub({"state": "standby"}, {"switch": "on"})
     factory = recording_client_factory(requests)
-    auto = build_auto_power_off(database, FakeKlipper(), power or FakePrinterPower(), hub, app_settings, factory, clock)
+    settings_service = AutoPowerOffSettingsService(SqliteAutoPowerOffSettingsStore(database))
+    auto = build_auto_power_off(
+        settings_service, FakeKlipper(), power or FakePrinterPower(), hub, app_settings, factory, clock
+    )
     return auto, clock
 
 
@@ -78,7 +82,7 @@ async def test_only_the_printer_switch_is_cut_and_not_what_it_needs(database: Da
 
 
 async def test_the_stored_settings_decide_when_the_power_goes_off(database: Database):
-    await database.save_auto_power_off_settings({"idle_minutes": 5})
+    await SqliteAutoPowerOffSettingsStore(database).save_values({"idle_minutes": 5})
     requests: list[httpx.Request] = []
     auto, clock = make_auto_power_off(database, PRINTER_ONLY, requests)
     await auto.check()
@@ -120,7 +124,8 @@ async def test_a_refused_turn_off_does_not_open_the_grace_window_of_a_power_cut(
     power = FakePrinterPower()
     hub = FakeHub({"state": "standby"}, {"switch": "on"})
     clock = FakeClock()
-    auto = build_auto_power_off(database, FakeKlipper(), power, hub, PRINTER_ONLY, refusing_factory, clock)
+    settings_service = AutoPowerOffSettingsService(SqliteAutoPowerOffSettingsStore(database))
+    auto = build_auto_power_off(settings_service, FakeKlipper(), power, hub, PRINTER_ONLY, refusing_factory, clock)
     await auto.check()
     clock.now = 31 * 60
     with pytest.raises(httpx.HTTPStatusError):

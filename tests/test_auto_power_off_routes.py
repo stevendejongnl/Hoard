@@ -3,6 +3,7 @@ from httpx import AsyncClient
 
 from app.main import app
 from app.power.application.auto_power_off import AutoPowerOff
+from app.power.composition import SqliteAutoPowerOffSettingsStore
 from app.power.domain.auto_power_off import AutoPowerOffSettings, PrinterActivity
 from app.routes.dependencies import provide_auto_power_off
 from tests.route_fakes import override_provider
@@ -106,7 +107,7 @@ def test_the_schema_of_the_change_carries_the_limits_of_the_idle_time():
 
 
 async def test_a_stored_idle_time_that_makes_no_sense_shows_the_defaults(client: AsyncClient, auto_power_off, database):
-    await database.save_auto_power_off_settings({"idle_minutes": 99999})
+    await SqliteAutoPowerOffSettingsStore(database).save_values({"idle_minutes": 99999})
     response = await client.get("/api/control/auto-power-off")
     body = response.json()
     assert (response.status_code, body["enabled"], body["idle_minutes"]) == (200, True, 30)

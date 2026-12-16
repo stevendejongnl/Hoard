@@ -7,6 +7,7 @@ from typing import Any
 
 import aiosqlite
 
+from app.power.composition import create_power_schema
 from app.spools.composition import create_spool_schema
 from app.sqlite_helpers import add_column_if_missing, escape_like, fetch_inserted_row, table_has_column
 
@@ -157,12 +158,6 @@ async def _create_system_tables(connection: aiosqlite.Connection) -> None:
     """)
     await connection.execute("""
         CREATE TABLE IF NOT EXISTS detection_settings (
-            key   TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        )
-    """)
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS auto_power_off_settings (
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
         )
@@ -340,7 +335,7 @@ class Database:
         path: str = "",
         connect: Callable[..., aiosqlite.Connection] = aiosqlite.connect,
         timeout: float = 5,
-        schema_steps: Sequence[SchemaStep] = (create_spool_schema,),
+        schema_steps: Sequence[SchemaStep] = (create_spool_schema, create_power_schema),
     ) -> None:
         self.path = path
         self.schema_steps = schema_steps
@@ -476,12 +471,6 @@ class Database:
 
     async def save_detection_settings(self, values: dict[str, Any]) -> None:
         await _store_settings(self, "detection_settings", values)
-
-    async def get_auto_power_off_settings(self) -> dict[str, Any]:
-        return await _load_settings(self, "auto_power_off_settings")
-
-    async def save_auto_power_off_settings(self, values: dict[str, Any]) -> None:
-        await _store_settings(self, "auto_power_off_settings", values)
 
     async def add_detection_alert(
         self, created_at: int, filename: str, score: float, detections: list[dict[str, Any]]

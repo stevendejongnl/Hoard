@@ -22,6 +22,7 @@ from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.power.application.auto_power_off import AutoPowerOff
+from app.power.application.auto_power_off_settings import AutoPowerOffSettingsService
 from app.power.application.power_sequence import PowerSequence
 from app.power.application.printer_power import PrinterPower
 from app.push_client import PushNotifier
@@ -63,6 +64,10 @@ def provide_auto_power_off(request: Request) -> AutoPowerOff:
 
 def provide_frame_rates(request: Request) -> FrameRates:
     return request.app.state.frame_rates
+
+
+def provide_auto_power_off_settings(request: Request) -> AutoPowerOffSettingsService:
+    return request.app.state.auto_power_off_settings
 
 
 def provide_printer_power(request: Request) -> PrinterPower:
@@ -140,6 +145,7 @@ Influx = Annotated[InfluxClient, Depends(provide_influx)]
 HomeAssistant = Annotated[EnergyReadingsPort, Depends(provide_home_assistant)]
 AutoPowerOffControl = Annotated[AutoPowerOff, Depends(provide_auto_power_off)]
 FrameRatesControl = Annotated[FrameRates, Depends(provide_frame_rates)]
+AutoPowerOffSettingsControl = Annotated[AutoPowerOffSettingsService, Depends(provide_auto_power_off_settings)]
 PrinterPowerControl = Annotated[PrinterPower, Depends(provide_printer_power)]
 PowerSequenceControl = Annotated[PowerSequence, Depends(provide_power_sequence)]
 EventHub = Annotated[SSEHub, Depends(provide_event_hub)]

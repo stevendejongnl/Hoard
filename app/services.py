@@ -13,9 +13,13 @@ from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort
+from app.power.application.auto_power_off_settings import AutoPowerOffSettingsService
 from app.power.application.printer_power import PrinterPower
-from app.power.composition_auto_power_off import build_auto_power_off
-from app.power.composition_power_sequence import build_power_sequence
+from app.power.composition import (
+    SqliteAutoPowerOffSettingsStore,
+    build_auto_power_off,
+    build_power_sequence,
+)
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.thumbnail_cache import ThumbnailCache
@@ -32,6 +36,7 @@ def install_services(
     spool_repository = SqliteSpoolRepository(database)
     print_spools = PrintSpools(spool_repository, cache)
     event_hub = SSEHub()
+    auto_power_off_settings = AutoPowerOffSettingsService(SqliteAutoPowerOffSettingsStore(database))
     moonraker = MoonrakerClient(app_settings)
     printer_power = PrinterPower(moonraker)
     influx = InfluxClient(app_settings)
@@ -61,7 +66,10 @@ def install_services(
         cache_store=cache,
         app_settings=app_settings,
     )
-    application.state.auto_power_off = build_auto_power_off(database, moonraker, printer_power, event_hub, app_settings)
+    application.state.auto_power_off_settings = auto_power_off_settings
+    application.state.auto_power_off = build_auto_power_off(
+        auto_power_off_settings, moonraker, printer_power, event_hub, app_settings
+    )
     application.state.printer_state_tracker = PrinterStateTracker(
         push_notifier, event_hub, fetch_file_metadata=moonraker.get_file_metadata
     )

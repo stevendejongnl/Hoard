@@ -3,13 +3,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.power.domain.auto_power_off import (
-    MAX_IDLE_MINUTES,
-    AutoPowerOffSettings,
-    InvalidAutoPowerOffSettingsError,
-    build_auto_power_off_settings,
-)
-from app.routes.dependencies import AutoPowerOffControl, Database
+from app.power.application.auto_power_off_settings import AutoPowerOffSettingsService
+from app.power.domain.auto_power_off import MAX_IDLE_MINUTES, InvalidAutoPowerOffSettingsError
+from app.routes.dependencies import AutoPowerOffControl, AutoPowerOffSettingsControl
 
 router = APIRouter(prefix="/api/control/auto-power-off", tags=["control"])
 
@@ -23,16 +19,8 @@ class Postponement(BaseModel):
     minutes: int = Field(ge=1, le=MAX_IDLE_MINUTES)
 
 
-def read_stored_settings(stored: dict[str, Any]) -> AutoPowerOffSettings:
-    """The stored settings, or the defaults when what is stored makes no sense."""
-    try:
-        return build_auto_power_off_settings(stored)
-    except InvalidAutoPowerOffSettingsError:
-        return AutoPowerOffSettings()
-
-
-async def _show(database: Database, auto_power_off: AutoPowerOffControl) -> dict[str, Any]:
-    settings = read_stored_settings(await database.get_auto_power_off_settings())
+async def _show(settings_service: AutoPowerOffSettingsService, auto_power_off: AutoPowerOffControl) -> dict[str, Any]:
+    settings = await settings_service.show()
     return {
         "enabled": settings.enabled,
         "idle_minutes": settings.idle_minutes,
@@ -41,21 +29,21 @@ async def _show(database: Database, auto_power_off: AutoPowerOffControl) -> dict
 
 
 @router.get("")
-async def get_auto_power_off(database: Database, auto_power_off: AutoPowerOffControl) -> dict[str, Any]:
-    return await _show(database, auto_power_off)
+async def get_auto_power_off(
+    settings_service: AutoPowerOffSettingsControl, auto_power_off: AutoPowerOffControl
+) -> dict[str, Any]:
+    return await _show(settings_service, auto_power_off)
 
 
 @router.put("")
 async def change_auto_power_off(
-    change: SettingsChange, database: Database, auto_power_off: AutoPowerOffControl
+    change: SettingsChange, settings_service: AutoPowerOffSettingsControl, auto_power_off: AutoPowerOffControl
 ) -> dict[str, Any]:
-    changed = change.model_dump(exclude_none=True)
     try:
-        build_auto_power_off_settings({**await database.get_auto_power_off_settings(), **changed})
+        await settings_service.change(change.model_dump(exclude_none=True))
     except InvalidAutoPowerOffSettingsError as exc:
         raise HTTPException(422, str(exc)) from exc
-    await database.save_auto_power_off_settings(changed)
-    return await _show(database, auto_power_off)
+    return await _show(settings_service, auto_power_off)
 
 
 @router.post("/postpone")
