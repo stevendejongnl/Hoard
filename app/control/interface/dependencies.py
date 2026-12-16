@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from app.control.application.ports import ControlLayoutRepository, PowerForPrint
+from app.control.application.ports import ControlLayoutRepository, PowerForPrint, TemperatureReadings
 from app.control.application.printer_console import PrinterConsole
 from app.control.interface.moonraker_printer_line import MoonrakerPrinterLine
+from app.control.interface.moonraker_temperature_readings import MoonrakerTemperatureReadings
 from app.control.interface.switch_power_for_print import SwitchPowerForPrint
 from app.platform.moonraker.client import MoonrakerClient
 from app.power.contracts import PrinterPower
@@ -24,6 +25,15 @@ def provide_control_layouts(request: Request) -> ControlLayoutRepository:
 
 
 ControlLayouts = Annotated[ControlLayoutRepository, Depends(provide_control_layouts)]
+
+
+def provide_temperature_readings(
+    moonraker: Annotated[MoonrakerClient, Depends(provide_moonraker)],
+) -> TemperatureReadings:
+    return MoonrakerTemperatureReadings(moonraker)
+
+
+Temperatures = Annotated[TemperatureReadings, Depends(provide_temperature_readings)]
 
 
 def provide_power_for_print(

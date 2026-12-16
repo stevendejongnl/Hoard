@@ -36,6 +36,12 @@ class PrinterLine(Protocol):
     async def explain(self, failure: Exception) -> PrinterFailedError: ...
 
 
+class TemperatureReadings(Protocol):
+    async def read_store(self) -> dict:
+        """The stored temperatures and targets of each heater. A failure is a `PrinterFailedError`."""
+        ...
+
+
 class RestartNotes(Protocol):
     def note_expected_restart(self) -> None: ...
 

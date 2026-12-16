@@ -18,6 +18,7 @@ from app.control.interface.moonraker_printer_line import MoonrakerPrinterLine
 from app.control.interface.printer_failure import explain_failure
 from app.control.interface.printer_gateway import ask_printer, command_printer
 from app.control.interface.printer_routes import router as printer_router
+from app.control.interface.temperature_routes import router as temperature_router
 
 routers = (access_router, layout_router, printer_router, klipper_router)
 
@@ -36,4 +37,5 @@ __all__ = [
     "command_printer",
     "explain_failure",
     "routers",
+    "temperature_router",
 ]

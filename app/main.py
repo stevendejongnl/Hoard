@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings
 from app.control.composition import routers as control_routers
+from app.control.composition import temperature_router
 from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
@@ -44,7 +45,6 @@ from app.routes import (
     predict,
     push,
     search,
-    temperatures,
     webcams,
 )
 from app.routes.dependencies import AppSettings, EventHub
@@ -188,7 +188,7 @@ _ROUTERS = (
     project_router,
     print_router,
     push.router,
-    temperatures.router,
+    temperature_router,
     system_router,
     detection.router,
 )

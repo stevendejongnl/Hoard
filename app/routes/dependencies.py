@@ -34,7 +34,7 @@ from app.printing.contracts import (
 from app.projects.contracts import ProjectRepository
 from app.push_client import PushNotifier
 from app.server_sent_events import SSEHub
-from app.spools.contracts import PrintSpools, SpoolRepository
+from app.spools.contracts import SpoolRepository
 
 
 def provide_settings(request: Request) -> Settings:
@@ -111,10 +111,6 @@ def provide_spool_repository(request: Request) -> SpoolRepository:
 
 def provide_project_repository(request: Request) -> ProjectRepository:
     return request.app.state.project_repository
-
-
-def provide_print_spools(request: Request) -> PrintSpools:
-    return request.app.state.print_spools
 
 
 def provide_cache(request: Request) -> CachePort:

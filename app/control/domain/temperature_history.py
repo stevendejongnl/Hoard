@@ -1,11 +1,4 @@
-from fastapi import APIRouter, HTTPException, Query
-
-from app.routes.dependencies import Moonraker
-
-router = APIRouter(prefix="/api/temperatures", tags=["temperatures"])
-
-DEFAULT_WINDOW_SECONDS = 600
-DEFAULT_INTERVAL_SECONDS = 5
+"""The samples of the temperature chart, from the series that Moonraker stores: one value a second, the newest last."""
 
 
 def read_series(store: dict, heater: str, key: str) -> list[float]:
@@ -32,14 +25,6 @@ def create_sample(store: dict, age_seconds: int) -> dict:
     }
 
 
-@router.get("/history")
-async def list_temperature_history(
-    moonraker: Moonraker,
-    seconds: int = Query(DEFAULT_WINDOW_SECONDS, gt=0),
-    interval: int = Query(DEFAULT_INTERVAL_SECONDS, gt=0),
-) -> dict:
-    try:
-        store = await moonraker.get("/server/temperature_store")
-    except Exception as exc:
-        raise HTTPException(502, str(exc)) from exc
-    return {"samples": [create_sample(store, age) for age in list_ages(store, seconds, interval)]}
+def describe_temperature_history(store: dict, window_seconds: int, interval_seconds: int) -> dict:
+    ages = list_ages(store, window_seconds, interval_seconds)
+    return {"samples": [create_sample(store, age) for age in ages]}
