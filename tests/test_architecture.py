@@ -489,3 +489,15 @@ def test_the_control_interface_and_infrastructure_do_not_import_each_other():
         if imports_any(parse_module(path), ("app.control.interface", "fastapi"))
     ]
     assert (interface, infrastructure) == ([], [])
+
+
+def test_the_control_routes_live_in_the_interface_of_the_context():
+    names = {path.name for path in route_files()}
+    assert names & {"control.py", "control_access.py", "control_layout.py", "printer_commands.py"} == set()
+    assert {path.name for path in modules_in(CONTROL_DIRECTORY / "interface")} >= {
+        "access_routes.py",
+        "klipper_routes.py",
+        "layout_routes.py",
+        "printer_routes.py",
+        "request_models.py",
+    }
