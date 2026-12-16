@@ -1,3 +1,12 @@
+## [1.82.2](https://github.com/stevendejongnl/Hoard/compare/v1.82.1...v1.82.2) (2026-12-16)
+
+### Code Refactoring
+
+* **power:** the power poller and the hub switch reader move into the application of the power context and leave through its contracts ([115af00](https://github.com/stevendejongnl/Hoard/commit/115af00b83289325dc737114879300f48cad708a))
+* **projects:** the project routes, their schemas and the link enrichment move into the interface, application and infrastructure of the context ([6a37020](https://github.com/stevendejongnl/Hoard/commit/6a37020e952cb9c20f9f49992538b79b38de5cac))
+* **projects:** the project tables and queries move out of the database module into the infrastructure of the context behind a repository port ([d56f179](https://github.com/stevendejongnl/Hoard/commit/d56f17962cb5541cd5e13febeca2a562f3202df1))
+* **projects:** the update rule, the file and cover rules, the reading of links and the cost of a print move into the pure domain of the projects context ([2e6fc94](https://github.com/stevendejongnl/Hoard/commit/2e6fc9481dcdb350e5d623ee7d096b186d6fc06a))
+
 ## [1.82.1](https://github.com/stevendejongnl/Hoard/compare/v1.82.0...v1.82.1) (2026-12-16)
 
 ### Code Refactoring
