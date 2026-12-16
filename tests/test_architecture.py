@@ -310,3 +310,28 @@ def test_the_spools_interface_and_infrastructure_do_not_import_each_other():
         if imports_any(parse_module(path), ("app.spools.interface", "fastapi"))
     ]
     assert (interface, infrastructure) == ([], [])
+
+
+# The power context: its domain is pure and its application knows no framework, client, driver or adapter.
+POWER_DIRECTORY = APP_DIRECTORY / "power"
+
+
+def test_the_power_domain_has_modules():
+    assert modules_in(POWER_DIRECTORY / "domain")
+
+
+def test_the_power_domain_imports_no_framework_client_driver_or_route():
+    found = [
+        path.name
+        for path in modules_in(POWER_DIRECTORY / "domain")
+        if imports_any(parse_module(path), FORBIDDEN_FOR_A_DOMAIN)
+    ]
+    assert found == []
+
+
+def test_the_power_application_imports_no_framework_client_driver_or_adapter():
+    forbidden = (*FORBIDDEN_FOR_A_DOMAIN, "app.power.infrastructure", "app.power.interface")
+    found = [
+        path.name for path in modules_in(POWER_DIRECTORY / "application") if imports_any(parse_module(path), forbidden)
+    ]
+    assert found == []
