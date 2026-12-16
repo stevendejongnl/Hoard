@@ -592,3 +592,11 @@ def test_the_health_interface_and_infrastructure_do_not_import_each_other():
 def test_the_health_use_cases_no_longer_live_at_the_top_of_the_app():
     old = ("system_readings.py", "system_faults.py", "system_snapshot.py")
     assert [name for name in old if (APP_DIRECTORY / name).exists()] == []
+
+
+def test_the_health_routes_live_in_the_interface_of_the_context():
+    assert "system.py" not in {path.name for path in route_files()}
+    assert {path.name for path in modules_in(HEALTH_DIRECTORY / "interface")} >= {
+        "dependencies.py",
+        "system_routes.py",
+    }
