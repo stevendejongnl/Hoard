@@ -108,6 +108,7 @@ def test_a_route_opens_a_database_connection_only_where_it_is_allowed():
 
 # The composition root builds the cache, the recorder, the state tracker and the push notifier, once per app.
 BOOTSTRAP_DIRECTORY = APP_DIRECTORY / "bootstrap"
+COMPOSITION_ROOT = {BOOTSTRAP_DIRECTORY / "services.py"}
 SINGLETON_CLASSES = (
     "RedisCache",
     "PrintRecorder",
@@ -141,7 +142,7 @@ def modules_outside_the_root_that(rule) -> set[str]:
     return {
         str(path.relative_to(APP_DIRECTORY))
         for path in app_module_paths()
-        if BOOTSTRAP_DIRECTORY not in path.parents and rule(parse_module(path))
+        if path not in COMPOSITION_ROOT and rule(parse_module(path))
     }
 
 
