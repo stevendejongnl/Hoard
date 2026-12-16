@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 from httpx import AsyncClient
 
-from app.routes.history import COST_WINDOW_MARGIN
+from app.printing.domain.cost_window import COST_WINDOW_MARGIN
 from tests.route_fakes import FakeHomeAssistant, FakeInflux, FakeMoonraker, install_fakes
 
 END_TIME = 1_760_000_000  # a whole number of minutes is not needed; the minute is END_TIME // 60

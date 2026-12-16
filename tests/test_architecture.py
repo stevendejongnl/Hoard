@@ -768,3 +768,11 @@ def test_the_health_contracts_publish_only_names_that_code_outside_the_context_i
     outside = [path for path in app_module_paths() if HEALTH_DIRECTORY not in path.parents]
     imported = names_imported_from("app.health.contracts", outside + modules_in(TESTS_DIRECTORY))
     assert set(health_contracts.__all__) - imported == set()
+
+
+def test_the_history_and_print_routes_live_in_the_interface_of_printing():
+    assert {path.name for path in route_files()} & {"history.py", "prints.py"} == set()
+    assert {path.name for path in modules_in(PRINTING_DIRECTORY / "interface")} >= {
+        "history_routes.py",
+        "print_routes.py",
+    }

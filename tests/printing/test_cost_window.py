@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from app.routes.history import COST_WINDOW_MARGIN, find_cost_window
+from app.printing.domain.cost_window import COST_WINDOW_MARGIN, find_cost_window
 
 FIRST_END = 1_761_650_000
 LAST_END = 1_761_700_000
