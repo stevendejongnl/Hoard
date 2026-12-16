@@ -3,10 +3,9 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.health.contracts import build_sections, detect_faults
 from app.routes.dependencies import Database, Moonraker
-from app.system_faults import detect_faults
 from app.system_readings import read_host
-from app.system_snapshot import build_sections
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 

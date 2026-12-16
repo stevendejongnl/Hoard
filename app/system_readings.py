@@ -5,8 +5,8 @@ from typing import Any
 
 import httpx
 
+from app.health.contracts import is_shown_object
 from app.moonraker_connection import PrinterUnreachableError
-from app.system_snapshot import is_shown_object
 
 READ_FAILURES = (httpx.HTTPError, PrinterUnreachableError)
 HOST_READINGS = {
