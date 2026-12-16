@@ -116,14 +116,22 @@ Releases are automatic: commits to `main` follow [Conventional Commits](https://
 ## Layout
 
 ```
-app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant and InfluxDB clients;
+app/              FastAPI backend. The entry point, SQLite, the cache, the Home Assistant and InfluxDB clients
+                  and failure detection
+app/routes/       The routes without a context: detection, webcams, push, search, energy and the cost predictor
+app/mcp/          The MCP server
+app/platform/     The Moonraker client and its circuit breaker
 app/bootstrap/    The settings, the app factory, start and stop, and the services (database, cache, printer clients),
                   built once and injected
 app/shared/       What several contexts need: ports and print states, without I/O
 app/spools/       The spools context: domain, application, infrastructure and interface layers
 app/power/        The power context (switches, power sequence, auto power-off), with the same layers
 app/projects/     The projects context (projects, files, links, covers, notes, the link of a print), with the same layers
-app/control/      The control context (printer commands, macros, status, config save, layouts, control access), with the same layers
+app/control/      The control context (printer commands, macros, status, config save, temperature history, layouts,
+                  control access), with the same layers
+app/health/       The health context (system overview, fault watcher and history, host stats), with the same layers
+app/printing/     The printing context (live printer state, files and uploads, print records, costs, history, photos),
+                  with the same layers
 frontend/         Lit + Vite app. src/ is the code, parity/ the comparison with the design
 frontend/parity/  Renders the app with sample data and compares it with the design boards
 docs/screenshots/ The screenshots above
