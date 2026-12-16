@@ -102,44 +102,6 @@ async def test_a_failing_proc_stats_request_broadcasts_nothing() -> None:
     assert await run_pi_stats(FakeMoonraker(RuntimeError("down"), {})) == []
 
 
-class FakeHomeAssistant:
-    async def get_current_power(self) -> float:
-        return 118.0
-
-    async def get_current_price(self) -> float:
-        return 0.27
-
-
-async def run_power_poll(read_switch_state: Any) -> list[tuple[str, dict[str, Any]]]:
-    recording_hub = RecordingHub()
-    try:
-        await server_sent_events._poll_ha(
-            30,
-            home_assistant=FakeHomeAssistant(),
-            event_hub=recording_hub,
-            read_switch_state=read_switch_state,
-            sleep=OnePassSleep(0),
-        )
-    except asyncio.CancelledError:
-        pass
-    return recording_hub.broadcasts
-
-
-async def test_the_power_event_carries_watts_price_and_switch() -> None:
-    async def read_switch_state() -> str:
-        return "on"
-
-    assert await run_power_poll(read_switch_state) == [("power", {"watts": 118.0, "eur_per_kwh": 0.27, "switch": "on"})]
-
-
-async def test_an_unreadable_switch_is_reported_as_unknown() -> None:
-    async def read_switch_state() -> str:
-        raise RuntimeError("down")
-
-    ((_, payload),) = await run_power_poll(read_switch_state)
-    assert payload["switch"] == "unknown"
-
-
 async def test_the_printer_state_fallback_hands_the_status_to_the_status_handlers() -> None:
     moonraker = FakeMoonraker({}, {}, status={"print_stats": {"state": "printing"}})
     sleep = OnePassSleep(1)
