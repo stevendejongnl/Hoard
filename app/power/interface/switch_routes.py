@@ -6,7 +6,7 @@ from collections.abc import Callable
 import httpx
 from fastapi import APIRouter, HTTPException
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 from app.home_assistant import get_printer_switch_state
 from app.power.application.configured_switches import configured_switches, find_printer_switch, find_switch
 from app.power.domain.switches import SwitchDefinition, find_dependents

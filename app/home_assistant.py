@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 import websockets
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 
 log = logging.getLogger(__name__)
 

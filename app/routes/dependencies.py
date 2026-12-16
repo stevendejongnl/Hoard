@@ -13,7 +13,7 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, Request
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 from app.control.contracts import ControlAccess
 from app.frame_rate import FrameRates
 from app.influx import InfluxClient

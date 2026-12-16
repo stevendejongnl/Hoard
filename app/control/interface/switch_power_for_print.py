@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import httpx
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 from app.ports import EnergyReadingsPort
 from app.power.composition import power_on_for_print
 from app.power.contracts import PrinterPower

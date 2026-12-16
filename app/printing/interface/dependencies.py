@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from app.config import Settings
+from app.bootstrap.settings import Settings
 from app.printing.application.ports import ChunkStore, PrintingAdapters, ThumbnailStore
 from app.printing.domain.upload_limits import UploadLimits
 from app.routes.dependencies import provide_settings

@@ -4,8 +4,8 @@ from functools import partial
 
 from fastapi import FastAPI
 
+from app.bootstrap.settings import Settings
 from app.cache import RedisCache
-from app.config import Settings
 from app.control.composition import SqliteControlLayoutRepository, build_control_access
 from app.db import Database
 from app.frame_rate import FrameRates
