@@ -3,6 +3,7 @@ printing context."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, BinaryIO, Protocol
 
@@ -45,6 +46,53 @@ class PrintPhotoRepository(Protocol):
 
 class PrintDetailCounts(Protocol):
     async def get_print_detail_counts(self, job_ids: list[str]) -> dict[str, dict[str, Any]]: ...
+
+
+class PrintHistorySource(Protocol):
+    async def get(self, path: str, **params: Any) -> Any: ...
+
+
+class CostLedger(Protocol):
+    def query_history_between(self, start: datetime, stop: datetime) -> Awaitable[list[dict[str, Any]]]: ...
+
+    def query_by_end_time(self, filename: str, end_time_s: float) -> Awaitable[dict[str, Any] | None]: ...
+
+    def delete_print_job(self, timestamp: datetime, filename: str) -> Awaitable[None]: ...
+
+    def write_print_job(
+        self,
+        *,
+        timestamp: datetime,
+        filename: str,
+        spool_id: int | None,
+        material: str | None,
+        duration_s: float,
+        filament_g: float,
+        avg_watts: float,
+        avg_eur_per_kwh: float,
+        cost_electricity: float,
+        cost_filament: float,
+        cost_total: float,
+        job_id: str | None = None,
+    ) -> Awaitable[None]: ...
+
+
+class PrintCache(Protocol):
+    async def get_or_set(self, key: str, load: Callable[[], Awaitable[Any]], ttl: int) -> Any: ...
+
+    async def invalidate(self, *keys: str) -> None: ...
+
+    async def invalidate_prefix(self, prefix: str) -> None: ...
+
+
+class PhotoFiles(Protocol):
+    def create_folder(self, job_id: str) -> Path: ...
+
+    def write(self, folder: Path, filename: str, content: bytes) -> None: ...
+
+    def remove(self, folder: Path, filename: str) -> None: ...
+
+    def find(self, job_id: str, filename: str) -> Path | None: ...
 
 
 class ThumbnailStore(Protocol):
@@ -104,9 +152,10 @@ StlRenderer = Callable[[bytes], Awaitable[list[tuple[int, int, bytes]]]]
 
 @dataclass(frozen=True)
 class PrintingAdapters:
-    """The adapters of the file library, built from the collaborators of a request."""
+    """The adapters of the file library and the photos, built from the collaborators of a request."""
 
     chunk_store: Callable[[Path], ChunkStore]
     thumbnail_files: Callable[[Callable[[], Any], str], ThumbnailFiles]
     read_file_start: FileStartReader
     render_stl_thumbnails: StlRenderer
+    photo_files: Callable[[Path], PhotoFiles]

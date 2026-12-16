@@ -23,3 +23,11 @@ def decode_stored_json(text: str | None) -> Any:
 
 def read_print_job(row: dict[str, Any]) -> dict[str, Any]:
     return {**row, **{field: decode_stored_json(row.get(field)) for field in JSON_FIELDS}}
+
+
+def collect_print_changes(fields: dict[str, Any]) -> dict[str, Any]:
+    """The fields of an update that hold a value, with the settings as the text that is stored."""
+    changes = {key: value for key, value in fields.items() if value is not None}
+    if "settings" in changes:
+        changes["settings"] = json.dumps(changes["settings"])
+    return changes

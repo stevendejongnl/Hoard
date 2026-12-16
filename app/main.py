@@ -32,6 +32,8 @@ from app.printing.composition import (
     build_printer_state_poller,
     chunk_router,
     file_router,
+    history_router,
+    print_router,
     register_ws_handlers,
 )
 from app.projects.composition import LinkEnrichment
@@ -39,9 +41,7 @@ from app.projects.composition import router as project_router
 from app.routes import (
     detection,
     energy,
-    history,
     predict,
-    prints,
     push,
     search,
     temperatures,
@@ -181,12 +181,12 @@ _ROUTERS = (
     chunk_router,
     file_router,
     webcams.router,
-    history.router,
+    history_router,
     predict.router,
     spool_router,
     search.router,
     project_router,
-    prints.router,
+    print_router,
     push.router,
     temperatures.router,
     system_router,
