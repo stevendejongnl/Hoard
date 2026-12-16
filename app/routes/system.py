@@ -1,11 +1,11 @@
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.health.contracts import build_sections, detect_faults
+from app.health.composition import build_system_overview
+from app.health.contracts import SystemOverview
 from app.routes.dependencies import Database, Moonraker
-from app.system_readings import read_host
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 
@@ -14,19 +14,19 @@ class HiddenRows(BaseModel):
     keys: list[str]
 
 
+def provide_system_overview(moonraker: Moonraker, database: Database) -> SystemOverview:
+    return build_system_overview(moonraker, database, database)
+
+
+Overview = Annotated[SystemOverview, Depends(provide_system_overview)]
+
+
 @router.get("")
-async def get_system(moonraker: Moonraker, database: Database) -> dict[str, Any]:
-    readings = await read_host(moonraker)
-    return {
-        "reachable": readings["reachable"],
-        "sections": build_sections(readings),
-        "active_faults": detect_faults(readings),
-        "fault_history": await database.list_system_faults(),
-        "hidden": await database.list_hidden_system_rows(),
-    }
+async def get_system(overview: Overview) -> dict[str, Any]:
+    return await overview.read_overview()
 
 
 @router.put("/hidden")
-async def set_hidden_rows(hidden_rows: HiddenRows, database: Database) -> dict[str, list[str]]:
-    await database.set_hidden_system_rows(hidden_rows.keys)
-    return {"hidden": await database.list_hidden_system_rows()}
+async def set_hidden_rows(hidden_rows: HiddenRows, overview: Overview) -> dict[str, list[str]]:
+    await overview.set_hidden_rows(hidden_rows.keys)
+    return {"hidden": await overview.list_hidden_rows()}

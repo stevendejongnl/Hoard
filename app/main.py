@@ -13,13 +13,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import recorder, server_sent_events, system_faults
+from app import recorder, server_sent_events
 from app.chunk_reaper import run_chunk_reaper
 from app.config import Settings
 from app.control.composition import routers as control_routers
 from app.db import Database
 from app.detection_setup import build_detection_monitor
 from app.file_names import EmptyFileNameError
+from app.health.composition import build_host_readings
+from app.health.contracts import poll_pi_stats, watch_system_faults
 from app.mcp.api_request import InProcessApi
 from app.mcp.catalog import build_tool_definitions
 from app.mcp.endpoint import create_mcp_router
@@ -83,16 +85,16 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     cancellable_tasks = [
         asyncio.create_task(moonraker.connect_ws()),
         asyncio.create_task(poll_power(home_assistant=app.state.home_assistant, event_hub=event_hub)),
-        asyncio.create_task(server_sent_events._poll_pi_stats(moonraker_client=moonraker, event_hub=event_hub)),
+        asyncio.create_task(poll_pi_stats(stats_source=moonraker, event_publisher=event_hub)),
         asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
         asyncio.create_task(watch_printer_power(read_switch_state_from_hub(event_hub), printer_power)),
         asyncio.create_task(watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
-            system_faults.watch_system_faults(
+            watch_system_faults(
                 database,
-                moonraker,
+                build_host_readings(moonraker),
                 printer_power.is_expected_off,
-                event_hub=event_hub,
+                event_publisher=event_hub,
                 read_extra_faults=detection_monitor.faults if detection_monitor else list,
             )
         ),
