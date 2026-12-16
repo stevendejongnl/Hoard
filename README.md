@@ -117,7 +117,9 @@ Releases are automatic: commits to `main` follow [Conventional Commits](https://
 
 ```
 app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant and InfluxDB clients;
-                  services.py builds the database, cache, printer clients and other services once and injects them
+app/bootstrap/    The settings, the app factory, start and stop, and the services (database, cache, printer clients),
+                  built once and injected
+app/shared/       What several contexts need: ports and print states, without I/O
 app/spools/       The spools context: domain, application, infrastructure and interface layers
 app/power/        The power context (switches, power sequence, auto power-off), with the same layers
 app/projects/     The projects context (projects, files, links, covers, notes, the link of a print), with the same layers
