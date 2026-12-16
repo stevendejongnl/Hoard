@@ -30,7 +30,12 @@ class PassingTime:
 class FakePrinterLine:
     """Answers `ask` from a table of path -> answer; an answer that is an Exception becomes a failed request."""
 
-    def __init__(self, answers: dict[str, Any] | None = None) -> None:
+    address = "http://printer.test:7125"
+
+    def __init__(self, answers: dict[str, Any] | None = None, journal: list[str] | None = None) -> None:
+        self.journal = [] if journal is None else journal
+        self.logs: dict[str, bytes] = {}
+        self.downloaded: list[str] = []
         self.answers = answers or {}
         self.asked: list[tuple[str, dict[str, Any]]] = []
         self.commanded: list[tuple[str, dict[str, Any]]] = []
@@ -49,9 +54,16 @@ class FakePrinterLine:
         return None if isinstance(answer, Exception) else answer
 
     async def command(self, path: str, **data: Any) -> None:
+        self.journal.append(path)
         self.commanded.append((path, data))
         if self.command_failure:
             raise self.command_failure
+
+    async def download_log(self, name: str) -> bytes:
+        self.downloaded.append(name)
+        if name not in self.logs:
+            raise PrinterFailedError(502, "no such log")
+        return self.logs[name]
 
     async def explain(self, failure: Exception) -> PrinterFailedError:
         return PrinterFailedError(502, str(failure))
@@ -63,3 +75,14 @@ class FakeRestartNotes:
 
     def note_expected_restart(self) -> None:
         self.notes += 1
+
+
+class FakePowerForPrint:
+    def __init__(self, journal: list[str] | None = None, failure: Exception | None = None) -> None:
+        self.journal = [] if journal is None else journal
+        self.failure = failure
+
+    async def power_on_for_print(self) -> None:
+        self.journal.append("power on")
+        if self.failure:
+            raise self.failure

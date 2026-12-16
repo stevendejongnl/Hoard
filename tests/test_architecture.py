@@ -503,6 +503,12 @@ def test_the_control_routes_live_in_the_interface_of_the_context():
     }
 
 
+def test_the_klipper_routes_reach_the_printer_and_its_power_only_through_the_console():
+    imported = imported_names(parse_module(CONTROL_DIRECTORY / "interface" / "klipper_routes.py"))
+    forbidden = ("app.routes", "app.power", "app.moonraker")
+    assert sorted(name for name in imported if any(is_inside(name, package) for package in forbidden)) == []
+
+
 # The health context: its domain is pure, and the rest of the app reaches it only through its contracts.
 HEALTH_DIRECTORY = APP_DIRECTORY / "health"
 

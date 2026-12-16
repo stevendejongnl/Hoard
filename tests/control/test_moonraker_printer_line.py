@@ -38,3 +38,21 @@ async def test_a_command_is_posted_with_its_data():
     moonraker = FakeMoonraker()
     await MoonrakerPrinterLine(moonraker).command("/printer/gcode/script", script="G28")
     assert moonraker.posted == [("/printer/gcode/script", {"script": "G28"})]
+
+
+async def test_a_log_is_read_from_the_printer():
+    moonraker = FakeMoonraker()
+    moonraker.logs = {"klippy": b"text"}
+    assert await MoonrakerPrinterLine(moonraker).download_log("klippy") == b"text"
+
+
+async def test_a_log_the_printer_does_not_give_is_explained():
+    moonraker = FakeMoonraker()
+    moonraker.failure = httpx.ConnectError("refused")
+    with pytest.raises(PrinterFailedError) as failure:
+        await MoonrakerPrinterLine(moonraker).download_log("klippy")
+    assert (failure.value.status_code, failure.value.text) == (502, UNREACHABLE_TEXT)
+
+
+def test_the_address_of_the_line_is_the_address_of_the_printer():
+    assert MoonrakerPrinterLine(FakeMoonraker()).address == "http://printer.test"

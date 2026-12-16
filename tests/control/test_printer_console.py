@@ -5,12 +5,13 @@ import pytest
 from app.control.application.printer_console import PrinterConsole
 from app.control.domain.errors import (
     CalibrationStepNotFoundError,
+    LogNotFoundError,
     NothingToSaveError,
     PrinterFailedError,
     PrinterLockedError,
     PrinterObjectMissingError,
 )
-from tests.control.control_fakes import FakePrinterLine, FakeRestartNotes
+from tests.control.control_fakes import FakePowerForPrint, FakePrinterLine, FakeRestartNotes
 
 QUERY = "/printer/objects/query"
 SCRIPT = "/printer/gcode/script"
@@ -23,7 +24,7 @@ def state_answer(state: str) -> dict:
 def console_of(answers: dict | None = None) -> tuple[PrinterConsole, FakePrinterLine, FakeRestartNotes]:
     line = FakePrinterLine(answers)
     notes = FakeRestartNotes()
-    return PrinterConsole(line, notes), line, notes
+    return PrinterConsole(line, notes, FakePowerForPrint()), line, notes
 
 
 async def test_the_lock_follows_the_print_state():
@@ -181,3 +182,54 @@ async def test_the_console_lines_and_the_bed_mesh_are_what_the_printer_answers()
     assert await console.console_lines() == [{"message": "ok"}]
     assert line.asked[0] == ("/server/gcode_store", {"count": 300})
     assert await console.bed_mesh() == {"a": 1}
+
+
+@pytest.mark.parametrize("name", ["klippy", "moonraker"])
+async def test_a_log_of_klipper_or_moonraker_is_read_from_the_printer(name):
+    console, line, _ = console_of()
+    line.logs = {name: b"text"}
+    assert await console.download_log(name) == b"text"
+
+
+async def test_another_log_name_is_refused_before_the_printer_is_asked():
+    console, line, _ = console_of()
+    with pytest.raises(LogNotFoundError):
+        await console.download_log("passwd")
+    assert line.downloaded == []
+
+
+async def test_a_log_the_printer_does_not_give_is_a_failed_request():
+    console, _, _ = console_of()
+    with pytest.raises(PrinterFailedError):
+        await console.download_log("klippy")
+
+
+async def test_the_web_clients_are_linked_on_the_address_of_the_printer_without_its_port():
+    config = {"update_manager client fluidd": {}, "update_manager mainsail": {}}
+    console, _, _ = console_of({"/server/config": {"config": config}})
+    assert await console.web_clients() == [
+        {"name": "Fluidd", "url": "http://printer.test"},
+        {"name": "Mainsail", "url": "http://printer.test"},
+    ]
+
+
+@pytest.mark.parametrize("answer", [RuntimeError("offline"), {}, {"nothing": 1}, None, []])
+async def test_a_printer_that_does_not_say_its_config_has_no_web_clients(answer):
+    console, _, _ = console_of({"/server/config": answer})
+    assert await console.web_clients() == []
+
+
+async def test_a_print_is_started_after_the_power_is_on():
+    journal: list[str] = []
+    console = PrinterConsole(FakePrinterLine(journal=journal), FakeRestartNotes(), FakePowerForPrint(journal))
+    assert await console.start_print("a.gcode") == {"ok": True, "filename": "a.gcode"}
+    assert journal == ["power on", "/printer/print/start"]
+
+
+async def test_a_print_is_not_started_when_the_power_step_fails():
+    line = FakePrinterLine()
+    power = FakePowerForPrint(failure=RuntimeError("not ready"))
+    console = PrinterConsole(line, FakeRestartNotes(), power)
+    with pytest.raises(RuntimeError, match="not ready"):
+        await console.start_print("a.gcode")
+    assert line.commanded == []
