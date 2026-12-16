@@ -60,7 +60,7 @@ max-branches = 8
 
 [tool.ruff.lint.per-file-ignores]
 # the thumbnail renderer names rotation matrices Rx and Ry, as the mathematics does
-"app/thumbnail.py" = ["N806"]
+"app/printing/infrastructure/stl_thumbnail_renderer.py" = ["N806"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]

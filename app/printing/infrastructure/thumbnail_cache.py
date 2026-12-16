@@ -1,15 +1,9 @@
 import time
-from dataclasses import dataclass
+
+from app.printing.domain.thumbnail import CachedThumbnail
 
 _TIME_TO_LIVE_SECONDS = 3600
 _MAX_ENTRIES = 500
-
-
-@dataclass(frozen=True)
-class CachedThumbnail:
-    """What was found for a file; `image` is None when the file is known to have no thumbnail."""
-
-    image: bytes | None
 
 
 class ThumbnailCache:

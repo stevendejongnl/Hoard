@@ -4,7 +4,6 @@ Each provider returns the real collaborator. A test replaces a provider in `app.
 hand-written fake, so a route never reaches for a module-level singleton itself.
 """
 
-import tempfile
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from functools import partial
@@ -17,7 +16,6 @@ from fastapi import Depends, Request
 from app.config import Settings
 from app.control.contracts import ControlAccess
 from app.frame_rate import FrameRates
-from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient
 from app.platform.moonraker.client import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
@@ -27,14 +25,11 @@ from app.power.contracts import (
     PowerSequence,
     PrinterPower,
 )
+from app.printing.contracts import extract_gcode_meta
 from app.projects.contracts import ProjectRepository
 from app.push_client import PushNotifier
-from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import SSEHub
 from app.spools.contracts import PrintSpools, SpoolRepository
-from app.upload_limits import UploadLimits
-
-CHUNK_DIRECTORY = Path(tempfile.gettempdir()) / "printer_chunks"
 
 
 def provide_settings(request: Request) -> Settings:
@@ -119,20 +114,8 @@ def provide_uploads_directory(app_settings: Settings = Depends(provide_settings)
     return Path(app_settings.uploads_dir)
 
 
-def provide_chunk_directory() -> Path:
-    return CHUNK_DIRECTORY
-
-
-def provide_upload_limits(app_settings: Settings = Depends(provide_settings)) -> UploadLimits:
-    return UploadLimits.from_settings(app_settings)
-
-
 def provide_photos_directory(app_settings: Settings = Depends(provide_settings)) -> Path:
     return Path(app_settings.database_path).parent / "photos"
-
-
-def provide_thumbnail_cache(request: Request) -> ThumbnailCache:
-    return request.app.state.thumbnail_cache
 
 
 def provide_http_client_factory() -> Callable[..., httpx.AsyncClient]:
@@ -163,10 +146,7 @@ SpoolStore = Annotated[SpoolRepository, Depends(provide_spool_repository)]
 ProjectStore = Annotated[ProjectRepository, Depends(provide_project_repository)]
 Cache = Annotated[CachePort, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]
-ThumbnailStore = Annotated[ThumbnailCache, Depends(provide_thumbnail_cache)]
 HttpClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_http_client_factory)]
 PrinterClientFactory = Annotated[Callable[..., httpx.AsyncClient], Depends(provide_printer_client_factory)]
 UploadsDirectory = Annotated[Path, Depends(provide_uploads_directory)]
 PhotosDirectory = Annotated[Path, Depends(provide_photos_directory)]
-ChunkDirectory = Annotated[Path, Depends(provide_chunk_directory)]
-ChunkLimits = Annotated[UploadLimits, Depends(provide_upload_limits)]

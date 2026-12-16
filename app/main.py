@@ -2,7 +2,6 @@ import asyncio
 import logging
 import mimetypes
 import os
-import time
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,7 +13,6 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import recorder, server_sent_events
-from app.chunk_reaper import run_chunk_reaper
 from app.config import Settings
 from app.control.composition import routers as control_routers
 from app.db import Database
@@ -29,13 +27,12 @@ from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, parse_registered_clients
 from app.power.composition import auto_power_off_router, power_sequence_router, switch_router
 from app.power.contracts import poll_power, read_switch_state_from_hub, watch_auto_power_off, watch_printer_power
+from app.printing.composition import build_chunk_reaper, chunk_router, file_router
 from app.projects.composition import LinkEnrichment
 from app.projects.composition import router as project_router
 from app.routes import (
-    chunks,
     detection,
     energy,
-    files,
     history,
     predict,
     prints,
@@ -44,7 +41,7 @@ from app.routes import (
     temperatures,
     webcams,
 )
-from app.routes.dependencies import AppSettings, EventHub, provide_chunk_directory
+from app.routes.dependencies import AppSettings, EventHub
 from app.services import install_services
 from app.spools.composition import router as spool_router
 from app.validation_errors import refuse_empty_file_name, refuse_invalid_request
@@ -114,7 +111,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
                 )
             ),
             asyncio.create_task(_price_recorder_loop(app.state.home_assistant)),
-            asyncio.create_task(run_chunk_reaper(provide_chunk_directory(), time.time)),
+            asyncio.create_task(build_chunk_reaper()),
         ]
     )
     return cancellable_tasks
@@ -175,8 +172,8 @@ _ROUTERS = (
     auto_power_off_router,
     power_sequence_router,
     energy.router,
-    chunks.router,
-    files.router,
+    chunk_router,
+    file_router,
     webcams.router,
     history.router,
     predict.router,

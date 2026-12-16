@@ -1,42 +1,11 @@
-import base64
+"""Draws the toolpath of a G-code file, for a file without a thumbnail."""
+
 import io
 import math
 import re
 from collections.abc import Callable
 
 from PIL import Image, ImageDraw
-
-
-def has_thumbnails(gcode_bytes: bytes) -> bool:
-    return b"; thumbnail begin" in gcode_bytes[:8192]
-
-
-def extract_thumbnail_png(gcode_bytes: bytes, prefer_size: int = 300) -> bytes | None:
-    """Parse embedded thumbnail comments and return image bytes closest to prefer_size.
-    Supports: Cura/PrusaSlicer (PNG), OrcaSlicer/BambuStudio (JPEG/PNG), \r\n line endings.
-    """
-    # Only scan first 128 KB — thumbnails are at the top; large 300x300 PNGs can be 50-80 KB base64
-    header = gcode_bytes[:131072].decode("ascii", errors="ignore")
-
-    # Matches both "thumbnail" (Cura/Prusa PNG) and "thumbnail_JPG" (Orca JPEG)
-    # Handle \r\n and \n line endings
-    pattern = re.compile(
-        r"; thumbnail(?:_JPG)? begin (\d+)x(\d+) \d+\r?\n(.*?); thumbnail(?:_JPG)? end",
-        re.DOTALL,
-    )
-    best: tuple[int, bytes] | None = None
-    for match in pattern.finditer(header):
-        width = int(match.group(1))
-        raw = match.group(3)
-        encoded = "".join(line.lstrip("; ").rstrip("\r\n") for line in raw.splitlines())
-        try:
-            data = base64.b64decode(encoded)
-        except Exception:
-            continue
-        if best is None or abs(width - prefer_size) < abs(best[0] - prefer_size):
-            best = (width, data)
-    return best[1] if best else None
-
 
 _X_PATTERN = re.compile(r"X([-\d.]+)", re.IGNORECASE)
 _Y_PATTERN = re.compile(r"Y([-\d.]+)", re.IGNORECASE)
@@ -147,18 +116,3 @@ def render_toolpath_thumbnail(gcode_bytes: bytes, size: int = 300) -> bytes | No
     buffer = io.BytesIO()
     image.save(buffer, "PNG", optimize=True)
     return buffer.getvalue()
-
-
-def inject_thumbnails(
-    gcode_bytes: bytes,
-    thumbnails: list[tuple[int, int, bytes]],
-) -> bytes:
-    """Prepend Cura-format thumbnail comments to gcode bytes."""
-    output = io.StringIO()
-    for width, height, png in thumbnails:
-        encoded = base64.b64encode(png).decode("ascii")
-        output.write(f"; thumbnail begin {width}x{height} {len(encoded)}\n")
-        for offset in range(0, len(encoded), 78):
-            output.write(f"; {encoded[offset : offset + 78]}\n")
-        output.write("; thumbnail end\n;\n")
-    return output.getvalue().encode("ascii") + gcode_bytes

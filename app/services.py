@@ -24,10 +24,10 @@ from app.power.composition import (
     build_power_sequence,
 )
 from app.power.contracts import AutoPowerOffSettingsService, PrinterPower
+from app.printing.composition import ThumbnailCache, printing_adapters
 from app.projects.composition import SqliteProjectRepository, fetch_og, project_adapters
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
-from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import PrinterStateTracker, SSEHub
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
@@ -40,6 +40,7 @@ def install_control(application: FastAPI, database: Database) -> None:
 def install_context_stores(application: FastAPI, database: Database) -> None:
     install_control(application, database)
     install_health(application, database)
+    install_printing(application)
     install_projects(application, database)
 
 
@@ -47,6 +48,11 @@ def install_health(application: FastAPI, database: Database) -> None:
     application.state.system_fault_repository = SqliteSystemFaultRepository(database)
     application.state.hidden_rows_repository = SqliteHiddenRowsRepository(database)
     application.state.system_overview_factory = build_system_overview
+
+
+def install_printing(application: FastAPI) -> None:
+    application.state.thumbnail_cache = ThumbnailCache()
+    application.state.printing_adapters = printing_adapters()
 
 
 def install_projects(application: FastAPI, database: Database) -> None:
@@ -102,5 +108,4 @@ def install_services(
     application.state.printer_state_tracker = PrinterStateTracker(
         push_notifier, event_hub, fetch_file_metadata=moonraker.get_file_metadata
     )
-    application.state.thumbnail_cache = ThumbnailCache()
     application.state.frame_rates = FrameRates()

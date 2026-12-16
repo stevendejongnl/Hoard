@@ -1,29 +1,8 @@
 """G-code sent as text, for a client that cannot send a file: the name it gets on the printer and the text."""
 
-import hashlib
-import re
-from pathlib import PurePosixPath
-
 from pydantic import BaseModel, Field, field_validator
 
-MAX_TEXT_BYTES = 2 * 1024 * 1024
-GCODE_SUFFIX = ".gcode"
-SHA256_PATTERN = re.compile(r"[0-9a-fA-F]{64}")
-
-
-def is_plain_gcode_name(name: str) -> bool:
-    return (
-        name.endswith(GCODE_SUFFIX)
-        and name != GCODE_SUFFIX
-        and PurePosixPath(name).name == name
-        and "\\" not in name
-        and not name.startswith(".")
-    )
-
-
-def fingerprint(content: bytes) -> str:
-    """The SHA-256 of the bytes that are put on the printer, in lower case."""
-    return hashlib.sha256(content).hexdigest()
+from app.printing.domain.gcode_upload import MAX_TEXT_BYTES, SHA256_PATTERN, is_plain_gcode_name
 
 
 class GcodeUploadRequest(BaseModel):
