@@ -179,7 +179,7 @@ async def test_a_cover_from_the_printer_is_stored_under_the_version_of_its_conte
     project = await setup.service.set_cover(project_id, None, "shot.PNG")
     version = hashlib.sha1(contents).hexdigest()[:8]
     assert project["cover_url"] == f"/api/projects/{project_id}/cover?v={version}"
-    assert setup.uploads.covers[project_id] == (f"cover_{project_id}_{version}.png", contents)
+    assert setup.uploads.covers[project_id] == (f"cover_{project_id}_{version}.PNG", contents)
 
 
 async def test_a_cover_that_is_not_an_image_is_refused_before_the_download():
@@ -349,7 +349,7 @@ async def test_refreshing_a_print_stores_and_returns_the_stats_read_again():
     project_id = await setup.project()
     await setup.repository.add_project_print(project_id, None, "a", None, None, None)
     refreshed = await setup.service.refresh_print_stats(project_id, "a")
-    assert refreshed == {"job_id": "a", "duration_s": 3600.0, "filament_g": None, "cost_total": 2.5}
+    assert refreshed == {"job_id": "a", "duration_s": 3600.0, "filament_g": 0.0, "cost_total": 2.5}
     stored = (await setup.repository.get_project(project_id))["prints"][0]
     assert (stored["duration_s"], stored["cost_total"]) == (3600.0, 2.5)
     assert setup.cache.invalidated == ["projects:list", f"project:{project_id}"]

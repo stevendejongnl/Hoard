@@ -35,3 +35,23 @@ class GcodeStaysOnPrinterError(Exception):
 
 class CoverImageTypeError(Exception):
     """A cover must be an image of a known type."""
+
+
+class PrintNotLinkedError(Exception):
+    """The print is not linked to this project, so its stats cannot be read again."""
+
+
+class FileDownloadFailedError(Exception):
+    """The printer did not give the file. The cause is kept for the log."""
+
+    def __init__(self, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+
+
+class PrintReadFailedError(Exception):
+    """The printer or the cost store did not give the print. The cause is kept for the log."""
+
+    def __init__(self, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.cause = cause

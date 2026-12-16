@@ -19,7 +19,7 @@ from app.power.composition import (
     build_power_sequence,
 )
 from app.power.contracts import AutoPowerOffSettingsService, PrinterPower
-from app.projects.composition import SqliteProjectRepository, fetch_og
+from app.projects.composition import SqliteProjectRepository, fetch_og, project_adapters
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.thumbnail_cache import ThumbnailCache
@@ -31,6 +31,7 @@ from app.spools.contracts import PrintSpools
 def install_projects(application: FastAPI, database: Database) -> None:
     application.state.project_repository = SqliteProjectRepository(database)
     application.state.link_reader = fetch_og
+    application.state.project_adapters = project_adapters()
 
 
 def install_services(
