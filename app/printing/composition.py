@@ -1,14 +1,19 @@
 """The one file of the printing context that sees all its layers.
 
-The composition root builds the thumbnail cache and the adapters of the file routes, the app includes the chunk and
-file routers and starts the reaper of abandoned uploads.
+The composition root builds the thumbnail cache, the adapters of the file routes and the tracker of the printer
+state. The app includes the chunk and file routers, registers the handlers of the printer, and starts the poller of
+the printer state and the reaper of abandoned uploads.
 """
 
+import asyncio
 import time
 from collections.abc import Coroutine
+from functools import partial
 from typing import Any
 
-from app.printing.application.ports import PrintingAdapters
+from app.printing.application.ports import PrinterStatusSource, PrintingAdapters
+from app.printing.application.printer_state_poller import poll_printer_state
+from app.printing.application.printer_state_tracker import PrinterStateTracker
 from app.printing.infrastructure.chunk_reaper import run_chunk_reaper
 from app.printing.infrastructure.disk_chunk_store import DiskChunkStore
 from app.printing.infrastructure.printer_gateway import MoonrakerThumbnailFiles, read_file_start
@@ -32,10 +37,27 @@ def build_chunk_reaper() -> Coroutine[Any, Any, None]:
     return run_chunk_reaper(provide_chunk_directory(), time.time)
 
 
+def build_printer_state_poller(moonraker_client: PrinterStatusSource) -> Coroutine[Any, Any, None]:
+    return poll_printer_state(moonraker_client=moonraker_client)
+
+
+async def handle_klippy_ready(moonraker_client: Any, params: list[Any]) -> None:
+    """Klipper reconnected — re-seed state immediately."""
+    asyncio.create_task(moonraker_client._seed_initial_state())
+
+
+def register_ws_handlers(tracker: PrinterStateTracker, moonraker_client: Any) -> None:
+    moonraker_client.on("notify_status_update", tracker.handle_status_update)
+    moonraker_client.on("notify_klippy_ready", partial(handle_klippy_ready, moonraker_client))
+
+
 __all__ = [
+    "PrinterStateTracker",
     "ThumbnailCache",
     "build_chunk_reaper",
+    "build_printer_state_poller",
     "chunk_router",
     "file_router",
     "printing_adapters",
+    "register_ws_handlers",
 ]

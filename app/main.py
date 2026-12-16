@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import recorder, server_sent_events
+from app import recorder
 from app.config import Settings
 from app.control.composition import routers as control_routers
 from app.db import Database
@@ -27,7 +27,13 @@ from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, parse_registered_clients
 from app.power.composition import auto_power_off_router, power_sequence_router, switch_router
 from app.power.contracts import poll_power, read_switch_state_from_hub, watch_auto_power_off, watch_printer_power
-from app.printing.composition import build_chunk_reaper, chunk_router, file_router
+from app.printing.composition import (
+    build_chunk_reaper,
+    build_printer_state_poller,
+    chunk_router,
+    file_router,
+    register_ws_handlers,
+)
 from app.projects.composition import LinkEnrichment
 from app.projects.composition import router as project_router
 from app.routes import (
@@ -82,7 +88,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
         asyncio.create_task(moonraker.connect_ws()),
         asyncio.create_task(poll_power(home_assistant=app.state.home_assistant, event_hub=event_hub)),
         asyncio.create_task(build_pi_stats_poller(moonraker, event_hub)),
-        asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
+        asyncio.create_task(build_printer_state_poller(moonraker)),
         asyncio.create_task(watch_printer_power(read_switch_state_from_hub(event_hub), printer_power)),
         asyncio.create_task(watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
@@ -149,7 +155,7 @@ def create_lifespan(app_settings: Any):
         await app.state.database.initialise()
         await app.state.cache.connect(app_settings.redis_url)
 
-        server_sent_events.register_ws_handlers(app.state.printer_state_tracker, app.state.moonraker)
+        register_ws_handlers(app.state.printer_state_tracker, app.state.moonraker)
         recorder.register_ws_handlers(app.state.print_recorder, app.state.moonraker)
         cancellable_tasks = _start_background_tasks(app)
 

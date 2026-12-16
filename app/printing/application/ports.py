@@ -1,4 +1,4 @@
-"""What the file library needs from the outside, in the words of the printing context."""
+"""What the file library and the live printer state need from the outside, in the words of the printing context."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -50,6 +50,25 @@ class ChunkStore(Protocol):
     def assemble(self, folder: Path, received: list[Path]) -> tuple[BinaryIO, int]: ...
 
     def remove(self, folder: Path) -> None: ...
+
+
+NotifyHandler = Callable[[list[Any]], Awaitable[None]]
+
+
+class PrinterStatusSource(Protocol):
+    async def get(self, path: str, **params: Any) -> Any: ...
+
+    def handlers_for(self, method: str) -> list[NotifyHandler]: ...
+
+
+class PrinterEvents(Protocol):
+    def last_value(self, event: str) -> dict[str, Any]: ...
+
+    async def broadcast(self, event: str, data: dict[str, Any]) -> None: ...
+
+
+class Notifier(Protocol):
+    async def notify(self, title: str, body: str, url: str = ...) -> Any: ...
 
 
 FileStartReader = Callable[[PrinterFiles, str], Awaitable[bytes]]

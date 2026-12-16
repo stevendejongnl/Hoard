@@ -24,11 +24,11 @@ from app.power.composition import (
     build_power_sequence,
 )
 from app.power.contracts import AutoPowerOffSettingsService, PrinterPower
-from app.printing.composition import ThumbnailCache, printing_adapters
+from app.printing.composition import PrinterStateTracker, ThumbnailCache, printing_adapters
 from app.projects.composition import SqliteProjectRepository, fetch_og, project_adapters
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
-from app.server_sent_events import PrinterStateTracker, SSEHub
+from app.server_sent_events import SSEHub
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
 
