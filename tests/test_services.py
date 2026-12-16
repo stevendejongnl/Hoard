@@ -10,10 +10,9 @@ from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.platform.moonraker.client import MoonrakerClient
 from app.power.contracts import AutoPowerOff, PowerSequence, PrinterPower
-from app.printing.composition import PrinterStateTracker, ThumbnailCache
+from app.printing.composition import PrinterStateTracker, PrintRecorder, ThumbnailCache
 from app.printing.interface.dependencies import provide_thumbnail_cache
 from app.push_client import PushNotifier
-from app.recorder import PrintRecorder
 from app.routes.dependencies import (
     provide_cache,
     provide_control_access,
@@ -55,8 +54,8 @@ def test_the_services_read_the_database_that_was_installed():
     database = Database("unused.db")
     install_services(application, database, isolated_settings())
     assert application.state.push_notifier.database is database
-    assert application.state.print_recorder.print_jobs.connections is database
-    assert application.state.print_recorder.print_photos.connections is database
+    assert application.state.history_reconciler.print_jobs.connections is database
+    assert application.state.history_reconciler.print_photos.connections is database
 
 
 def test_installing_again_replaces_every_service():
@@ -65,8 +64,8 @@ def test_installing_again_replaces_every_service():
     first_recorder = application.state.print_recorder
     install_services(application, Database("second.db"), isolated_settings())
     assert application.state.print_recorder is not first_recorder
-    assert application.state.print_recorder.print_jobs.connections.path == "second.db"
-    assert application.state.print_recorder.print_photos.connections.path == "second.db"
+    assert application.state.history_reconciler.print_jobs.connections.path == "second.db"
+    assert application.state.history_reconciler.print_photos.connections.path == "second.db"
 
 
 class FakeCache:
@@ -219,7 +218,7 @@ def test_the_services_that_announce_events_hold_the_event_hub_of_the_app():
     install_services(application, Database("unused.db"), isolated_settings())
     state = application.state
     assert state.printer_state_tracker._hub is state.event_hub
-    assert state.print_recorder._hub is state.event_hub
+    assert state.history_reconciler.recording.events is state.event_hub
 
 
 def test_the_control_access_is_built_once_and_kept_on_the_state_of_the_app():

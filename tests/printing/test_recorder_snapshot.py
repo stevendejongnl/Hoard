@@ -1,11 +1,10 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from app import recorder
+from app.printing.composition import build_print_recording
 from app.projects.composition import InMemoryProjectRepository
 from app.spools.contracts import PrintSpools
-from tests.settings_fakes import isolated_settings
-from tests.test_recorder import (
+from tests.printing.test_recorder import (
     END,
     FakeDatabase,
     FakeMoonraker,
@@ -72,7 +71,7 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
     journal = Journal()
     database = PhotoDatabase(journal)
     requested: list[str] = []
-    target = recorder.PrintRecorder(
+    target = build_print_recording(
         home_assistant=UnusedService(),
         event_hub=UnusedService(),
         influx_client=UnusedService(),
@@ -84,9 +83,9 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient(requested),
         epoch_seconds=lambda: 1234.9,
-        app_settings=isolated_settings(database_path=str(tmp_path / "hoard.db")),
+        database_path=str(tmp_path / "hoard.db"),
     )
-    await target.take_webcam_snapshot("job1")
+    await target.snapshot_taker.take_webcam_snapshot("job1")
     return journal, requested
 
 
@@ -120,7 +119,7 @@ async def test_recalculating_a_spool_records_every_print_that_used_it() -> None:
 
     world.moonraker.get = history_job  # type: ignore[method-assign]
     target = build_recorder(world)
-    await target.recalculate_spool_prints(7)
+    await target.history_reconciler.recalculate_spool_prints(7)
     ((_, written),) = world.journal.named("influx.write_print_job")
     assert written["job_id"] == "a"
     assert written["timestamp"] == datetime.fromtimestamp(END, tz=UTC)
@@ -137,7 +136,7 @@ async def test_a_second_snapshot_in_the_same_second_keeps_the_first_photo(tmp_pa
 
 async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path) -> None:
     journal = Journal()
-    target = recorder.PrintRecorder(
+    target = build_print_recording(
         home_assistant=UnusedService(),
         event_hub=UnusedService(),
         influx_client=UnusedService(),
@@ -149,8 +148,8 @@ async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient([]),
         epoch_seconds=lambda: 1234.9,
-        app_settings=isolated_settings(database_path=str(tmp_path / "data" / "hoard.db")),
+        database_path=str(tmp_path / "data" / "hoard.db"),
     )
-    await target.take_webcam_snapshot("../../escaped")
+    await target.snapshot_taker.take_webcam_snapshot("../../escaped")
     assert journal.named("db.add_print_photo") == []
     assert not (tmp_path / "escaped").exists()

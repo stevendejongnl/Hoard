@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from app import recorder
+from app.printing.composition import RecordingServices, build_print_recording
 from app.projects.composition import InMemoryProjectRepository
 from app.spools.contracts import PrintSpools
 from app.spools.infrastructure.in_memory_spools import InMemorySpoolRepository
@@ -205,8 +205,8 @@ class World:
         coroutine.close()
 
 
-def build_recorder(world: World) -> recorder.PrintRecorder:
-    return recorder.PrintRecorder(
+def build_recorder(world: World) -> RecordingServices:
+    return build_print_recording(
         moonraker_client=world.moonraker,
         influx_client=world.influx,
         event_hub=world.hub,
@@ -216,7 +216,7 @@ def build_recorder(world: World) -> recorder.PrintRecorder:
         print_spools=PrintSpools(world.spool_repository, world.cache),
         projects=world.project_repository,
         cache_store=world.cache,
-        app_settings=isolated_settings(),
+        database_path=isolated_settings().database_path,
         gcode_meta_extractor=world.extract_gcode_meta,
         sleep=world.sleep,
         start_task=world.create_task,
@@ -232,7 +232,7 @@ def completed_job(job_id: str = "job1", filename: str = "benchy.gcode", **overri
 async def test_a_print_with_exact_energy_is_costed_from_the_energy_and_the_spool_price() -> None:
     world = World()
     target = build_recorder(world)
-    await target.record_print(completed_job(), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(), skip_settle=True)
 
     ((_, written),) = world.journal.named("influx.write_print_job")
     assert written == {
@@ -273,9 +273,9 @@ async def test_a_print_with_exact_energy_is_costed_from_the_energy_and_the_spool
 async def test_a_live_print_waits_for_the_sensors_and_takes_a_webcam_snapshot() -> None:
     world = World()
     target = build_recorder(world)
-    await target.record_print(completed_job())
+    await target.cost_recording.record_print(completed_job())
     assert world.slept == [30]
-    assert world.started_tasks == [("take_webcam_snapshot", {"self": target, "job_id": "job1"})]
+    assert world.started_tasks == [("take_webcam_snapshot", {"self": target.snapshot_taker, "job_id": "job1"})]
 
 
 async def test_without_exact_energy_the_average_power_and_the_recent_price_are_the_fallback() -> None:
@@ -286,7 +286,7 @@ async def test_without_exact_energy_the_average_power_and_the_recent_price_are_t
     world.home_assistant.price_hours = 0.25
     world.spool_repository.spools.clear()
     target = build_recorder(world)
-    await target.record_print(completed_job(), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(), skip_settle=True)
 
     ((_, written),) = world.journal.named("influx.write_print_job")
     assert written["avg_watts"] == 200.0
@@ -303,7 +303,7 @@ async def test_zero_exact_energy_counts_as_no_energy() -> None:
     world.home_assistant.energy = 0.0
     world.home_assistant.watts = [100.0]
     target = build_recorder(world)
-    await target.record_print(completed_job(), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(), skip_settle=True)
     ((_, written),) = world.journal.named("influx.write_print_job")
     assert written["avg_watts"] == 100.0
     assert written["cost_electricity"] == 0.03
@@ -313,7 +313,7 @@ async def test_a_failed_metadata_fetch_gives_zero_filament() -> None:
     world = World()
     world.moonraker.metadata = RuntimeError("no metadata")
     target = build_recorder(world)
-    await target.record_print(completed_job(), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(), skip_settle=True)
     ((_, written),) = world.journal.named("influx.write_print_job")
     assert (written["filament_g"], written["cost_filament"]) == (0.0, 0.0)
 
@@ -322,7 +322,7 @@ async def test_a_failed_influx_write_stops_before_the_broadcast() -> None:
     world = World()
     world.influx.fail = True
     target = build_recorder(world)
-    await target.record_print(completed_job(), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(), skip_settle=True)
     assert world.journal.named("influx.write_print_job") == []
     assert world.journal.named("hub.broadcast") == []
 
@@ -337,15 +337,15 @@ async def test_a_failed_database_store_leaves_no_influx_entry_so_reconcile_repai
     world.spool_repository = RepositoryThatFailsToLink(world.journal)
     target = build_recorder(world)
     with pytest.raises(RuntimeError):
-        await target.record_print(completed_job(), skip_settle=True)
+        await target.cost_recording.record_print(completed_job(), skip_settle=True)
     assert world.journal.named("influx.write_print_job") == []
 
 
 async def test_a_job_without_an_id_or_filename_is_skipped() -> None:
     world = World()
     target = build_recorder(world)
-    await target.record_print({"job_id": "", "filename": "a.gcode"}, skip_settle=True)
-    await target.record_print({"job_id": "x", "filename": ""}, skip_settle=True)
+    await target.cost_recording.record_print({"job_id": "", "filename": "a.gcode"}, skip_settle=True)
+    await target.cost_recording.record_print({"job_id": "x", "filename": ""}, skip_settle=True)
     assert world.journal.calls == []
 
 
@@ -353,7 +353,7 @@ async def test_the_gcode_metadata_is_stored_as_json_before_the_broadcast() -> No
     world = World()
     world.gcode_meta = {"layer_height": 0.2}
     target = build_recorder(world)
-    await target.record_print(completed_job(), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(), skip_settle=True)
     assert world.journal.named("db.update_print_job") == [
         (("job1", {"gcode_meta": json.dumps({"layer_height": 0.2})}), {})
     ]
@@ -365,7 +365,7 @@ async def test_a_failing_gcode_metadata_extraction_does_not_stop_the_broadcast()
     world = World()
     world.gcode_meta = RuntimeError("boom")
     target = build_recorder(world)
-    await target.record_print(completed_job(), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(), skip_settle=True)
     assert world.journal.named("db.update_print_job") == []
     assert len(world.journal.named("hub.broadcast")) == 1
 
@@ -373,7 +373,7 @@ async def test_a_failing_gcode_metadata_extraction_does_not_stop_the_broadcast()
 async def test_a_job_without_an_end_time_does_not_store_an_end_time() -> None:
     world = World()
     target = build_recorder(world)
-    await target.record_print(completed_job(end_time=0), skip_settle=True)
+    await target.cost_recording.record_print(completed_job(end_time=0), skip_settle=True)
     assert world.journal.named("db.set_print_end_time") == []
     assert len(world.journal.named("influx.write_print_job")) == 1
 
@@ -390,7 +390,7 @@ async def test_a_failing_history_fetch_ends_the_reconcile() -> None:
     world = World()
     world.moonraker.history_jobs = RuntimeError("down")
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert world.journal.calls == [("moonraker.get", ("/server/history/list",), {"limit": 1000, "order": "desc"})]
 
 
@@ -398,7 +398,7 @@ async def test_only_completed_jobs_are_reconciled() -> None:
     world = World()
     world.moonraker.history_jobs = [completed_job(status="cancelled")]
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert world.journal.named("db.bulk_set_print_end_times") == []
 
 
@@ -413,7 +413,7 @@ async def test_when_every_print_has_cost_data_only_the_end_times_are_stored() ->
     world.influx.records = [influx_record(job, minute_offset=5)]
     world.database.stale_photos = 2
     target = build_recorder(world)
-    await target.startup_reconcile(lookback=50)
+    await target.history_reconciler.startup_reconcile(lookback=50)
     assert world.journal.named("db.bulk_set_print_end_times") == [(({"job1": END},), {})]
     assert world.journal.named("db.cleanup_stale_webcam_photos") == [((), {"grace_s": 3600})]
     assert world.journal.named("influx.write_print_job") == []
@@ -425,7 +425,7 @@ async def test_an_influx_entry_six_minutes_away_does_not_count() -> None:
     world.moonraker.history_jobs = [job]
     world.influx.records = [influx_record(job, minute_offset=6)]
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert len(world.journal.named("influx.write_print_job")) == 1
 
 
@@ -433,7 +433,7 @@ async def test_a_print_without_an_influx_entry_is_backfilled_without_waiting() -
     world = World()
     world.moonraker.history_jobs = [completed_job()]
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert len(world.journal.named("influx.write_print_job")) == 1
     assert world.slept == []
     assert world.started_tasks == []
@@ -447,7 +447,7 @@ async def test_a_print_with_zero_filament_cost_and_a_priced_spool_is_backfilled(
     world.spool_repository.replace_links([{"job_id": "job1", "spool_id": 7}])
     world.spool_repository.replace_spools([{"id": 7, "cost_per_gram": 0.02}])
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert len(world.journal.named("influx.write_print_job")) == 1
 
 
@@ -468,7 +468,7 @@ async def test_zero_filament_cost_without_a_priced_spool_is_left_alone(print_spo
     world.spool_repository.replace_links(print_spools)
     world.spool_repository.replace_spools(spools)
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert world.journal.named("influx.write_print_job") == []
 
 
@@ -480,7 +480,7 @@ async def test_zero_filament_cost_with_almost_no_filament_is_left_alone() -> Non
     world.spool_repository.replace_links([{"job_id": "job1", "spool_id": 7}])
     world.spool_repository.replace_spools([{"id": 7, "cost_per_gram": 0.02}])
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert world.journal.named("influx.write_print_job") == []
 
 
@@ -488,5 +488,17 @@ async def test_a_print_without_a_start_time_is_not_backfilled_with_a_window_from
     world = World()
     world.moonraker.history_jobs = [completed_job(start_time=0), completed_job(job_id="no_key", start_time=None)]
     target = build_recorder(world)
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert world.journal.named("influx.write_print_job") == []
+
+
+async def test_the_reconcile_reads_the_earliest_influx_entry_around_the_end_of_a_print() -> None:
+    world = World()
+    job = completed_job() | {"filament_used": 4000}
+    world.moonraker.history_jobs = [job]
+    world.influx.records = [influx_record(job), influx_record(job, minute_offset=-3, cost_filament=0)]
+    world.spool_repository.replace_links([{"job_id": "job1", "spool_id": 7}])
+    world.spool_repository.replace_spools([{"id": 7, "cost_per_gram": 0.02}])
+    target = build_recorder(world)
+    await target.history_reconciler.startup_reconcile()
+    assert len(world.journal.named("influx.write_print_job")) == 1

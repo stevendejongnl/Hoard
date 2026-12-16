@@ -108,7 +108,7 @@ async def test_changing_the_price_asks_the_recalculator_for_that_spool(client: A
     assert asked == [spool["id"]]
 
 
-def test_the_default_price_recalculator_is_the_one_of_the_recorder_of_the_app():
-    print_recorder = SimpleNamespace(recalculate_spool_prints=object())
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(print_recorder=print_recorder)))
-    assert provide_spool_price_recalculator(request) is print_recorder.recalculate_spool_prints
+def test_the_default_price_recalculator_is_the_one_of_the_history_reconciler_of_the_app():
+    history_reconciler = SimpleNamespace(recalculate_spool_prints=object())
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(history_reconciler=history_reconciler)))
+    assert provide_spool_price_recalculator(request) is history_reconciler.recalculate_spool_prints

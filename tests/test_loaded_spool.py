@@ -5,17 +5,22 @@ from datetime import UTC, datetime
 
 from httpx import AsyncClient
 
-from app import recorder
 from app.db import Database
-from app.printing.composition import SqlitePrintJobRepository, SqlitePrintPhotoRepository
+from app.printing.composition import (
+    RecordingServices,
+    SqlitePrintJobRepository,
+    SqlitePrintPhotoRepository,
+    build_print_recording,
+)
+from app.printing.interface.history_events import drain_history_tasks, handle_history_changed
 from app.projects.composition import SqliteProjectRepository
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
 from tests.database_registry import create_initialised_database
+from tests.printing.test_recorder import World, completed_job
 from tests.route_fakes import FakeHomeAssistant, FakeInflux, FakeMoonraker, install_fakes
 from tests.settings_fakes import isolated_settings
 from tests.spools.test_spool_routes import SPOOL
-from tests.test_recorder import World, completed_job
 
 PETG = {**SPOOL, "material": "PETG", "cost_per_gram": 0.05, "current_weight_g": 500, "tag_id": None}
 PLA = {**SPOOL, "tag_id": None}
@@ -31,9 +36,9 @@ async def read_loaded_ids(spool_repository: SqliteSpoolRepository) -> list[int]:
 
 def recorder_on_the_database(
     database: Database, spool_repository: SqliteSpoolRepository
-) -> tuple[World, recorder.PrintRecorder]:
+) -> tuple[World, RecordingServices]:
     world = World()
-    target = recorder.PrintRecorder(
+    target = build_print_recording(
         moonraker_client=world.moonraker,
         influx_client=world.influx,
         event_hub=world.hub,
@@ -43,7 +48,7 @@ def recorder_on_the_database(
         print_spools=PrintSpools(spool_repository, world.cache),
         projects=SqliteProjectRepository(database),
         cache_store=world.cache,
-        app_settings=isolated_settings(),
+        database_path=isolated_settings().database_path,
         gcode_meta_extractor=world.extract_gcode_meta,
         sleep=world.sleep,
         start_task=world.create_task,
@@ -94,9 +99,9 @@ async def test_a_print_keeps_the_spool_it_started_with(
     first = (await client.post("/api/spools", json={**PLA, "active": True})).json()
     second = (await client.post("/api/spools", json=PETG)).json()
     world, target = recorder_on_the_database(database, spool_repository)
-    await target.note_print_start(completed_job(status="in_progress", end_time=0))
+    await target.print_recorder.note_print_start(completed_job(status="in_progress", end_time=0))
     await client.patch(f"/api/spools/{second['id']}", json={"active": True})
-    await target.finish_print(completed_job())
+    await target.print_recorder.finish_print(completed_job())
 
     ((_, written),) = world.journal.named("influx.write_print_job")
     assert written["spool_id"] == first["id"]
@@ -108,7 +113,7 @@ async def test_the_start_of_a_print_records_no_cost(
 ):
     await client.post("/api/spools", json={**PLA, "active": True})
     world, target = recorder_on_the_database(database, spool_repository)
-    await target.note_print_start(completed_job(status="in_progress", end_time=0))
+    await target.print_recorder.note_print_start(completed_job(status="in_progress", end_time=0))
     assert world.journal.calls == []
 
 
@@ -117,9 +122,9 @@ async def test_a_finished_print_takes_its_filament_off_the_spool_once(
 ):
     spool = (await client.post("/api/spools", json={**PLA, "active": True})).json()
     _, target = recorder_on_the_database(database, spool_repository)
-    await target.note_print_start(completed_job(status="in_progress", end_time=0))
-    await target.finish_print(completed_job())
-    await target.finish_print(completed_job())
+    await target.print_recorder.note_print_start(completed_job(status="in_progress", end_time=0))
+    await target.print_recorder.finish_print(completed_job())
+    await target.print_recorder.finish_print(completed_job())
     assert (await read_spool(spool_repository, spool["id"]))["current_weight_g"] == 890
 
 
@@ -128,7 +133,7 @@ async def test_a_cancelled_print_takes_off_what_it_used_and_has_no_cost(
 ):
     spool = (await client.post("/api/spools", json={**PLA, "active": True})).json()
     world, target = recorder_on_the_database(database, spool_repository)
-    await target.finish_print(completed_job(status="cancelled", filament_used=1000.0))
+    await target.print_recorder.finish_print(completed_job(status="cancelled", filament_used=1000.0))
     assert (await read_spool(spool_repository, spool["id"]))["current_weight_g"] == 897.02
     assert world.journal.named("influx.write_print_job") == []
 
@@ -138,10 +143,10 @@ async def test_reconcile_charges_a_print_that_ended_while_hoard_was_away(
 ):
     spool = (await client.post("/api/spools", json={**PLA, "active": True})).json()
     world, target = recorder_on_the_database(database, spool_repository)
-    await target.note_print_start(completed_job(status="in_progress", end_time=0))
+    await target.print_recorder.note_print_start(completed_job(status="in_progress", end_time=0))
     world.moonraker.history_jobs = [completed_job(status="cancelled", filament_used=1000.0)]
-    await target.startup_reconcile()
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert (await read_spool(spool_repository, spool["id"]))["current_weight_g"] == 897.02
 
 
@@ -151,7 +156,7 @@ async def test_reconcile_does_not_charge_a_print_whose_start_was_not_seen(
     spool = (await client.post("/api/spools", json={**PLA, "active": True})).json()
     world, target = recorder_on_the_database(database, spool_repository)
     world.moonraker.history_jobs = [completed_job()]
-    await target.startup_reconcile()
+    await target.history_reconciler.startup_reconcile()
     assert (await read_spool(spool_repository, spool["id"]))["current_weight_g"] == 900
 
 
@@ -170,9 +175,9 @@ class RecordingTarget:
 
 async def test_history_events_note_the_start_and_record_the_finish():
     target = RecordingTarget()
-    await recorder.handle_history_changed([{"action": "added", "job": {"job_id": "a"}}], target)
-    await recorder.handle_history_changed([{"action": "finished", "job": {"job_id": "a"}}], target)
-    await recorder.drain_history_tasks()
+    await handle_history_changed([{"action": "added", "job": {"job_id": "a"}}], target)
+    await handle_history_changed([{"action": "finished", "job": {"job_id": "a"}}], target)
+    await drain_history_tasks()
     assert target.seen == [("start", "a"), ("finish", "a")]
 
 
@@ -185,7 +190,7 @@ async def test_reassigning_a_print_moves_the_filament_to_the_other_spool(
     first = (await client.post("/api/spools", json={**PLA, "active": True})).json()
     second = (await client.post("/api/spools", json=PETG)).json()
     _, target = recorder_on_the_database(database, spool_repository)
-    await target.finish_print(completed_job())
+    await target.print_recorder.finish_print(completed_job())
     await spool_repository.link_print_spool("job1", second["id"], 10.0)
     assert (await read_spool(spool_repository, first["id"]))["current_weight_g"] == 900
     assert (await read_spool(spool_repository, second["id"]))["current_weight_g"] == 490

@@ -776,3 +776,15 @@ def test_the_history_and_print_routes_live_in_the_interface_of_printing():
         "history_routes.py",
         "print_routes.py",
     }
+
+
+def test_the_recorder_lives_in_the_printing_context():
+    assert not (APP_DIRECTORY / "recorder.py").exists()
+    assert {path.name for path in modules_in(PRINTING_DIRECTORY / "domain")} >= {"print_costs.py"}
+    assert {path.name for path in modules_in(PRINTING_DIRECTORY / "application")} >= {
+        "cost_recording.py",
+        "history_reconciler.py",
+        "print_recorder.py",
+        "webcam_snapshot.py",
+    }
+    assert "history_events.py" in {path.name for path in modules_in(PRINTING_DIRECTORY / "interface")}
