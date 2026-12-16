@@ -1,3 +1,32 @@
+## [1.83.1](https://github.com/stevendejongnl/Hoard/compare/v1.83.0...v1.83.1) (2026-12-16)
+
+### Code Refactoring
+
+* **bootstrap:** exempt only the service builder from the singleton rules ([adfb7f7](https://github.com/stevendejongnl/Hoard/commit/adfb7f733b4af13d9e36d6d150dc4811a8762631))
+* **bootstrap:** move the settings, the composition root, the app factory, the lifespan and the static site into app/bootstrap ([ec0809a](https://github.com/stevendejongnl/Hoard/commit/ec0809ad5989778676ce595f2e32014ac5a871db))
+* **control:** move the temperature history into the control context and remove dead code ([3591aec](https://github.com/stevendejongnl/Hoard/commit/3591aec7d81f8133d3a5ae679e9bda10b7a074c1))
+* **control:** put the log download, the web clients and the power step of a print behind the printer console ([752f777](https://github.com/stevendejongnl/Hoard/commit/752f7771094612cedda7b58040da1c509fa63845))
+* **db:** name the schema step of the detection tables after what it creates ([1ea24ba](https://github.com/stevendejongnl/Hoard/commit/1ea24ba879da12205ddd575f4c52754550580bdf))
+* **health:** drop the exports of the health contracts that nothing imports ([8c1594c](https://github.com/stevendejongnl/Hoard/commit/8c1594c246abd9f6faa7d26e2def5e83a48a0663))
+* **health:** move the fault and hidden row tables and queries into the health infrastructure ([cf4347c](https://github.com/stevendejongnl/Hoard/commit/cf4347c2aa79788ea4facd80e17b945c7cfa1153))
+* **health:** move the host object rule, fault detectors and section builders into the health domain ([b7a196d](https://github.com/stevendejongnl/Hoard/commit/b7a196d0d825b5520d8aebd25cfac095b99bd357))
+* **health:** move the host reader, system overview, fault watcher and Pi stats poller into the health application layer ([13d7550](https://github.com/stevendejongnl/Hoard/commit/13d75506155ee3f90cdfb2e25674d8083071bd77))
+* **health:** move the system routes into the health interface and build the background loops in the composition ([cdaa2ef](https://github.com/stevendejongnl/Hoard/commit/cdaa2eff38c8cddfe3e39cc286253b83d16800a8))
+* **platform:** add the package files of the platform and of its Moonraker client ([25b12c7](https://github.com/stevendejongnl/Hoard/commit/25b12c7c94065b84bd3b7cfc4e3966ba86f3b336))
+* **platform:** move the Moonraker client and its circuit breaker to app/platform/moonraker ([087d180](https://github.com/stevendejongnl/Hoard/commit/087d1802bdf7d20255ca81f4ef058a6661f61e13))
+* **printing:** keep the log text of a photo that cannot be removed for a bad job id ([710452b](https://github.com/stevendejongnl/Hoard/commit/710452bfa3ada34c8a86bba01d057c7330833937))
+* **printing:** move the file library of the printer into the printing context ([a2e2f90](https://github.com/stevendejongnl/Hoard/commit/a2e2f90427f50774e340e32d9b85e78847476cf6))
+* **printing:** move the live printer state into the printing context ([cb1170a](https://github.com/stevendejongnl/Hoard/commit/cb1170a1dbb304d73b757474a0c85891af29ede0))
+* **printing:** move the print history and detail routes into the printing context ([05189eb](https://github.com/stevendejongnl/Hoard/commit/05189eb3b5e312c3f66ba9dd9f656cc935ec5965))
+* **printing:** move the print jobs and photos behind ports of the printing context ([b25b761](https://github.com/stevendejongnl/Hoard/commit/b25b761f5d4f5c58787d046bac8dbea642494458))
+* **printing:** split the print recorder into use cases of the printing context ([7957bb7](https://github.com/stevendejongnl/Hoard/commit/7957bb7a42f5f15252de44b76cfb5289e8449936))
+* **shared:** keep the ports and the busy print states of several contexts in a shared kernel ([6de2f7e](https://github.com/stevendejongnl/Hoard/commit/6de2f7ea1f07e91c37ab7c2b7d57f15174829627))
+
+### Documentation
+
+* **bootstrap:** the README layout names app/bootstrap and app/shared ([2afe464](https://github.com/stevendejongnl/Hoard/commit/2afe46466fe4485f8115b4c68dfb53394973958e))
+* **readme:** the layout names the platform, health and printing folders ([7750b57](https://github.com/stevendejongnl/Hoard/commit/7750b5714d85936b4f9421ead27deaa2e32668cc))
+
 ## [1.83.0](https://github.com/stevendejongnl/Hoard/compare/v1.82.2...v1.83.0) (2026-12-16)
 
 ### Features
