@@ -6,9 +6,10 @@ from typing import Any
 
 import httpx
 
-from app.auto_power_off import AutoPowerOff, AutoPowerOffSettings, build_auto_power_off_settings, read_printer_activity
-from app.home_assistant_switches import HomeAssistantSwitches
-from app.switches import read_switch_definitions
+from app.power.application.auto_power_off import AutoPowerOff, read_printer_activity
+from app.power.domain.auto_power_off import AutoPowerOffSettings, build_auto_power_off_settings
+from app.power.domain.switches import read_switch_definitions
+from app.power.infrastructure.home_assistant_switches import HomeAssistantSwitches
 
 
 def build_auto_power_off(

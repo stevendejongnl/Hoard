@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import auto_power_off, recorder, server_sent_events, system_faults
+from app import recorder, server_sent_events, system_faults
 from app.chunk_reaper import run_chunk_reaper
 from app.config import Settings
 from app.db import Database
@@ -24,7 +24,8 @@ from app.mcp.catalog import build_tool_definitions
 from app.mcp.endpoint import create_mcp_router
 from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, parse_registered_clients
-from app.printer_power import watch_printer_power
+from app.power.application.auto_power_off import watch_auto_power_off
+from app.power.application.printer_power import watch_printer_power
 from app.routes import (
     auto_power_off as auto_power_off_routes,
 )
@@ -101,7 +102,7 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
         asyncio.create_task(server_sent_events._poll_pi_stats(moonraker_client=moonraker, event_hub=event_hub)),
         asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
         asyncio.create_task(watch_printer_power(_create_switch_state_reader(event_hub), printer_power)),
-        asyncio.create_task(auto_power_off.watch_auto_power_off(app.state.auto_power_off)),
+        asyncio.create_task(watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
             system_faults.watch_system_faults(
                 database,

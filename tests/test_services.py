@@ -2,7 +2,6 @@
 
 from fastapi import FastAPI, Request
 
-from app.auto_power_off import AutoPowerOff
 from app.cache import RedisCache
 from app.control_access import ControlAccess
 from app.db import Database
@@ -10,8 +9,9 @@ from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
-from app.power_sequence import PowerSequence
-from app.printer_power import PrinterPower
+from app.power.application.auto_power_off import AutoPowerOff
+from app.power.application.power_sequence import PowerSequence
+from app.power.application.printer_power import PrinterPower
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.dependencies import (

@@ -1,6 +1,7 @@
 from typing import Any
 
-from app.auto_power_off import PrinterActivity, read_printer_activity
+from app.power.application.auto_power_off import read_printer_activity
+from app.power.domain.auto_power_off import PrinterActivity
 
 
 class FakeKlipper:

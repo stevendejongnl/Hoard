@@ -5,10 +5,10 @@ from typing import Any
 import httpx
 import pytest
 
-from app.auto_power_off import watch_auto_power_off
-from app.auto_power_off_setup import build_auto_power_off
 from app.config import Settings
 from app.db import Database
+from app.power.application.auto_power_off import watch_auto_power_off
+from app.power.composition_auto_power_off import build_auto_power_off
 from tests.database_registry import create_initialised_database
 from tests.route_fakes import FakePrinterPower, recording_client_factory
 from tests.settings_fakes import isolated_settings

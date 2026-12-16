@@ -14,10 +14,8 @@ PURE_MODULES = (
     "file_names",
     "frame_rate",
     "gcode_meta",
-    "power_sequence",
     "print_progress",
     "probe_offset",
-    "switches",
     "threshold_tuning",
 )
 FORBIDDEN_FOR_PURE_MODULES = ("fastapi", "httpx", "aiosqlite", "app.routes")
@@ -194,7 +192,11 @@ def test_no_module_outside_the_root_creates_or_imports_a_printer_power_or_power_
     )
     imported = modules_outside_the_root_that(
         lambda tree: imports_a_name(
-            tree, ("app.printer_power.printer_power", "app.power_sequence_setup.power_sequence")
+            tree,
+            (
+                "app.power.application.printer_power.printer_power",
+                "app.power.composition_power_sequence.power_sequence",
+            ),
         )
     )
     assert created == set()

@@ -1,8 +1,9 @@
 import pytest
 from httpx import AsyncClient
 
-from app.auto_power_off import AutoPowerOff, AutoPowerOffSettings, PrinterActivity
 from app.main import app
+from app.power.application.auto_power_off import AutoPowerOff
+from app.power.domain.auto_power_off import AutoPowerOffSettings, PrinterActivity
 from app.routes.dependencies import provide_auto_power_off
 from tests.route_fakes import override_provider
 

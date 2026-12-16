@@ -12,16 +12,8 @@ RESTART_PATH = "/printer/firmware_restart"
 READY_ATTEMPTS = 45
 READY_INTERVAL_SECONDS = 2.0
 NEEDS_RESTART_STATES = ("shutdown", "error")
-EXPECTED_FAULT_PREFIXES = ("klipper.", "board.")
 POWER_CUT_GRACE_SECONDS = 60.0
 SWITCH_WATCH_SECONDS = 10.0
-
-
-def without_expected_faults(faults: list[dict[str, Any]], expected_off: bool) -> list[dict[str, Any]]:
-    """A printer that is switched off is not running Klipper: that is no fault."""
-    if not expected_off:
-        return faults
-    return [fault for fault in faults if not fault["key"].startswith(EXPECTED_FAULT_PREFIXES)]
 
 
 class PrinterPower:

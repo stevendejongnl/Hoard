@@ -3,9 +3,9 @@
 from functools import partial
 from typing import Any
 
-from app.home_assistant_switches import HomeAssistantSwitches
-from app.power_sequence import PowerSequence
-from app.switches import configured_switches
+from app.power.application.configured_switches import configured_switches
+from app.power.application.power_sequence import PowerSequence
+from app.power.infrastructure.home_assistant_switches import HomeAssistantSwitches
 
 
 def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any, app_settings: Any) -> PowerSequence:

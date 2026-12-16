@@ -4,7 +4,6 @@ from functools import partial
 
 from fastapi import FastAPI
 
-from app.auto_power_off_setup import build_auto_power_off
 from app.cache import RedisCache
 from app.config import Settings
 from app.control_access import ControlAccess
@@ -14,8 +13,9 @@ from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort
-from app.power_sequence_setup import build_power_sequence
-from app.printer_power import PrinterPower
+from app.power.application.printer_power import PrinterPower
+from app.power.composition_auto_power_off import build_auto_power_off
+from app.power.composition_power_sequence import build_power_sequence
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.thumbnail_cache import ThumbnailCache

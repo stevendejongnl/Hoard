@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 from fastapi import APIRouter, HTTPException
 
-from app.power_sequence import PrintRunningError, SequenceBusyError
+from app.power.domain.power_sequence import PrintRunningError, SequenceBusyError
 from app.routes.dependencies import PowerSequenceControl
 
 router = APIRouter(prefix="/api/control/power-sequence", tags=["control"])

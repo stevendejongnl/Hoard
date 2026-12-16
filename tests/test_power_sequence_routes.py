@@ -2,9 +2,9 @@ import pytest
 
 from app.main import app
 from app.mcp.catalog import build_tool_definitions
-from app.power_sequence import PowerSequence
+from app.power.application.power_sequence import PowerSequence
 from app.routes.dependencies import provide_power_sequence
-from tests.power_fakes import FakeHouse, create_sequence
+from tests.power.power_fakes import FakeHouse, create_sequence
 from tests.route_fakes import override_provider
 
 

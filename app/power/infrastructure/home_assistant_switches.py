@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from app.switches import SwitchDefinition
+from app.power.domain.switches import SwitchDefinition
 
 HA_TIMEOUT_SECONDS = 10
 

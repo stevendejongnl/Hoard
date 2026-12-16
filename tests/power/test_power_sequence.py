@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from app.power_sequence import PrintRunningError, SequenceBusyError, find_chain
-from tests.power_fakes import FakeHouse, create_sequence, definitions
+from app.power.domain.power_sequence import PrintRunningError, SequenceBusyError, find_chain
+from tests.power.power_fakes import FakeHouse, create_sequence, definitions
 
 
 async def yield_until(condition, turns: int = 200) -> None:

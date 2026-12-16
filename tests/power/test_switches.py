@@ -2,14 +2,14 @@ import json
 
 import httpx
 
-from app.routes.dependencies import provide_http_client_factory
-from app.switches import (
+from app.power.domain.switches import (
     SwitchDefinition,
     create_switch_key,
     find_dependents,
     parse_switch_definitions,
     read_switch_definitions,
 )
+from app.routes.dependencies import provide_http_client_factory
 from tests.route_fakes import (
     FakeHomeAssistant,
     install_fakes,

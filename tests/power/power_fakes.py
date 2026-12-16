@@ -1,8 +1,8 @@
 import asyncio
 from typing import Any
 
-from app.power_sequence import PowerSequence
-from app.switches import SwitchDefinition, read_switch_definitions
+from app.power.application.power_sequence import PowerSequence
+from app.power.domain.switches import SwitchDefinition, read_switch_definitions
 
 SETTING = """[
  {"label": "Strip", "entity": "switch.strip"},

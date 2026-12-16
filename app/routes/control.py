@@ -8,10 +8,11 @@ from fastapi import APIRouter, HTTPException, Response
 from app.config import Settings
 from app.home_assistant import get_printer_switch_state
 from app.moonraker import MoonrakerClient
+from app.power.application.configured_switches import configured_switches, find_printer_switch, find_switch
+from app.power.domain.switches import SwitchDefinition, find_dependents
 from app.routes.dependencies import AppSettings, HomeAssistant, HttpClientFactory, Moonraker, PrinterPowerControl
 from app.routes.printer_failure import explain_failure
 from app.routes.printer_gateway import command_printer
-from app.switches import SwitchDefinition, configured_switches, find_dependents, find_printer_switch, find_switch
 
 router = APIRouter(prefix="/api/control", tags=["control"])
 

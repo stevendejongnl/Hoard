@@ -3,8 +3,8 @@ import json
 import httpx
 from httpx import AsyncClient
 
+from app.power.domain.switches import PRINTER_POWER_DESCRIPTION, SwitchDefinition, read_switch_definitions
 from app.routes.dependencies import provide_http_client_factory
-from app.switches import PRINTER_POWER_DESCRIPTION, SwitchDefinition, read_switch_definitions
 from tests.route_fakes import (
     FakeHomeAssistant,
     install_fakes,

@@ -2,8 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from app.auto_power_off import AutoPowerOffSettings, InvalidAutoPowerOffSettingsError, build_auto_power_off_settings
 from app.db import Database
+from app.power.domain.auto_power_off import (
+    AutoPowerOffSettings,
+    InvalidAutoPowerOffSettingsError,
+    build_auto_power_off_settings,
+)
 from tests.database_registry import create_initialised_database
 
 

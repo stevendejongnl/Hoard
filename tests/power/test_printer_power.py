@@ -2,7 +2,8 @@ from typing import Any
 
 import pytest
 
-from app.printer_power import PrinterPower, watch_printer_power, without_expected_faults
+from app.power.application.printer_power import PrinterPower, watch_printer_power
+from app.power.domain.printer_power import without_expected_faults
 
 
 class FakeKlipper:

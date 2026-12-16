@@ -14,7 +14,6 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, Request
 
-from app.auto_power_off import AutoPowerOff
 from app.config import Settings
 from app.control_access import ControlAccess
 from app.frame_rate import FrameRates
@@ -22,8 +21,9 @@ from app.gcode_meta import extract_gcode_meta
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
-from app.power_sequence import PowerSequence
-from app.printer_power import PrinterPower
+from app.power.application.auto_power_off import AutoPowerOff
+from app.power.application.power_sequence import PowerSequence
+from app.power.application.printer_power import PrinterPower
 from app.push_client import PushNotifier
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import SSEHub

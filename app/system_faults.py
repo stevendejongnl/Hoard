@@ -6,7 +6,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from app.printer_power import without_expected_faults
+from app.power.domain.printer_power import without_expected_faults
 from app.system_readings import read_host
 
 log = logging.getLogger(__name__)

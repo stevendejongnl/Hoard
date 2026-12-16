@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.auto_power_off import (
+from app.power.domain.auto_power_off import (
     MAX_IDLE_MINUTES,
     AutoPowerOffSettings,
     InvalidAutoPowerOffSettingsError,

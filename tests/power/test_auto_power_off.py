@@ -1,11 +1,7 @@
 import pytest
 
-from app.auto_power_off import (
-    AutoPowerOff,
-    AutoPowerOffSettings,
-    PrinterActivity,
-    is_busy,
-)
+from app.power.application.auto_power_off import AutoPowerOff
+from app.power.domain.auto_power_off import AutoPowerOffSettings, PrinterActivity, is_busy
 
 IDLE = PrinterActivity(print_state="standby", heater_temperatures=[22.0, 24.5], switch_on=True)
 
