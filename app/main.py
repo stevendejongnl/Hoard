@@ -25,7 +25,7 @@ from app.mcp.endpoint import create_mcp_router
 from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, parse_registered_clients
 from app.power.composition import auto_power_off_router, power_sequence_router, switch_router
-from app.power.contracts import watch_auto_power_off, watch_printer_power
+from app.power.contracts import poll_power, read_switch_state_from_hub, watch_auto_power_off, watch_printer_power
 from app.routes import (
     chunks,
     control,
@@ -71,13 +71,6 @@ async def _price_recorder_loop(home_assistant: Any) -> None:
             log.warning("price recorder error: %s", exc)
 
 
-def _create_switch_state_reader(event_hub: Any) -> Callable[[], Awaitable[str]]:
-    async def read_printer_switch_state() -> str:
-        return event_hub.last_value("power").get("switch", "unknown")
-
-    return read_printer_switch_state
-
-
 def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     """Start the long-running tasks and return the ones that must be cancelled on shutdown."""
     database = app.state.database
@@ -94,10 +87,10 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
     )
     cancellable_tasks = [
         asyncio.create_task(moonraker.connect_ws()),
-        asyncio.create_task(server_sent_events._poll_ha(home_assistant=app.state.home_assistant, event_hub=event_hub)),
+        asyncio.create_task(poll_power(home_assistant=app.state.home_assistant, event_hub=event_hub)),
         asyncio.create_task(server_sent_events._poll_pi_stats(moonraker_client=moonraker, event_hub=event_hub)),
         asyncio.create_task(server_sent_events._poll_printer_state(moonraker_client=moonraker)),
-        asyncio.create_task(watch_printer_power(_create_switch_state_reader(event_hub), printer_power)),
+        asyncio.create_task(watch_printer_power(read_switch_state_from_hub(event_hub), printer_power)),
         asyncio.create_task(watch_auto_power_off(app.state.auto_power_off)),
         asyncio.create_task(
             system_faults.watch_system_faults(

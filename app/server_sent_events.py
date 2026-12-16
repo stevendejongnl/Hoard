@@ -92,32 +92,6 @@ async def _hand_status_to_handlers(moonraker_client: Any, status: dict[str, Any]
             log.warning("Printer state handler error: %s", exc)
 
 
-async def _poll_ha(
-    interval: int = 30,
-    *,
-    home_assistant: Any,
-    event_hub: Any,
-    read_switch_state: Callable[[], Awaitable[str]] | None = None,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-) -> None:
-    while True:
-        try:
-            watts = await home_assistant.get_current_power()
-            price = await home_assistant.get_current_price()
-            switch = await _switch_state_or_unknown(read_switch_state or home_assistant.get_printer_switch_state)
-            await event_hub.broadcast("power", {"watts": watts, "eur_per_kwh": price, "switch": switch})
-        except Exception as exc:
-            log.warning("HA poll error: %s", exc)
-        await sleep(interval)
-
-
-async def _switch_state_or_unknown(read_switch_state: Callable[[], Awaitable[str]]) -> str:
-    try:
-        return await read_switch_state()
-    except Exception:
-        return "unknown"
-
-
 async def _disk_usage_percent(moonraker_client: Any) -> float:
     try:
         directory = await moonraker_client.get("/server/files/directory?path=gcodes")
