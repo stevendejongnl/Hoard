@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeSpoolChoice, findMaterialMismatch } from './spool-choice'
+import { describeSpoolChoice, describeSpoolName, describeSpoolRemaining, findMaterialMismatch } from './spool-choice'
 import type { Spool } from './types'
 
 function buildSpool(overrides: Partial<Spool> = {}): Spool {
@@ -44,5 +44,21 @@ describe('findMaterialMismatch', () => {
   it('stays silent when the spool or the material is unknown', () => {
     expect(findMaterialMismatch('PLA', undefined)).toBe('')
     expect(findMaterialMismatch('', buildSpool())).toBe('')
+  })
+})
+
+describe('describeSpoolName', () => {
+  it('names the brand, the material and the color', () => {
+    expect(describeSpoolName(buildSpool())).toBe('Prusament PLA Red')
+  })
+})
+
+describe('describeSpoolRemaining', () => {
+  it('gives the rounded grams left', () => {
+    expect(describeSpoolRemaining(buildSpool({ current_weight_g: 640.4 }))).toBe('640 g left')
+  })
+
+  it('is empty when the weight is unknown', () => {
+    expect(describeSpoolRemaining(buildSpool({ current_weight_g: Number.NaN }))).toBe('')
   })
 })

@@ -5,8 +5,24 @@ import type { PrintReadyModal } from './print-ready-modal'
 
 type Payload = { type: string; data: unknown }
 
-const activeSpool = { id: 1, brand: 'Sunlu', material: 'PLA Plus', color: 'White', active: 1 } as Spool
-const otherSpool = { id: 2, brand: 'eSUN', material: 'PETG-CF', color: 'Antique Brass', active: 0 } as Spool
+const activeSpool = {
+  id: 1,
+  brand: 'Sunlu',
+  material: 'PLA Plus',
+  color: 'White',
+  color_hex: '#F8FAFC',
+  current_weight_g: 840,
+  active: 1,
+} as Spool
+const otherSpool = {
+  id: 2,
+  brand: 'eSUN',
+  material: 'PETG-CF',
+  color: 'Antique Brass',
+  color_hex: '#B08D57',
+  current_weight_g: 120.4,
+  active: 0,
+} as Spool
 
 interface Calls {
   started: string[]
@@ -86,6 +102,26 @@ describe('confirming a print', () => {
     expect(readText(modal, '.ready-file')).toBe('blade.gcode')
     expect(readText(modal, '[data-check="spool"]')).toContain('Sunlu PLA Plus')
     expect(readText(modal, '[data-check="bed"]')).toContain('Bed is clear')
+  })
+
+  it('shows the spool select as a label, a color dot, the name, the grams left and a hint', async () => {
+    const { modal } = await createModal()
+    void modal.tryPrint('blade.gcode')
+    await settle(modal)
+    expect(readText(modal, '.ready-spool .ready-label')).toBe('Spool')
+    expect(modal.querySelector<HTMLElement>('.ready-spool .spool-dot')?.style.background).toBe('rgb(248, 250, 252)')
+    expect(readText(modal, '.ready-spool-name')).toBe('Sunlu PLA Plus White')
+    expect(readText(modal, '.ready-spool-remaining')).toBe('840 g left')
+    expect(readText(modal, '.ready-spool-hint')).toBe('The loaded spool is chosen first; the print is booked on it.')
+    expect(modal.querySelector('.ready-spool select')).not.toBeNull()
+  })
+
+  it('keeps the native select labelled for keyboard and screen reader users', async () => {
+    const { modal } = await createModal()
+    void modal.tryPrint('blade.gcode')
+    await settle(modal)
+    expect(modal.querySelector('.ready-spool select')?.getAttribute('aria-label')).toBe('Spool')
+    expect(modal.querySelector('.ready-spool-field')?.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('prints nothing when cancelled', async () => {
@@ -187,6 +223,20 @@ describe('choosing the spool', () => {
     expect(readText(modal, '.ready-warning')).toBe('This file is sliced for PETG, the spool is PLA Plus.')
     await choose(modal, '2')
     expect(modal.querySelector('.ready-warning')).toBeNull()
+  })
+
+  it('shows the chosen spool in the drawn field', async () => {
+    const { modal } = await open()
+    await choose(modal, '2')
+    expect(readText(modal, '.ready-spool-name')).toBe('eSUN PETG-CF Antique Brass')
+    expect(readText(modal, '.ready-spool-remaining')).toBe('120 g left')
+    expect(modal.querySelector<HTMLElement>('.ready-spool .spool-dot')?.style.background).toBe('rgb(176, 141, 87)')
+  })
+
+  it('shows no tag when no spool is loaded', async () => {
+    const { modal } = await open({ loadSpools: async () => [otherSpool] })
+    expect(readText(modal, '.ready-spool-name')).toBe('No spool loaded')
+    expect(modal.querySelector('.ready-spool-remaining')).toBeNull()
   })
 
   it('does not warn for the same material under another name', async () => {
