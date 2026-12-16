@@ -2,9 +2,7 @@ import hashlib
 import json as _json
 import logging
 import os
-import re
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +15,21 @@ from app.enrichment import fetch_og
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort
+from app.projects.domain.changes import NoProjectChangesError, collect_project_changes
+from app.projects.domain.errors import CoverImageTypeError, GcodeStaysOnPrinterError, NotAGcodeFileError
+from app.projects.domain.files import (
+    cover_file_name,
+    cover_pattern,
+    cover_url,
+    file_type_of,
+    is_stored_on_disk,
+    require_cover_image,
+    require_gcode_by_name,
+    require_importable,
+    stored_upload_name,
+)
+from app.projects.domain.link_metadata import cover_of_enriched_link
+from app.projects.domain.print_stats import PrintStats, first_cost_of_file
 from app.routes.dependencies import (
     Cache,
     Database,
@@ -54,8 +67,10 @@ class FileAdd(BaseModel):
     @field_validator("type")
     @classmethod
     def require_gcode(cls, value: str) -> str:
-        if value != "gcode":
-            raise ValueError("Only a gcode file can be added by name; upload other files")
+        try:
+            require_gcode_by_name(value)
+        except NotAGcodeFileError as exc:
+            raise ValueError("Only a gcode file can be added by name; upload other files") from exc
         return value
 
 
@@ -67,9 +82,6 @@ class LinkAdd(BaseModel):
 class PrintLink(BaseModel):
     job_id: str
     project_file_id: int | None = None
-
-
-COVER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 
 
 class CoverSet(BaseModel):
@@ -90,13 +102,6 @@ class FileImport(BaseModel):
     label: str | None = None
 
 
-@dataclass
-class PrintStats:
-    duration_s: float | None = None
-    filament_g: float | None = None
-    cost_total: float | None = None
-
-
 async def _invalidate_project(cache: CachePort, project_id: int, *extra_keys: str) -> None:
     await cache.invalidate("projects:list", f"project:{project_id}", *extra_keys)
 
@@ -110,7 +115,7 @@ async def _require_project(database: DatabasePort, project_id: int) -> dict[str,
 
 def _remove_stored_file(project_file: dict[str, Any]) -> None:
     """Delete the file of a project file from the disk; the gcode of a project lives on the printer."""
-    if project_file["type"] == "gcode":
+    if not is_stored_on_disk(project_file["type"]):
         return
     try:
         os.remove(project_file["filename"])
@@ -138,19 +143,12 @@ async def get_project(project_id: int, database: Database, cache: Cache) -> dict
     return await cache.get_or_set(f"project:{project_id}", fetch_project, ttl=300)
 
 
-def _changed_project_fields(body: ProjectUpdate) -> dict[str, Any]:
-    """The fields to store: a null is ignored, except for the notes, where an empty value clears them."""
-    data = {key: value for key, value in body.model_dump().items() if value is not None}
-    if "notes" in body.model_fields_set:
-        data["notes"] = body.notes or None
-    return data
-
-
 @router.patch("/{project_id}")
 async def update_project(project_id: int, body: ProjectUpdate, database: Database, cache: Cache) -> dict[str, Any]:
-    data = _changed_project_fields(body)
-    if not data:
-        raise HTTPException(422, "No fields to update")
+    try:
+        data = collect_project_changes(body.name, body.notes, "notes" in body.model_fields_set)
+    except NoProjectChangesError as exc:
+        raise HTTPException(422, "No fields to update") from exc
     result = await database.update_project(project_id, data)
     if not result:
         raise HTTPException(404, "Project not found")
@@ -178,8 +176,7 @@ async def add_file(project_id: int, body: FileAdd, database: Database, cache: Ca
 
 def _store_upload(uploads_dir: Path, contents: bytes, original_name: str | None) -> str:
     uploads_dir.mkdir(parents=True, exist_ok=True)
-    base_name = re.split(r"[\\/]", original_name or "")[-1] or "file"
-    stored_path = str(uploads_dir / f"{uuid.uuid4().hex[:8]}_{base_name}")
+    stored_path = str(uploads_dir / stored_upload_name(uuid.uuid4().hex[:8], original_name))
     with open(stored_path, "wb") as stored_file:
         stored_file.write(contents)
     return stored_path
@@ -197,8 +194,9 @@ async def upload_file(
     await _require_project(database, project_id)
     stored_path = _store_upload(uploads_dir, await file.read(), file.filename)
     # Use the file extension as the type (e.g. stl, 3mf, scad, step)
-    extension = Path(file.filename or "").suffix.lstrip(".").lower() or "file"
-    result = await database.add_project_file(project_id, extension, stored_path, label or file.filename)
+    result = await database.add_project_file(
+        project_id, file_type_of(file.filename or ""), stored_path, label or file.filename
+    )
     await _invalidate_project(cache, project_id)
     return result
 
@@ -221,9 +219,11 @@ async def import_printer_file(
 ) -> dict[str, Any]:
     """Copy a file from the printer's gcodes folder (a source 3MF, an image) into the project, so it can be downloaded."""
     await _require_project(database, project_id)
-    extension = Path(body.filename).suffix.lstrip(".").lower() or "file"
-    if extension == "gcode":
-        raise HTTPException(400, "A gcode file stays on the printer: add it to the project with add_file")
+    extension = file_type_of(body.filename)
+    try:
+        require_importable(extension)
+    except GcodeStaysOnPrinterError as exc:
+        raise HTTPException(400, "A gcode file stays on the printer: add it to the project with add_file") from exc
     stored_path = _store_upload(
         uploads_dir, await _fetch_printer_file(moonraker, body.filename), Path(body.filename).name
     )
@@ -233,7 +233,7 @@ async def import_printer_file(
 
 
 def _cover_paths(uploads_dir: Path, project_id: int) -> list[Path]:
-    return sorted(uploads_dir.glob(f"cover_{project_id}_*"))
+    return sorted(uploads_dir.glob(cover_pattern(project_id)))
 
 
 def _remove_covers(uploads_dir: Path, project_id: int, keep: Path | None = None) -> None:
@@ -244,16 +244,17 @@ def _remove_covers(uploads_dir: Path, project_id: int, keep: Path | None = None)
 
 async def _store_cover(uploads_dir: Path, project_id: int, filename: str, moonraker: MoonrakerClient) -> str:
     """Keep a copy of the printer image as the cover of the project and return the address it is served at."""
-    extension = Path(filename).suffix.lower()
-    if extension not in COVER_EXTENSIONS:
-        raise HTTPException(400, "A cover must be a png, jpg, jpeg, webp or gif image")
+    try:
+        require_cover_image(filename)
+    except CoverImageTypeError as exc:
+        raise HTTPException(400, "A cover must be a png, jpg, jpeg, webp or gif image") from exc
     contents = await _fetch_printer_file(moonraker, filename)
     version = hashlib.sha1(contents).hexdigest()[:8]
-    stored = uploads_dir / f"cover_{project_id}_{version}{extension}"
+    stored = uploads_dir / cover_file_name(project_id, version, Path(filename).suffix)
     stored.parent.mkdir(parents=True, exist_ok=True)
     stored.write_bytes(contents)
     _remove_covers(uploads_dir, project_id, keep=stored)
-    return f"/api/projects/{project_id}/cover?v={version}"
+    return cover_url(project_id, version)
 
 
 @router.put("/{project_id}/cover")
@@ -325,8 +326,11 @@ async def _enrich_link(
             return
         await database.set_link_meta(link_id, _json.dumps(open_graph))
         project = await database.get_project(project_id)
-        if project and not project.get("cover_url") and open_graph.get("image_url"):
-            await database.set_project_cover(project_id, open_graph["image_url"], link_id)
+        if not project:
+            return
+        cover = cover_of_enriched_link(project.get("cover_url"), open_graph)
+        if cover:
+            await database.set_project_cover(project_id, cover, link_id)
     finally:
         await _invalidate_project(cache, project_id)
 
@@ -361,10 +365,7 @@ async def _find_cost(influx: InfluxClient, filename: str, end_time: float | None
             return point["cost_total"]
     if not filename:
         return None
-    for point in await influx.query_history(limit=500):
-        if point.get("filename") == filename:
-            return point.get("cost_total")
-    return None
+    return first_cost_of_file(await influx.query_history(limit=500), filename)
 
 
 async def _read_print_stats(moonraker: MoonrakerClient, influx: InfluxClient, job_id: str) -> PrintStats:
@@ -442,7 +443,7 @@ async def unlink_print(project_id: int, job_id: str, database: Database, cache: 
 @router.get("/{project_id}/files/{file_id}/download")
 async def download_file(project_id: int, file_id: int, database: Database) -> Any:
     project_file = await database.get_project_file(file_id)
-    if not project_file or project_file["project_id"] != project_id or project_file["type"] == "gcode":
+    if not project_file or project_file["project_id"] != project_id or not is_stored_on_disk(project_file["type"]):
         raise HTTPException(404, "File not found")
     if not os.path.exists(project_file["filename"]):
         raise HTTPException(404, "File missing from disk")
