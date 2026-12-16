@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 from stl.mesh import Mesh
 
-from app.thumbnail import render_stl_thumbnail, render_stl_thumbnails
+from app.printing.infrastructure.stl_thumbnail_renderer import render_stl_thumbnail, render_stl_thumbnails
 
 
 def build_pyramid_stl() -> bytes:

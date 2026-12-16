@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.chunk_reaper import ABANDONED_AFTER_SECONDS, remove_abandoned_uploads, run_chunk_reaper
+from app.printing.infrastructure.chunk_reaper import ABANDONED_AFTER_SECONDS, remove_abandoned_uploads, run_chunk_reaper
 
 NOW = 2_000_000_000.0
 

@@ -5,7 +5,7 @@ import time
 import numpy as np
 from stl import mesh
 
-from app.thumbnail import render_stl_thumbnails, render_stl_thumbnails_in_worker
+from app.printing.infrastructure.stl_thumbnail_renderer import render_stl_thumbnails, render_stl_thumbnails_in_worker
 
 BIG_MODEL_TRIANGLES = 40_000
 LONGEST_ALLOWED_PAUSE_SECONDS = 0.2

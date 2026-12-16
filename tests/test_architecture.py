@@ -8,6 +8,7 @@ import ast
 from pathlib import Path
 
 from app.health import contracts as health_contracts
+from app.printing import contracts as printing_contracts
 
 APP_DIRECTORY = Path(__file__).resolve().parent.parent / "app"
 
@@ -15,7 +16,6 @@ APP_DIRECTORY = Path(__file__).resolve().parent.parent / "app"
 PURE_MODULES = (
     "file_names",
     "frame_rate",
-    "gcode_meta",
     "print_progress",
     "threshold_tuning",
 )
@@ -643,6 +643,94 @@ def test_the_health_routes_live_in_the_interface_of_the_context():
         "dependencies.py",
         "system_routes.py",
     }
+
+
+# The printing context: its domain is pure, and the rest of the app reaches it only through its contracts.
+PRINTING_DIRECTORY = APP_DIRECTORY / "printing"
+
+
+def test_the_printing_domain_has_modules():
+    assert modules_in(PRINTING_DIRECTORY / "domain")
+
+
+def test_the_printing_domain_imports_no_framework_client_driver_or_route():
+    found = [
+        path.name
+        for path in modules_in(PRINTING_DIRECTORY / "domain")
+        if imports_any(parse_module(path), FORBIDDEN_FOR_A_DOMAIN)
+    ]
+    assert found == []
+
+
+def test_the_printing_domain_imports_only_itself_and_the_contracts_of_other_contexts():
+    allowed = ("app.printing.domain", "app.spools.contracts")
+    found = {
+        name
+        for path in modules_in(PRINTING_DIRECTORY / "domain")
+        for name in imported_names(parse_module(path))
+        if is_inside(name, "app") and not any(is_inside(name, ok) for ok in allowed)
+    }
+    assert found == set()
+
+
+def test_the_printing_application_has_modules():
+    assert modules_in(PRINTING_DIRECTORY / "application")
+
+
+def test_the_printing_application_imports_no_framework_client_driver_or_adapter():
+    forbidden = (*FORBIDDEN_FOR_A_DOMAIN, "app.printing.infrastructure", "app.printing.interface")
+    found = [
+        path.name
+        for path in modules_in(PRINTING_DIRECTORY / "application")
+        if imports_any(parse_module(path), forbidden)
+    ]
+    assert found == []
+
+
+def test_only_the_contracts_and_the_composition_of_printing_are_imported_from_outside_the_context():
+    allowed = ("app.printing.contracts", "app.printing.composition")
+    found = {
+        str(path.relative_to(APP_DIRECTORY))
+        for path in app_module_paths()
+        if PRINTING_DIRECTORY not in path.parents
+        and any(
+            is_inside(name, "app.printing") and not any(is_inside(name, ok) for ok in allowed)
+            for name in imported_names(parse_module(path))
+        )
+    }
+    assert found == set()
+
+
+def test_the_printing_interface_and_infrastructure_do_not_import_each_other():
+    interface = [
+        path.name
+        for path in modules_in(PRINTING_DIRECTORY / "interface")
+        if imports_any(parse_module(path), ("app.printing.infrastructure", "aiosqlite", "sqlite3"))
+    ]
+    infrastructure = [
+        path.name
+        for path in modules_in(PRINTING_DIRECTORY / "infrastructure")
+        if imports_any(parse_module(path), ("app.printing.interface", "fastapi"))
+    ]
+    assert (interface, infrastructure) == ([], [])
+
+
+def test_the_file_library_no_longer_lives_at_the_top_of_the_app_or_in_the_routes():
+    old = ("gcode_meta", "gcode_thumbnail", "gcode_upload", "thumbnail", "upload_limits", "chunk_reaper")
+    assert [name for name in old if (APP_DIRECTORY / f"{name}.py").exists()] == []
+    names = {path.name for path in route_files()}
+    assert names & {"files.py", "chunks.py", "thumbnail_cache.py"} == set()
+    assert {path.name for path in modules_in(PRINTING_DIRECTORY / "interface")} >= {
+        "chunk_routes.py",
+        "dependencies.py",
+        "file_routes.py",
+    }
+
+
+def test_the_printing_contracts_publish_only_names_that_code_outside_the_context_imports():
+    outside = [path for path in app_module_paths() if PRINTING_DIRECTORY not in path.parents]
+    imported = names_imported_from("app.printing.contracts", outside + modules_in(TESTS_DIRECTORY))
+    assert set(printing_contracts.__all__) - imported == set()
 
 
 TESTS_DIRECTORY = APP_DIRECTORY.parent / "tests"

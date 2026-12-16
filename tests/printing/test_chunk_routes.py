@@ -3,8 +3,8 @@ import asyncio
 import pytest
 from httpx import AsyncClient
 
-from app.routes.dependencies import provide_chunk_directory, provide_upload_limits
-from app.upload_limits import UploadLimits
+from app.printing.domain.upload_limits import UploadLimits
+from app.printing.interface.dependencies import provide_chunk_directory, provide_upload_limits
 from tests.route_fakes import FakeMoonraker, install_fakes, override_provider
 
 UPLOAD_ID = "upload-0001"

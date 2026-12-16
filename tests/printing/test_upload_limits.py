@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.upload_limits import UploadLimits
+from app.printing.domain.upload_limits import UploadLimits
 from tests.settings_fakes import isolated_settings
 
 MEGABYTE = 1024 * 1024

@@ -2,8 +2,10 @@ import httpx
 import pytest
 from httpx import AsyncClient
 
-from app.routes.dependencies import provide_printer_client_factory, provide_thumbnail_cache
-from app.routes.thumbnail_cache import CachedThumbnail, ThumbnailCache
+from app.printing.domain.thumbnail import CachedThumbnail
+from app.printing.infrastructure.thumbnail_cache import ThumbnailCache
+from app.printing.interface.dependencies import provide_thumbnail_cache
+from app.routes.dependencies import provide_printer_client_factory
 from tests.route_fakes import FakeMoonraker, install_fakes, override_provider, printer_files_client_factory
 
 PNG = b"\x89PNG\r\n\x1a\nfake-png"

@@ -3,7 +3,8 @@ import io
 
 from PIL import Image
 
-from app.gcode_thumbnail import extract_thumbnail_png, inject_thumbnails, render_toolpath_thumbnail
+from app.printing.domain.gcode_thumbnail_parser import extract_thumbnail_png, inject_thumbnails
+from app.printing.infrastructure.toolpath_renderer import render_toolpath_thumbnail
 
 
 def build_gcode(layer_count: int, moves_per_layer: int) -> bytes:
