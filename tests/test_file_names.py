@@ -3,7 +3,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.file_names import EmptyFileNameError, convert_file_name
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from tests.route_fakes import install_fakes
 from tests.settings_fakes import isolated_settings
 

@@ -3,7 +3,7 @@ from typing import get_type_hints
 from app import home_assistant
 from app.cache import RedisCache
 from app.db import Database
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort, PrinterClientPort
 from app.routes import dependencies
 

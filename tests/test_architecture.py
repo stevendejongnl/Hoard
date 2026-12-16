@@ -174,15 +174,20 @@ def imports_a_name(tree: ast.AST, dotted_names: tuple[str, ...]) -> bool:
 
 def test_the_rules_see_an_imported_instance_in_source_text():
     tree = ast.parse(
-        "from app.moonraker import moonraker as default_moonraker\nfrom app.moonraker import MoonrakerClient\n"
+        "from app.platform.moonraker.client import moonraker as default_moonraker\nfrom app.platform.moonraker.client import MoonrakerClient\n"
     )
-    assert imports_a_name(tree, ("app.moonraker.moonraker",))
-    assert not imports_a_name(ast.parse("from app.moonraker import MoonrakerClient\n"), ("app.moonraker.moonraker",))
+    assert imports_a_name(tree, ("app.platform.moonraker.client.moonraker",))
+    assert not imports_a_name(
+        ast.parse("from app.platform.moonraker.client import MoonrakerClient\n"),
+        ("app.platform.moonraker.client.moonraker",),
+    )
 
 
 def test_no_module_outside_the_root_creates_or_imports_a_moonraker_instance():
     created = modules_outside_the_root_that(lambda tree: module_level_instances(tree, ("MoonrakerClient",)))
-    imported = modules_outside_the_root_that(lambda tree: imports_a_name(tree, ("app.moonraker.moonraker",)))
+    imported = modules_outside_the_root_that(
+        lambda tree: imports_a_name(tree, ("app.platform.moonraker.client.moonraker",))
+    )
     assert created == set()
     assert imported == set()
 
@@ -254,9 +259,39 @@ def test_the_config_module_has_no_module_level_settings_instance():
     assert module_level_instances(tree, ("Settings",)) == []
 
 
+# The platform code talks to the outside world for any context: it knows no context and nothing of the app above it.
+PLATFORM_DIRECTORY = APP_DIRECTORY / "platform"
+ALLOWED_APP_IMPORTS_OF_THE_PLATFORM = ("app.platform", "app.file_names")
+
+
+def test_the_moonraker_client_and_its_circuit_breaker_live_in_the_platform():
+    assert {path.name for path in modules_in(PLATFORM_DIRECTORY / "moonraker")} >= {"circuit_breaker.py", "client.py"}
+    old = ("moonraker.py", "moonraker_connection.py")
+    assert [name for name in old if (APP_DIRECTORY / name).exists()] == []
+
+
+def test_the_platform_imports_no_context_and_nothing_else_of_the_app():
+    found = {
+        name
+        for path in modules_in(PLATFORM_DIRECTORY)
+        for name in imported_names(parse_module(path))
+        if is_inside(name, "app") and not any(is_inside(name, ok) for ok in ALLOWED_APP_IMPORTS_OF_THE_PLATFORM)
+    }
+    assert found == set()
+
+
 # The spools context: its domain is pure, and the rest of the app reaches it only through its contracts.
 SPOOLS_DIRECTORY = APP_DIRECTORY / "spools"
-FORBIDDEN_FOR_A_DOMAIN = ("fastapi", "starlette", "pydantic", "httpx", "aiosqlite", "sqlite3", "app.routes")
+FORBIDDEN_FOR_A_DOMAIN = (
+    "fastapi",
+    "starlette",
+    "pydantic",
+    "httpx",
+    "aiosqlite",
+    "sqlite3",
+    "app.routes",
+    "app.platform",
+)
 
 
 def modules_in(directory: Path) -> list[Path]:
@@ -507,7 +542,7 @@ def test_the_control_routes_live_in_the_interface_of_the_context():
 
 def test_the_klipper_routes_reach_the_printer_and_its_power_only_through_the_console():
     imported = imported_names(parse_module(CONTROL_DIRECTORY / "interface" / "klipper_routes.py"))
-    forbidden = ("app.routes", "app.power", "app.moonraker")
+    forbidden = ("app.routes", "app.power", "app.platform.moonraker")
     assert sorted(name for name in imported if any(is_inside(name, package) for package in forbidden)) == []
 
 

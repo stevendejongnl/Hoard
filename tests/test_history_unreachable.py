@@ -1,6 +1,6 @@
 from httpx import AsyncClient
 
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from tests.route_fakes import FakeInflux, install_fakes
 from tests.settings_fakes import isolated_settings
 

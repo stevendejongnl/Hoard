@@ -1,4 +1,4 @@
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from tests.settings_fakes import isolated_settings
 
 

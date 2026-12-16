@@ -8,7 +8,7 @@ from app.db import Database
 from app.frame_rate import FrameRates
 from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 from app.power.contracts import AutoPowerOff, PowerSequence, PrinterPower
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder

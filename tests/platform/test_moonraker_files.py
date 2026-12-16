@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 
 SETTINGS = SimpleNamespace(moonraker_url="http://printer", moonraker_ws="ws://printer/websocket")
 

@@ -4,7 +4,7 @@ from typing import Any
 
 from websockets.protocol import State
 
-from app.moonraker import MoonrakerClient
+from app.platform.moonraker.client import MoonrakerClient
 
 SETTINGS = SimpleNamespace(moonraker_url="http://printer", moonraker_ws="ws://printer/websocket")
 

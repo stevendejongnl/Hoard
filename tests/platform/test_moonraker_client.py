@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from app.moonraker import REQUEST_TIMEOUT, MoonrakerClient
+from app.platform.moonraker.client import REQUEST_TIMEOUT, MoonrakerClient
 
 SETTINGS = SimpleNamespace(moonraker_url="http://printer", moonraker_ws="ws://printer/websocket")
 

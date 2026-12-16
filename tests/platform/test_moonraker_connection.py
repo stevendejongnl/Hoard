@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from app.moonraker import MoonrakerClient
-from app.moonraker_connection import ConnectionBreaker, GuardedTransport, PrinterUnreachableError
+from app.platform.moonraker.circuit_breaker import ConnectionBreaker, GuardedTransport, PrinterUnreachableError
+from app.platform.moonraker.client import MoonrakerClient
 from tests.settings_fakes import isolated_settings
 
 OPEN_SECONDS = 5.0

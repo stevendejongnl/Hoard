@@ -5,7 +5,7 @@ import pytest
 
 from app.health.application.host_reader import read_host
 from app.health.infrastructure.moonraker_host_readings import MoonrakerHostReadings
-from app.moonraker_connection import PrinterUnreachableError
+from app.platform.moonraker.circuit_breaker import PrinterUnreachableError
 
 
 class FakeMoonraker:
