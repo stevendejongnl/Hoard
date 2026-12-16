@@ -159,3 +159,11 @@ async def test_a_photo_record_is_deleted_even_when_its_file_cannot_be_removed() 
     assert await album.list_photos("a") == []
     with pytest.raises(PhotoNotFoundError):
         await album.delete("a", photo["id"])
+
+
+def test_a_photo_that_cannot_be_removed_for_a_bad_job_id_is_logged_with_the_reason(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    album = create_album(FakePhotoFiles(), FakeSpoolCache())
+    album.remove_file("bad\\id", "x.jpg")
+    assert caplog.messages == ["prints: failed to delete photo file x.jpg: 422: Invalid job id"]
