@@ -1,11 +1,10 @@
 import asyncio
 from typing import Any
 
-import httpx
 import pytest
 
-from app.system_faults import check_system_faults, watch_system_faults
-from tests.health.health_fakes import HEALTHY
+from app.health.application.fault_watcher import check_system_faults, watch_system_faults
+from tests.health.health_fakes import HEALTHY, SilentHost
 
 
 class RecordingDatabase:
@@ -30,11 +29,6 @@ class RecordingHub:
 
     async def broadcast(self, kind: str, data: Any) -> None:
         self.announced.append((kind, data))
-
-
-class UnreachableMoonraker:
-    async def get(self, path: str, **params: Any) -> Any:
-        raise httpx.ConnectError("printer is off")
 
 
 class StopAfter:
@@ -87,9 +81,9 @@ async def test_the_loop_checks_the_host_again_after_every_interval():
     with pytest.raises(asyncio.CancelledError):
         await watch_system_faults(
             interval=60,
-            moonraker_client=UnreachableMoonraker(),
-            database=database,
-            event_hub=hub,
+            host_readings=SilentHost(),
+            repository=database,
+            event_publisher=hub,
             sleep=sleep,
             is_expected_off=lambda: False,
         )
@@ -102,11 +96,28 @@ async def test_a_failing_check_is_logged_and_the_loop_goes_on_with_the_next_roun
     with pytest.raises(asyncio.CancelledError):
         await watch_system_faults(
             interval=60,
-            moonraker_client=UnreachableMoonraker(),
-            database=database,
-            event_hub=hub,
+            host_readings=SilentHost(),
+            repository=database,
+            event_publisher=hub,
             sleep=sleep,
             is_expected_off=lambda: False,
         )
     assert len(database.stored) == 1
     assert hub.announced == [("system_faults", {"active_count": 1})]
+
+
+async def test_the_loop_waits_thirty_seconds_and_stamps_the_faults_with_the_clock():
+    database, hub, sleep = RecordingDatabase(), RecordingHub(), StopAfter(rounds=1)
+    with pytest.raises(asyncio.CancelledError):
+        await watch_system_faults(
+            database, SilentHost(), lambda: False, event_publisher=hub, sleep=sleep, clock=lambda: 700.0
+        )
+    assert sleep.waits == [30]
+    assert database.stored[0][1] == 700
+
+
+async def test_a_failing_check_is_written_to_the_log(caplog):
+    database, sleep = RecordingDatabase(failures=1), StopAfter(rounds=1)
+    with pytest.raises(asyncio.CancelledError):
+        await watch_system_faults(database, SilentHost(), lambda: False, event_publisher=RecordingHub(), sleep=sleep)
+    assert "System fault check error: database locked" in caplog.text

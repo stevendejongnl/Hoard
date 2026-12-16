@@ -550,3 +550,45 @@ def test_only_the_contracts_and_the_composition_of_health_are_imported_from_outs
         )
     }
     assert found == set()
+
+
+def test_the_health_application_has_modules():
+    assert modules_in(HEALTH_DIRECTORY / "application")
+
+
+def test_the_health_application_imports_no_framework_client_driver_or_adapter():
+    forbidden = (*FORBIDDEN_FOR_A_DOMAIN, "app.health.infrastructure", "app.health.interface")
+    found = [
+        path.name for path in modules_in(HEALTH_DIRECTORY / "application") if imports_any(parse_module(path), forbidden)
+    ]
+    assert found == []
+
+
+def test_the_health_application_imports_only_its_context_and_the_contracts_of_other_contexts():
+    allowed = ("app.health.domain", "app.health.application", "app.power.contracts")
+    found = {
+        name
+        for path in modules_in(HEALTH_DIRECTORY / "application")
+        for name in imported_names(parse_module(path))
+        if is_inside(name, "app") and not any(is_inside(name, ok) for ok in allowed)
+    }
+    assert found == set()
+
+
+def test_the_health_interface_and_infrastructure_do_not_import_each_other():
+    interface = [
+        path.name
+        for path in modules_in(HEALTH_DIRECTORY / "interface")
+        if imports_any(parse_module(path), ("app.health.infrastructure", "aiosqlite", "sqlite3"))
+    ]
+    infrastructure = [
+        path.name
+        for path in modules_in(HEALTH_DIRECTORY / "infrastructure")
+        if imports_any(parse_module(path), ("app.health.interface", "fastapi"))
+    ]
+    assert (interface, infrastructure) == ([], [])
+
+
+def test_the_health_use_cases_no_longer_live_at_the_top_of_the_app():
+    old = ("system_readings.py", "system_faults.py", "system_snapshot.py")
+    assert [name for name in old if (APP_DIRECTORY / name).exists()] == []
