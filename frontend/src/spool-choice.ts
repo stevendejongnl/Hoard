@@ -1,9 +1,18 @@
 import { buildSpoolName } from './spool-list'
 import type { Spool } from './types'
 
+export function describeSpoolName(spool: Spool): string {
+  return [buildSpoolName(spool), spool.color].filter(Boolean).join(' ')
+}
+
+/** "840 g left", or nothing when the weight is unknown. */
+export function describeSpoolRemaining(spool: Spool): string {
+  return Number.isFinite(spool.current_weight_g) ? `${Math.round(spool.current_weight_g)} g left` : ''
+}
+
 export function describeSpoolChoice(spool: Spool): string {
-  const name = [buildSpoolName(spool), spool.color].filter(Boolean).join(' ')
-  return Number.isFinite(spool.current_weight_g) ? `${name} (${Math.round(spool.current_weight_g)} g left)` : name
+  const remaining = describeSpoolRemaining(spool)
+  return remaining ? `${describeSpoolName(spool)} (${remaining})` : describeSpoolName(spool)
 }
 
 /** The base of a material name: "PLA Plus", "PLA+" and "PLA;PLA" are PLA, "PETG-CF" is PETG, "eTPU-95A" is TPU. */

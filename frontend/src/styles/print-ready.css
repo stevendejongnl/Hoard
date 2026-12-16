@@ -60,9 +60,56 @@
   font-size: 13px;
 }
 
-.ready-spool select {
+/* The native select lies invisibly on top of the drawn field. */
+.ready-spool-select {
+  position: relative;
+  display: block;
+}
+
+.ready-spool-select select {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  min-height: 32px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ready-spool-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--well-color);
+  border: 1px solid var(--field-border-color);
+  border-radius: 2px;
+  color: var(--text-color);
+}
+
+.ready-spool-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ready-spool-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ready-spool-remaining {
+  font-size: 12px;
+  color: var(--muted-text-color);
+  white-space: nowrap;
+}
+
+.ready-spool-hint {
+  font-size: 11px;
 }
 
 .ready-warning,

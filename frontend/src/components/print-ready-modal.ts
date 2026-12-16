@@ -4,7 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { firmwareRestart, getFileMetadata, getSpools, powerOn, startPrint, updateSpool } from '../api'
 import { renderIcon } from '../icons'
 import { sseClient } from '../sse'
-import { describeSpoolChoice, findMaterialMismatch } from '../spool-choice'
+import { describeSpoolChoice, describeSpoolName, describeSpoolRemaining, findMaterialMismatch } from '../spool-choice'
 import type { GcodeFile, Power, Spool } from '../types'
 import '../styles/print-ready.css'
 
@@ -13,6 +13,9 @@ type Step = 'confirm' | 'needs-power' | 'waiting-power' | 'needs-firmware' | 'wa
 type Payload = { type: string; data: unknown }
 
 const RETRY_MILLISECONDS = 5000
+const SELECT_CHEVRON_SIZE = 12
+const ICON_STROKE_WIDTH = 2.4
+const SPOOL_HINT = 'The loaded spool is chosen first; the print is booked on it.'
 
 function repeatWithInterval(callback: () => void): StopFunction {
   const interval = setInterval(callback, RETRY_MILLISECONDS)
@@ -185,17 +188,48 @@ export class PrintReadyModal extends LitElement {
     </option>`
   }
 
+  private renderSpoolDot(spool: Spool | undefined): TemplateResult | typeof nothing {
+    if (!spool) return nothing
+    return html`<span class="spool-dot" style="background: ${spool.color_hex ?? 'transparent'}"></span>`
+  }
+
+  private renderSpoolRemaining(spool: Spool | undefined): TemplateResult | typeof nothing {
+    const remaining = spool ? describeSpoolRemaining(spool) : ''
+    return remaining ? html`<span class="ready-spool-remaining">${remaining}</span>` : nothing
+  }
+
+  /** The drawn field: the native select lies invisibly on top of it, so keyboard and screen readers use the select. */
+  private renderSpoolField(selected: Spool | undefined): TemplateResult {
+    const name = selected ? describeSpoolName(selected) : 'No spool loaded'
+    return html`<span class="ready-spool-field" aria-hidden="true">
+      <span class="ready-spool-choice"
+        >${this.renderSpoolDot(selected)}<span class="ready-spool-name">${name}</span></span
+      >
+      <span class="ready-spool-choice"
+        >${this.renderSpoolRemaining(selected)}${renderIcon(
+          'chevron-down',
+          SELECT_CHEVRON_SIZE,
+          ICON_STROKE_WIDTH,
+        )}</span
+      >
+    </span>`
+  }
+
   private renderSpool(): TemplateResult {
     const selected = this.spools.find((spool) => spool.id === this.selectedSpoolId)
     const warning = findMaterialMismatch(this.slicedMaterial, selected)
     return html`<label class="ready-spool" data-check="spool">
         <span class="muted ready-label">Spool</span>
-        <select @change=${this.chooseSpool}>
-          ${this.loadedSpoolId === null
-            ? html`<option value="" ?selected=${this.selectedSpoolId === null}>No spool loaded</option>`
-            : nothing}
-          ${this.spools.map((spool) => this.renderSpoolOption(spool))}
-        </select>
+        <span class="ready-spool-select">
+          ${this.renderSpoolField(selected)}
+          <select aria-label="Spool" @change=${this.chooseSpool}>
+            ${this.loadedSpoolId === null
+              ? html`<option value="" ?selected=${this.selectedSpoolId === null}>No spool loaded</option>`
+              : nothing}
+            ${this.spools.map((spool) => this.renderSpoolOption(spool))}
+          </select>
+        </span>
+        <span class="muted ready-spool-hint">${SPOOL_HINT}</span>
       </label>
       ${warning ? html`<div class="ready-warning" role="alert">${warning}</div>` : nothing}
       ${this.spoolError ? html`<div class="ready-spool-error" role="alert">${this.spoolError}</div>` : nothing}`
