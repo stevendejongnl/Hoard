@@ -118,6 +118,8 @@ Releases are automatic: commits to `main` follow [Conventional Commits](https://
 ```
 app/              FastAPI backend: routes, SQLite, the Moonraker, Home Assistant and InfluxDB clients;
                   services.py builds the database, cache, printer clients and other services once and injects them
+app/spools/       The spools context: domain, application, infrastructure and interface layers
+app/power/        The power context (switches, power sequence, auto power-off), with the same layers
 frontend/         Lit + Vite app. src/ is the code, parity/ the comparison with the design
 frontend/parity/  Renders the app with sample data and compares it with the design boards
 docs/screenshots/ The screenshots above
