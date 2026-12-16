@@ -4,7 +4,7 @@ from app.projects.application.link_enrichment import LinkEnrichment
 from app.projects.infrastructure.in_memory_projects import InMemoryProjectRepository
 from tests.projects.project_fakes import FakeLinkReader, FakeProjectCache
 
-META = {"title": "Benchy", "description": None, "image": "http://image/b.png", "meta": None}
+META = {"title": "Benchy", "description": None, "image_url": "http://image/b.png", "meta": None}
 
 
 async def project_with_link(repository: InMemoryProjectRepository):
@@ -23,14 +23,14 @@ async def test_what_is_read_from_a_link_is_stored_and_its_image_becomes_the_cove
     assert stored is not None
     assert stored["cover_url"] == "http://image/b.png"
     assert stored["cover_link_id"] == link["id"]
-    assert stored["links"][0]["title"] == "Benchy"
+    assert stored["links"][0]["meta"]["title"] == "Benchy"
     assert cache.invalidated == ["projects:list", f"project:{project['id']}"]
 
 
 async def test_a_link_that_gives_nothing_changes_nothing_but_still_clears_the_cache():
     repository, cache = InMemoryProjectRepository(), FakeProjectCache()
     project, link = await project_with_link(repository)
-    empty = {"title": None, "description": None, "image": None, "meta": None}
+    empty = {"title": None, "description": None, "image_url": None, "meta": None}
 
     await LinkEnrichment(repository, cache, FakeLinkReader(empty)).enrich_link(project["id"], link["id"], link["url"])
 

@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import httpx
 
-from app.enrichment import fetch_og
+from app.projects.infrastructure.link_reader import fetch_og
 
 REAL_CLIENT = httpx.AsyncClient
 

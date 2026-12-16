@@ -26,6 +26,8 @@ from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, parse_registered_clients
 from app.power.composition import auto_power_off_router, power_sequence_router, switch_router
 from app.power.contracts import poll_power, read_switch_state_from_hub, watch_auto_power_off, watch_printer_power
+from app.projects.composition import LinkEnrichment
+from app.projects.composition import router as project_router
 from app.routes import (
     chunks,
     control,
@@ -37,7 +39,6 @@ from app.routes import (
     predict,
     printer_commands,
     prints,
-    projects,
     push,
     search,
     system,
@@ -48,7 +49,6 @@ from app.routes import (
     control_access as control_access_routes,
 )
 from app.routes.dependencies import AppSettings, EventHub, provide_chunk_directory
-from app.routes.projects import enrich_existing_links
 from app.services import install_services
 from app.spools.composition import router as spool_router
 from app.validation_errors import refuse_empty_file_name, refuse_invalid_request
@@ -110,7 +110,12 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
             asyncio.create_task(_run_logged("startup reconcile", app.state.print_recorder.startup_reconcile())),
             asyncio.create_task(app.state.print_recorder.periodic_reconcile()),
             asyncio.create_task(
-                _run_logged("link enrichment", enrich_existing_links(app.state.project_repository, app.state.cache))
+                _run_logged(
+                    "link enrichment",
+                    LinkEnrichment(
+                        app.state.project_repository, app.state.cache, app.state.link_reader
+                    ).enrich_existing_links(),
+                )
             ),
             asyncio.create_task(_price_recorder_loop(app.state.home_assistant)),
             asyncio.create_task(run_chunk_reaper(provide_chunk_directory(), time.time)),
@@ -184,7 +189,7 @@ _ROUTERS = (
     predict.router,
     spool_router,
     search.router,
-    projects.router,
+    project_router,
     prints.router,
     push.router,
     temperatures.router,

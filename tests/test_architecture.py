@@ -375,3 +375,62 @@ def test_the_power_routes_live_in_the_interface_of_the_context():
         "power_sequence_routes.py",
         "switch_routes.py",
     }
+
+
+PROJECTS_DIRECTORY = APP_DIRECTORY / "projects"
+
+
+def test_the_projects_domain_has_modules():
+    assert modules_in(PROJECTS_DIRECTORY / "domain")
+
+
+def test_the_projects_domain_imports_no_framework_client_driver_or_route():
+    found = [
+        path.name
+        for path in modules_in(PROJECTS_DIRECTORY / "domain")
+        if imports_any(parse_module(path), FORBIDDEN_FOR_A_DOMAIN)
+    ]
+    assert found == []
+
+
+def test_the_projects_application_imports_no_framework_client_driver_or_infrastructure():
+    forbidden = (*FORBIDDEN_FOR_A_DOMAIN, "app.projects.infrastructure", "app.projects.interface")
+    found = [
+        path.name
+        for path in modules_in(PROJECTS_DIRECTORY / "application")
+        if imports_any(parse_module(path), forbidden)
+    ]
+    assert found == []
+
+
+def test_only_the_contracts_and_the_composition_of_projects_are_imported_from_outside_the_context():
+    allowed = ("app.projects.contracts", "app.projects.composition")
+    found = {
+        str(path.relative_to(APP_DIRECTORY))
+        for path in app_module_paths()
+        if PROJECTS_DIRECTORY not in path.parents
+        and any(
+            is_inside(name, "app.projects") and not any(is_inside(name, ok) for ok in allowed)
+            for name in imported_names(parse_module(path))
+        )
+    }
+    assert found == set()
+
+
+def test_the_projects_interface_and_infrastructure_do_not_import_each_other():
+    interface = [
+        path.name
+        for path in modules_in(PROJECTS_DIRECTORY / "interface")
+        if imports_any(parse_module(path), ("app.projects.infrastructure", "aiosqlite", "sqlite3"))
+    ]
+    infrastructure = [
+        path.name
+        for path in modules_in(PROJECTS_DIRECTORY / "infrastructure")
+        if imports_any(parse_module(path), ("app.projects.interface", "fastapi"))
+    ]
+    assert (interface, infrastructure) == ([], [])
+
+
+def test_the_project_routes_live_in_the_interface_of_the_context():
+    assert "projects.py" not in {path.name for path in route_files()}
+    assert {path.name for path in modules_in(PROJECTS_DIRECTORY / "interface")} >= {"routes.py", "schemas.py"}

@@ -1,5 +1,4 @@
 import hashlib
-import logging
 import os
 import uuid
 from pathlib import Path
@@ -7,16 +6,14 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, field_validator, model_validator
 
 from app.background_tasks import run_in_background
-from app.enrichment import fetch_og
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort
 from app.projects.contracts import ProjectRepository
 from app.projects.domain.changes import NoProjectChangesError, collect_project_changes
-from app.projects.domain.errors import CoverImageTypeError, GcodeStaysOnPrinterError, NotAGcodeFileError
+from app.projects.domain.errors import CoverImageTypeError, GcodeStaysOnPrinterError
 from app.projects.domain.files import (
     cover_file_name,
     cover_pattern,
@@ -24,12 +21,20 @@ from app.projects.domain.files import (
     file_type_of,
     is_stored_on_disk,
     require_cover_image,
-    require_gcode_by_name,
     require_importable,
     stored_upload_name,
 )
-from app.projects.domain.link_metadata import cover_of_enriched_link
 from app.projects.domain.print_stats import PrintStats, first_cost_of_file
+from app.projects.interface.dependencies import LinkEnrichmentService
+from app.projects.interface.schemas import (
+    CoverSet,
+    FileAdd,
+    FileImport,
+    LinkAdd,
+    PrintLink,
+    ProjectCreate,
+    ProjectUpdate,
+)
 from app.routes.dependencies import (
     Cache,
     Influx,
@@ -46,60 +51,6 @@ from app.routes.error_response import (
 from app.spools.contracts import grams_of_job
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
-
-
-class ProjectCreate(BaseModel):
-    name: str
-
-
-class ProjectUpdate(BaseModel):
-    name: str | None = None
-    notes: str | None = None
-
-
-class FileAdd(BaseModel):
-    """A file added by name: only a gcode file on the printer. Other files come in through an upload or an import."""
-
-    type: str
-    filename: str
-    label: str | None = None
-
-    @field_validator("type")
-    @classmethod
-    def require_gcode(cls, value: str) -> str:
-        try:
-            require_gcode_by_name(value)
-        except NotAGcodeFileError as exc:
-            raise ValueError("Only a gcode file can be added by name; upload other files") from exc
-        return value
-
-
-class LinkAdd(BaseModel):
-    url: str
-    label: str | None = None
-
-
-class PrintLink(BaseModel):
-    job_id: str
-    project_file_id: int | None = None
-
-
-class CoverSet(BaseModel):
-    """The cover is an image file on the printer (Hoard keeps a copy) or the address of an image."""
-
-    filename: str | None = None
-    url: str | None = None
-
-    @model_validator(mode="after")
-    def require_one_source(self) -> "CoverSet":
-        if (self.filename is None) == (self.url is None):
-            raise ValueError("Give either a filename or a url, not both")
-        return self
-
-
-class FileImport(BaseModel):
-    filename: str
-    label: str | None = None
 
 
 async def _invalidate_project(cache: CachePort, project_id: int, *extra_keys: str) -> None:
@@ -307,46 +258,14 @@ async def delete_file(project_id: int, file_id: int, projects: ProjectStore, cac
 
 
 @router.post("/{project_id}/links", status_code=201)
-async def add_link(project_id: int, body: LinkAdd, projects: ProjectStore, cache: Cache) -> dict[str, Any]:
+async def add_link(
+    project_id: int, body: LinkAdd, projects: ProjectStore, cache: Cache, enrichment: LinkEnrichmentService
+) -> dict[str, Any]:
     await _require_project(projects, project_id)
     link = await projects.add_project_link(project_id, body.url, body.label)
-    run_in_background("link enrichment", _enrich_link(project_id, link["id"], body.url, projects, cache))
+    run_in_background("link enrichment", enrichment.enrich_link(project_id, link["id"], body.url))
     await _invalidate_project(cache, project_id)
     return link
-
-
-async def _enrich_link(
-    project_id: int,
-    link_id: int,
-    url: str,
-    projects: ProjectRepository,
-    cache: CachePort,
-) -> None:
-    try:
-        open_graph = await fetch_og(url)
-        if not any(open_graph.values()):
-            return
-        await projects.set_link_meta(link_id, open_graph)
-        project = await projects.get_project(project_id)
-        if not project:
-            return
-        cover = cover_of_enriched_link(project.get("cover_url"), open_graph)
-        if cover:
-            await projects.set_project_cover(project_id, cover, link_id)
-    finally:
-        await _invalidate_project(cache, project_id)
-
-
-async def enrich_existing_links(projects: ProjectRepository, cache: CachePort) -> None:
-    """Backfill enrichment for links added before this feature. Runs once at startup."""
-    log = logging.getLogger(__name__)
-    links = await projects.list_unenriched_links()
-    if not links:
-        return
-    log.info("enrichment: backfilling %d existing link(s)", len(links))
-    for link in links:
-        await _enrich_link(link["project_id"], link["id"], link["url"], projects, cache)
-    log.info("enrichment: backfill complete")
 
 
 @router.delete("/{project_id}/links/{link_id}", status_code=204)
