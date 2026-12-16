@@ -337,3 +337,41 @@ def test_the_power_application_imports_no_framework_client_driver_or_adapter():
         path.name for path in modules_in(POWER_DIRECTORY / "application") if imports_any(parse_module(path), forbidden)
     ]
     assert found == []
+
+
+def test_only_the_contracts_and_the_composition_of_power_are_imported_from_outside_the_context():
+    allowed = ("app.power.contracts", "app.power.composition")
+    found = {
+        str(path.relative_to(APP_DIRECTORY))
+        for path in app_module_paths()
+        if POWER_DIRECTORY not in path.parents
+        and any(
+            is_inside(name, "app.power") and not any(is_inside(name, ok) for ok in allowed)
+            for name in imported_names(parse_module(path))
+        )
+    }
+    assert found == set()
+
+
+def test_the_power_interface_and_infrastructure_do_not_import_each_other():
+    interface = [
+        path.name
+        for path in modules_in(POWER_DIRECTORY / "interface")
+        if imports_any(parse_module(path), ("app.power.infrastructure", "aiosqlite", "sqlite3"))
+    ]
+    infrastructure = [
+        path.name
+        for path in modules_in(POWER_DIRECTORY / "infrastructure")
+        if imports_any(parse_module(path), ("app.power.interface", "fastapi"))
+    ]
+    assert (interface, infrastructure) == ([], [])
+
+
+def test_the_power_routes_live_in_the_interface_of_the_context():
+    names = {path.name for path in route_files()}
+    assert names & {"auto_power_off.py", "power_sequence.py"} == set()
+    assert {path.name for path in modules_in(POWER_DIRECTORY / "interface")} >= {
+        "auto_power_off_routes.py",
+        "power_sequence_routes.py",
+        "switch_routes.py",
+    }
