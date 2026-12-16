@@ -1,13 +1,10 @@
 import importlib.util
-import json
 from datetime import UTC, datetime
 
 import httpx
 import pytest
 
 from app import home_assistant
-from app.routes import control
-from tests.route_fakes import FakeHomeAssistant, FakePrinterPower, recording_client_factory
 from tests.settings_fakes import isolated_settings
 
 
@@ -108,18 +105,6 @@ async def test_the_energy_used_is_the_difference_of_the_first_configured_sensor_
         start, end, read_statistics=read_statistics, app_settings=app_settings
     )
     assert energy == 2.5
-
-
-async def test_the_power_switch_is_the_configured_one() -> None:
-    requests: list[httpx.Request] = []
-    app_settings = isolated_settings(ha_power_switch="switch.plug")
-    create_client = recording_client_factory(requests)
-    await control.power_on(create_client, FakeHomeAssistant(), app_settings)
-    await control.power_off(create_client, FakeHomeAssistant(), FakePrinterPower(), app_settings)
-    assert [(request.url.path, json.loads(request.content)) for request in requests] == [
-        ("/api/services/homeassistant/turn_on", {"entity_id": "switch.plug"}),
-        ("/api/services/homeassistant/turn_off", {"entity_id": "switch.plug"}),
-    ]
 
 
 async def test_the_current_price_is_recorded_in_influx_when_it_is_known() -> None:

@@ -24,11 +24,8 @@ from app.mcp.catalog import build_tool_definitions
 from app.mcp.endpoint import create_mcp_router
 from app.mcp.server import McpServer
 from app.mcp.tokens import McpClient, parse_registered_clients
-from app.power.application.auto_power_off import watch_auto_power_off
-from app.power.application.printer_power import watch_printer_power
-from app.routes import (
-    auto_power_off as auto_power_off_routes,
-)
+from app.power.composition import auto_power_off_router, power_sequence_router, switch_router
+from app.power.contracts import watch_auto_power_off, watch_printer_power
 from app.routes import (
     chunks,
     control,
@@ -37,7 +34,6 @@ from app.routes import (
     energy,
     files,
     history,
-    power_sequence,
     predict,
     printer_commands,
     prints,
@@ -178,9 +174,10 @@ def create_lifespan(app_settings: Any):
 
 
 _ROUTERS = (
+    switch_router,
     control.router,
-    auto_power_off_routes.router,
-    power_sequence.router,
+    auto_power_off_router,
+    power_sequence_router,
     energy.router,
     control_access_routes.router,
     control_layout.router,

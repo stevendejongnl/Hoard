@@ -19,6 +19,10 @@ from app.power.infrastructure.home_assistant_switches import HomeAssistantSwitch
 from app.power.infrastructure.in_memory_auto_power_off_settings import InMemoryAutoPowerOffSettingsStore
 from app.power.infrastructure.schema import create_power_schema
 from app.power.infrastructure.sqlite_auto_power_off_settings import SqliteAutoPowerOffSettingsStore
+from app.power.interface.auto_power_off_routes import router as auto_power_off_router
+from app.power.interface.power_sequence_routes import router as power_sequence_router
+from app.power.interface.switch_routes import power_on_for_print
+from app.power.interface.switch_routes import router as switch_router
 
 
 def build_power_sequence(klipper: Any, power: Any, reader: Any, event_hub: Any, app_settings: Any) -> PowerSequence:
@@ -57,6 +61,10 @@ def build_auto_power_off(
 
 
 __all__ = [
+    "auto_power_off_router",
+    "power_on_for_print",
+    "power_sequence_router",
+    "switch_router",
     "InMemoryAutoPowerOffSettingsStore",
     "SqliteAutoPowerOffSettingsStore",
     "build_auto_power_off",

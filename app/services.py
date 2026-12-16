@@ -13,13 +13,12 @@ from app.home_assistant import HomeAssistantClient
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort
-from app.power.application.auto_power_off_settings import AutoPowerOffSettingsService
-from app.power.application.printer_power import PrinterPower
 from app.power.composition import (
     SqliteAutoPowerOffSettingsStore,
     build_auto_power_off,
     build_power_sequence,
 )
+from app.power.contracts import AutoPowerOffSettingsService, PrinterPower
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.thumbnail_cache import ThumbnailCache

@@ -1,22 +1,13 @@
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
 
 from app.power.application.auto_power_off_settings import AutoPowerOffSettingsService
-from app.power.domain.auto_power_off import MAX_IDLE_MINUTES, InvalidAutoPowerOffSettingsError
+from app.power.domain.auto_power_off import InvalidAutoPowerOffSettingsError
+from app.power.interface.schemas import Postponement, SettingsChange
 from app.routes.dependencies import AutoPowerOffControl, AutoPowerOffSettingsControl
 
 router = APIRouter(prefix="/api/control/auto-power-off", tags=["control"])
-
-
-class SettingsChange(BaseModel):
-    enabled: bool | None = None
-    idle_minutes: int | None = Field(default=None, ge=1, le=MAX_IDLE_MINUTES)
-
-
-class Postponement(BaseModel):
-    minutes: int = Field(ge=1, le=MAX_IDLE_MINUTES)
 
 
 async def _show(settings_service: AutoPowerOffSettingsService, auto_power_off: AutoPowerOffControl) -> dict[str, Any]:
