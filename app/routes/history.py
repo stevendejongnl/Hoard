@@ -9,7 +9,8 @@ from pydantic import BaseModel
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import CachePort, DatabasePort, EnergyReadingsPort
-from app.routes.dependencies import Cache, Database, HomeAssistant, Influx, Moonraker, SpoolStore
+from app.projects.contracts import ProjectRepository
+from app.routes.dependencies import Cache, Database, HomeAssistant, Influx, Moonraker, ProjectStore, SpoolStore
 from app.spools.contracts import SpoolRepository, describe_print_spool, grams_of_job, grams_of_length
 
 router = APIRouter(prefix="/api/history", tags=["history"])
@@ -115,7 +116,7 @@ def _apply_cost(record: dict[str, Any], cost: dict[str, Any]) -> None:
 
 
 async def _attach_relations(
-    database: DatabasePort,
+    projects: ProjectRepository,
     spools: SpoolRepository,
     record: dict[str, Any],
     costs: dict[tuple[str, int], dict[str, Any]],
@@ -127,7 +128,7 @@ async def _attach_relations(
     print_spool = await spools.get_print_spool(record["job_id"])
     if print_spool:
         record["spool"] = describe_print_spool(print_spool)
-    project = await database.get_project_for_job(record["job_id"])
+    project = await projects.get_project_for_job(record["job_id"])
     if project:
         record["project"] = {"id": project["id"], "name": project["name"]}
 
@@ -145,6 +146,7 @@ async def _build_page(
     influx: InfluxClient,
     database: DatabasePort,
     spools: SpoolRepository,
+    projects: ProjectRepository,
     limit: int,
     offset: int,
 ) -> dict[str, Any]:
@@ -154,7 +156,7 @@ async def _build_page(
     records = [_moonraker_to_record(job) for job in completed]
     costs = _index_costs_by_file_and_minute(await _fetch_costs(influx, jobs))
     for record, job in zip(records, completed, strict=True):
-        await _attach_relations(database, spools, record, costs, job.get("end_time", 0) or 0)
+        await _attach_relations(projects, spools, record, costs, job.get("end_time", 0) or 0)
     await _attach_detail_counts(database, records)
     return {"records": records, "total": total, "limit": limit, "offset": offset}
 
@@ -165,6 +167,7 @@ async def list_history(
     influx: Influx,
     database: Database,
     spools: SpoolStore,
+    projects: ProjectStore,
     cache: Cache,
     limit: int = Query(20, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -172,7 +175,7 @@ async def list_history(
     ttl = 60 if offset == 0 else 86400
 
     async def fetch_page() -> dict[str, Any]:
-        return await _build_page(moonraker, influx, database, spools, limit, offset)
+        return await _build_page(moonraker, influx, database, spools, projects, limit, offset)
 
     return await cache.get_or_set(f"history:{limit}:{offset}", fetch_page, ttl=ttl)
 
@@ -317,11 +320,12 @@ async def assign_spool(
     influx: Influx,
     database: Database,
     spools: SpoolStore,
+    projects: ProjectStore,
     cache: Cache,
     home_assistant: HomeAssistant,
 ) -> dict[str, Any]:
     costs_booked = await _book_on_spool(
-        job_id, body.spool_id, moonraker, influx, database, spools, cache, home_assistant, True
+        job_id, body.spool_id, moonraker, influx, database, spools, projects, cache, home_assistant, True
     )
     if not costs_booked:
         return {"job_id": job_id, "spool_id": body.spool_id, "costs_pending": True}
@@ -335,6 +339,7 @@ async def _book_on_spool(
     influx: InfluxClient,
     database: DatabasePort,
     spools: SpoolRepository,
+    projects: ProjectRepository,
     cache: CachePort,
     home_assistant: EnergyReadingsPort,
     keep_electricity: bool,
@@ -351,7 +356,7 @@ async def _book_on_spool(
         totals = await _recalculate_costs(
             moonraker, influx, database, spools, home_assistant, job_id, spool, filament_g, keep_electricity
         )
-        await database.refresh_project_prints_stats(job_id, *totals)
+        await projects.refresh_project_prints_stats(job_id, *totals)
     except Exception as exc:
         logging.getLogger(__name__).error("assign_spool cost recalc failed for %s: %s", job_id, exc)
         costs_booked = False
@@ -367,6 +372,7 @@ async def recalculate_cost(
     influx: Influx,
     database: Database,
     spools: SpoolStore,
+    projects: ProjectStore,
     cache: Cache,
     home_assistant: HomeAssistant,
 ) -> dict[str, Any]:
@@ -375,7 +381,7 @@ async def recalculate_cost(
     if not existing or not existing.get("spool_id"):
         raise HTTPException(400, "No spool assigned — assign a spool first")
     costs_booked = await _book_on_spool(
-        job_id, existing["spool_id"], moonraker, influx, database, spools, cache, home_assistant, False
+        job_id, existing["spool_id"], moonraker, influx, database, spools, projects, cache, home_assistant, False
     )
     if not costs_booked:
         raise HTTPException(502, "The costs could not be recalculated: try again when the printer answers")

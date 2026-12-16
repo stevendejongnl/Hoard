@@ -109,7 +109,9 @@ def _start_background_tasks(app: FastAPI) -> list[asyncio.Task]:
         [
             asyncio.create_task(_run_logged("startup reconcile", app.state.print_recorder.startup_reconcile())),
             asyncio.create_task(app.state.print_recorder.periodic_reconcile()),
-            asyncio.create_task(_run_logged("link enrichment", enrich_existing_links(database, app.state.cache))),
+            asyncio.create_task(
+                _run_logged("link enrichment", enrich_existing_links(app.state.project_repository, app.state.cache))
+            ),
             asyncio.create_task(_price_recorder_loop(app.state.home_assistant)),
             asyncio.create_task(run_chunk_reaper(provide_chunk_directory(), time.time)),
         ]

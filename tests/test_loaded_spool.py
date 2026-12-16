@@ -7,6 +7,7 @@ from httpx import AsyncClient
 
 from app import recorder
 from app.db import Database
+from app.projects.composition import SqliteProjectRepository
 from app.spools.composition import SqliteSpoolRepository
 from app.spools.contracts import PrintSpools
 from tests.database_registry import create_initialised_database
@@ -38,6 +39,7 @@ def recorder_on_the_database(
         home_assistant=world.home_assistant,
         database=database,
         print_spools=PrintSpools(spool_repository, world.cache),
+        projects=SqliteProjectRepository(database),
         cache_store=world.cache,
         app_settings=isolated_settings(),
         gcode_meta_extractor=world.extract_gcode_meta,
@@ -188,12 +190,15 @@ async def test_reassigning_a_print_moves_the_filament_to_the_other_spool(
 
 
 async def test_reassigning_keeps_the_measured_electricity_and_updates_the_project(
-    client: AsyncClient, database: Database, spool_repository: SqliteSpoolRepository, provider_overrides
+    client: AsyncClient,
+    spool_repository: SqliteSpoolRepository,
+    project_repository: SqliteProjectRepository,
+    provider_overrides,
 ):
     spool = (await client.post("/api/spools", json=PETG)).json()
     await spool_repository.link_print_spool("a", None, 20.0)
-    project = await database.create_project("Lamp")
-    await database.add_project_print(project["id"], None, "a", 1.0, 1.0, 1.0)
+    project = await project_repository.create_project("Lamp")
+    await project_repository.add_project_print(project["id"], None, "a", 1.0, 1.0, 1.0)
     job = {"job_id": "a", "filename": "part.gcode", "end_time": 1_700_000_000, "print_duration": 3600}
     influx = FakeInflux()
     influx.by_end_time[("part.gcode", 1_700_000_000)] = {
@@ -212,7 +217,7 @@ async def test_reassigning_keeps_the_measured_electricity_and_updates_the_projec
     written = influx.written[0]
     assert (written["avg_watts"], written["avg_eur_per_kwh"], written["cost_electricity"]) == (190.0, 0.4, 0.18)
     assert (written["cost_filament"], written["cost_total"]) == (1.0, 1.18)
-    assert (await database.get_project(project["id"]))["total_cost"] == 1.18
+    assert (await project_repository.get_project(project["id"]))["total_cost"] == 1.18
 
 
 async def test_reassigning_refunds_only_what_the_charge_took_off_an_almost_empty_spool(

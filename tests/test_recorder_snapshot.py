@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app import recorder
+from app.projects.composition import InMemoryProjectRepository
 from app.spools.contracts import PrintSpools
 from tests.settings_fakes import isolated_settings
 from tests.test_recorder import (
@@ -78,6 +79,7 @@ async def take_snapshot(webcams: list[dict[str, str]], tmp_path) -> tuple[Journa
         moonraker_client=SnapshotMoonraker(journal, webcams),
         database=database,
         print_spools=PrintSpools(RecordingSpoolRepository(journal), KeptNothing()),
+        projects=InMemoryProjectRepository(),
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient(requested),
         epoch_seconds=lambda: 1234.9,
@@ -141,6 +143,7 @@ async def test_a_job_id_that_leaves_the_photo_directory_stores_no_photo(tmp_path
         moonraker_client=SnapshotMoonraker(journal, [{"snapshot_url": "/webcam/snapshot"}]),
         database=PhotoDatabase(journal),
         print_spools=PrintSpools(RecordingSpoolRepository(journal), KeptNothing()),
+        projects=InMemoryProjectRepository(),
         cache_store=KeptNothing(),
         http_client_factory=lambda: FakeHttpClient([]),
         epoch_seconds=lambda: 1234.9,

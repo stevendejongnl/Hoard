@@ -8,96 +8,9 @@ from typing import Any
 import aiosqlite
 
 from app.power.composition import create_power_schema
+from app.projects.composition import create_project_schema
 from app.spools.composition import create_spool_schema
-from app.sqlite_helpers import add_column_if_missing, escape_like, fetch_inserted_row, table_has_column
-
-
-async def _create_projects(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS projects (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            name       TEXT    NOT NULL,
-            notes      TEXT,
-            created_at INTEGER NOT NULL
-        )
-    """)
-
-
-async def _create_project_files(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS project_files (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-            type       TEXT    NOT NULL,
-            filename   TEXT    NOT NULL,
-            label      TEXT
-        )
-    """)
-
-
-async def _project_files_has_type_check(connection: aiosqlite.Connection) -> bool:
-    async with connection.execute(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='project_files'"
-    ) as cursor:
-        row = await cursor.fetchone()
-    return bool(row and "CHECK" in (row[0] or ""))
-
-
-async def _drop_project_files_type_check(connection: aiosqlite.Connection) -> None:
-    """Migrate project_files to drop the CHECK constraint so any file extension is allowed."""
-    if not await _project_files_has_type_check(connection):
-        return
-    await connection.commit()
-    await connection.execute("BEGIN")
-    await connection.execute("DROP TABLE IF EXISTS project_files_new")
-    await connection.execute("""
-        CREATE TABLE project_files_new (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-            type       TEXT    NOT NULL,
-            filename   TEXT    NOT NULL,
-            label      TEXT
-        )
-    """)
-    await connection.execute(
-        "INSERT INTO project_files_new (id, project_id, type, filename, label) "
-        "SELECT id, project_id, type, filename, label FROM project_files"
-    )
-    await connection.execute("DROP TABLE project_files")
-    await connection.execute("ALTER TABLE project_files_new RENAME TO project_files")
-    await connection.commit()
-
-
-async def _create_project_links(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS project_links (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-            url        TEXT    NOT NULL,
-            label      TEXT
-        )
-    """)
-
-
-async def _add_enrichment_columns(connection: aiosqlite.Connection) -> None:
-    await add_column_if_missing(connection, "project_links", "meta", "TEXT")
-    await add_column_if_missing(connection, "projects", "cover_url", "TEXT")
-    await add_column_if_missing(connection, "projects", "cover_link_id", "INTEGER")
-
-
-async def _create_project_prints(connection: aiosqlite.Connection) -> None:
-    await connection.execute("""
-        CREATE TABLE IF NOT EXISTS project_prints (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
-            project_id      INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-            project_file_id INTEGER REFERENCES project_files(id) ON DELETE SET NULL,
-            job_id          TEXT    NOT NULL,
-            duration_s      REAL,
-            filament_g      REAL,
-            cost_total      REAL,
-            UNIQUE(project_id, job_id)
-        )
-    """)
+from app.sqlite_helpers import add_column_if_missing, fetch_inserted_row, table_has_column
 
 
 async def _create_print_jobs(connection: aiosqlite.Connection) -> None:
@@ -188,7 +101,6 @@ async def _create_system_tables(connection: aiosqlite.Connection) -> None:
 
 async def _create_indexes(connection: aiosqlite.Connection) -> None:
     await connection.execute("CREATE INDEX IF NOT EXISTS idx_print_photos_job_id ON print_photos(job_id)")
-    await connection.execute("CREATE INDEX IF NOT EXISTS idx_project_prints_job_id ON project_prints(job_id)")
 
 
 IDENTIFIERS_PER_STATEMENT = 500
@@ -217,69 +129,6 @@ def _detection_verdict_condition(verdict: str | None) -> tuple[str, tuple[str, .
     return "WHERE verdict = ?", (verdict,)
 
 
-async def _fetch_project_totals(connection: aiosqlite.Connection, project_id: int) -> dict[str, Any] | None:
-    async with connection.execute(
-        """SELECT p.*,
-                  COALESCE(COUNT(pp.id), 0)  AS print_count,
-                  SUM(pp.duration_s)          AS total_duration_s,
-                  AVG(pp.duration_s)          AS avg_duration_s,
-                  MAX(pp.duration_s)          AS max_duration_s,
-                  SUM(pp.cost_total)           AS total_cost,
-                  AVG(pp.cost_total)           AS avg_cost,
-                  SUM(pp.filament_g)           AS total_filament_g
-           FROM projects p
-           LEFT JOIN project_prints pp ON pp.project_id = p.id
-           WHERE p.id = ?
-           GROUP BY p.id""",
-        (project_id,),
-    ) as cursor:
-        row = await cursor.fetchone()
-    return dict(row) if row else None
-
-
-async def _fetch_project_files(connection: aiosqlite.Connection, project_id: int) -> list[dict[str, Any]]:
-    """The files of a project, each with the totals of the prints made from it, in one query."""
-    async with connection.execute(
-        """SELECT f.*,
-                  COALESCE(COUNT(pp.id), 0) AS print_count,
-                  SUM(pp.duration_s)         AS total_duration_s,
-                  SUM(pp.cost_total)          AS total_cost,
-                  SUM(pp.filament_g)          AS total_filament_g
-           FROM project_files f
-           LEFT JOIN project_prints pp ON pp.project_file_id = f.id
-           WHERE f.project_id = ?
-           GROUP BY f.id
-           ORDER BY f.id""",
-        (project_id,),
-    ) as cursor:
-        return [dict(row) for row in await cursor.fetchall()]
-
-
-def _parse_link_meta(link: dict[str, Any]) -> dict[str, Any]:
-    if not link.get("meta"):
-        return link
-    try:
-        return {**link, "meta": json.loads(link["meta"])}
-    except Exception:
-        return {**link, "meta": None}
-
-
-async def _fetch_project_links(connection: aiosqlite.Connection, project_id: int) -> list[dict[str, Any]]:
-    async with connection.execute(
-        "SELECT * FROM project_links WHERE project_id = ? ORDER BY id",
-        (project_id,),
-    ) as cursor:
-        return [_parse_link_meta(dict(row)) for row in await cursor.fetchall()]
-
-
-async def _fetch_project_prints(connection: aiosqlite.Connection, project_id: int) -> list[dict[str, Any]]:
-    async with connection.execute(
-        "SELECT * FROM project_prints WHERE project_id = ? ORDER BY id",
-        (project_id,),
-    ) as cursor:
-        return [dict(row) for row in await cursor.fetchall()]
-
-
 SchemaStep = Callable[[aiosqlite.Connection], Awaitable[None]]
 
 
@@ -295,16 +144,6 @@ class UnitOfWork:
 
     async def __aexit__(self, *exception_details: Any) -> None:
         await self.database.end_unit_of_work()
-
-
-async def _remove_orphan_project_rows(connection: aiosqlite.Connection) -> None:
-    """Rows that stayed behind while foreign keys were off: children of a project or file that is gone."""
-    for table in ("project_files", "project_links", "project_prints"):
-        await connection.execute(f"DELETE FROM {table} WHERE project_id NOT IN (SELECT id FROM projects)")
-    await connection.execute(
-        "UPDATE project_prints SET project_file_id = NULL "
-        "WHERE project_file_id IS NOT NULL AND project_file_id NOT IN (SELECT id FROM project_files)"
-    )
 
 
 async def _load_settings(database: "Database", table: str) -> dict[str, Any]:
@@ -335,7 +174,7 @@ class Database:
         path: str = "",
         connect: Callable[..., aiosqlite.Connection] = aiosqlite.connect,
         timeout: float = 5,
-        schema_steps: Sequence[SchemaStep] = (create_spool_schema, create_power_schema),
+        schema_steps: Sequence[SchemaStep] = (create_spool_schema, create_power_schema, create_project_schema),
     ) -> None:
         self.path = path
         self.schema_steps = schema_steps
@@ -353,14 +192,6 @@ class Database:
             await connection.execute("PRAGMA busy_timeout=5000")
             for schema_step in self.schema_steps:
                 await schema_step(connection)
-            await _create_projects(connection)
-            await _create_project_files(connection)
-            await _drop_project_files_type_check(connection)
-            await _create_project_links(connection)
-            await _add_enrichment_columns(connection)
-            await connection.commit()
-            await _create_project_prints(connection)
-            await connection.commit()
             await _create_print_jobs(connection)
             await _create_print_photos(connection)
             await connection.commit()
@@ -371,7 +202,6 @@ class Database:
             await _create_system_tables(connection)
             await connection.commit()
             await _create_indexes(connection)
-            await _remove_orphan_project_rows(connection)
             await connection.commit()
 
     def open_connection(self) -> UnitOfWork:
@@ -583,239 +413,6 @@ class Database:
                 "INSERT OR IGNORE INTO hidden_system_rows (key) VALUES (?)", [(key,) for key in keys]
             )
             await connection.commit()
-
-    async def list_projects(self) -> list[dict[str, Any]]:
-        return await self._read_projects("", (), "")
-
-    async def search_projects(self, query: str, limit: int) -> list[dict[str, Any]]:
-        """Projects whose name or notes contain the query, ignoring case; `%` and `_` in the query are plain text."""
-        pattern = f"%{escape_like(query.lower())}%"
-        where = "WHERE lower(p.name) LIKE ? ESCAPE '\\' OR lower(COALESCE(p.notes, '')) LIKE ? ESCAPE '\\'"
-        return await self._read_projects(where, (pattern, pattern), "LIMIT ?", limit)
-
-    async def _read_projects(
-        self, where: str, parameters: tuple[Any, ...], limit_clause: str, *limit: int
-    ) -> list[dict[str, Any]]:
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                f"""SELECT p.*,
-                          COALESCE(COUNT(pp.id), 0)  AS print_count,
-                          SUM(pp.duration_s)          AS total_duration_s,
-                          AVG(pp.duration_s)          AS avg_duration_s,
-                          MAX(pp.duration_s)          AS max_duration_s,
-                          SUM(pp.cost_total)           AS total_cost,
-                          AVG(pp.cost_total)           AS avg_cost,
-                          SUM(pp.filament_g)           AS total_filament_g,
-                          MAX(pp.job_id)              AS last_job_id
-                   FROM projects p
-                   LEFT JOIN project_prints pp ON pp.project_id = p.id
-                   {where}
-                   GROUP BY p.id
-                   ORDER BY last_job_id DESC NULLS LAST, p.created_at DESC
-                   {limit_clause}""",
-                (*parameters, *limit),
-            ) as cursor:
-                return [dict(row) for row in await cursor.fetchall()]
-
-    async def get_project(self, project_id: int) -> dict[str, Any] | None:
-        async with self.open_connection() as connection:
-            project = await _fetch_project_totals(connection, project_id)
-            if project is None:
-                return None
-            project["files"] = await _fetch_project_files(connection, project_id)
-            project["links"] = await _fetch_project_links(connection, project_id)
-            project["prints"] = await _fetch_project_prints(connection, project_id)
-            return project
-
-    async def create_project(self, name: str) -> dict[str, Any]:
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "INSERT INTO projects (name, notes, created_at) VALUES (?, NULL, ?)",
-                (name, int(time.time())),
-            )
-            await connection.commit()
-            async with connection.execute("SELECT * FROM projects WHERE id = ?", (cursor.lastrowid,)) as lookup_cursor:
-                fetched = await lookup_cursor.fetchone()
-                assert fetched is not None
-                row = dict(fetched)
-        row.update(
-            {
-                "print_count": 0,
-                "total_duration_s": None,
-                "total_cost": None,
-                "total_filament_g": None,
-                "files": [],
-                "links": [],
-                "prints": [],
-                "cover_url": None,
-                "cover_link_id": None,
-            }
-        )
-        return row
-
-    async def update_project(self, project_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
-        if not data:
-            return await self.get_project(project_id)
-        async with self.open_connection() as connection:
-            assignments = ", ".join(f"{column} = :{column}" for column in data)
-            await connection.execute(
-                f"UPDATE projects SET {assignments} WHERE id = :_id",
-                {**data, "_id": project_id},
-            )
-            await connection.commit()
-        return await self.get_project(project_id)
-
-    async def delete_project(self, project_id: int) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute("DELETE FROM projects WHERE id = ?", (project_id,))
-            await connection.commit()
-
-    async def add_project_file(
-        self, project_id: int, file_type: str, filename: str, label: str | None
-    ) -> dict[str, Any]:
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "INSERT INTO project_files (project_id, type, filename, label) VALUES (?, ?, ?, ?)",
-                (project_id, file_type, filename, label),
-            )
-            await connection.commit()
-            return await fetch_inserted_row(connection, "project_files", cursor.lastrowid)
-
-    async def get_project_file(self, file_id: int) -> dict[str, Any] | None:
-        async with self.open_connection() as connection:
-            async with connection.execute("SELECT * FROM project_files WHERE id = ?", (file_id,)) as lookup_cursor:
-                row = await lookup_cursor.fetchone()
-                return dict(row) if row else None
-
-    async def delete_project_file(self, file_id: int) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute("DELETE FROM project_files WHERE id = ?", (file_id,))
-            await connection.commit()
-
-    async def add_project_link(self, project_id: int, url: str, label: str | None) -> dict[str, Any]:
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "INSERT INTO project_links (project_id, url, label) VALUES (?, ?, ?)",
-                (project_id, url, label),
-            )
-            await connection.commit()
-            return await fetch_inserted_row(connection, "project_links", cursor.lastrowid)
-
-    async def delete_project_link(self, project_id: int, link_id: int) -> bool:
-        """Delete a link of the project; whether there was one."""
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "DELETE FROM project_links WHERE id = ? AND project_id = ?", (link_id, project_id)
-            )
-            await connection.commit()
-            return cursor.rowcount > 0
-
-    async def list_unenriched_links(self) -> list[dict[str, Any]]:
-        """Return all project links that have no enrichment metadata yet."""
-        async with self.open_connection() as connection:
-            async with connection.execute("SELECT * FROM project_links WHERE meta IS NULL ORDER BY id") as cursor:
-                return [dict(row) for row in await cursor.fetchall()]
-
-    async def set_link_meta(self, link_id: int, meta_json: str) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute("UPDATE project_links SET meta = ? WHERE id = ?", (meta_json, link_id))
-            await connection.commit()
-
-    async def set_project_cover(self, project_id: int, cover_url: str | None, cover_link_id: int | None) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute(
-                "UPDATE projects SET cover_url = ?, cover_link_id = ? WHERE id = ?",
-                (cover_url, cover_link_id, project_id),
-            )
-            await connection.commit()
-
-    async def add_project_print(
-        self,
-        project_id: int,
-        project_file_id: int | None,
-        job_id: str,
-        duration_s: float | None,
-        filament_g: float | None,
-        cost_total: float | None,
-    ) -> dict[str, Any]:
-        async with self.open_connection() as connection:
-            await connection.execute(
-                """INSERT INTO project_prints
-                   (project_id, project_file_id, job_id, duration_s, filament_g, cost_total)
-                   VALUES (?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(project_id, job_id) DO UPDATE SET
-                       duration_s = excluded.duration_s,
-                       filament_g = excluded.filament_g,
-                       cost_total = excluded.cost_total""",
-                (project_id, project_file_id, job_id, duration_s, filament_g, cost_total),
-            )
-            await connection.commit()
-            async with connection.execute(
-                "SELECT * FROM project_prints WHERE project_id = ? AND job_id = ?",
-                (project_id, job_id),
-            ) as lookup_cursor:
-                row = await lookup_cursor.fetchone()
-                assert row is not None
-                return dict(row)
-
-    async def is_print_linked_to_project(self, project_id: int, job_id: str) -> bool:
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "SELECT 1 FROM project_prints WHERE project_id = ? AND job_id = ?", (project_id, job_id)
-            )
-            return await cursor.fetchone() is not None
-
-    async def update_project_print_stats(
-        self, project_id: int, job_id: str, duration_s: float | None, filament_g: float | None, cost_total: float | None
-    ) -> None:
-        async with self.open_connection() as connection:
-            await connection.execute(
-                """UPDATE project_prints
-                   SET duration_s = ?, filament_g = ?, cost_total = ?
-                   WHERE project_id = ? AND job_id = ?""",
-                (duration_s, filament_g, cost_total, project_id, job_id),
-            )
-            await connection.commit()
-
-    async def delete_project_print(self, project_id: int, job_id: str) -> bool:
-        """Delete a print of the project; whether there was one."""
-        async with self.open_connection() as connection:
-            cursor = await connection.execute(
-                "DELETE FROM project_prints WHERE project_id = ? AND job_id = ?",
-                (project_id, job_id),
-            )
-            await connection.commit()
-            return cursor.rowcount > 0
-
-    async def refresh_project_prints_stats(
-        self, job_id: str, duration_s: float | None, filament_g: float | None, cost_total: float | None
-    ) -> None:
-        """Update cached duration/filament/cost for all project_prints rows with this job_id.
-
-        Called by the recorder after every InfluxDB write so project stats stay in sync automatically.
-        """
-        async with self.open_connection() as connection:
-            await connection.execute(
-                """UPDATE project_prints
-                   SET duration_s = ?, filament_g = ?, cost_total = ?
-                   WHERE job_id = ?""",
-                (duration_s, filament_g, cost_total, job_id),
-            )
-            await connection.commit()
-
-    async def get_project_for_job(self, job_id: str) -> dict[str, Any] | None:
-        """Return the first project linked to a job_id, or None."""
-        async with self.open_connection() as connection:
-            async with connection.execute(
-                """SELECT pp.project_id AS id, p.name
-                   FROM project_prints pp
-                   JOIN projects p ON p.id = pp.project_id
-                   WHERE pp.job_id = ?
-                   LIMIT 1""",
-                (job_id,),
-            ) as cursor:
-                row = await cursor.fetchone()
-                return dict(row) if row else None
 
     async def get_or_create_print_job(self, job_id: str) -> dict[str, Any]:
         """Return existing print_jobs row, creating it if necessary."""

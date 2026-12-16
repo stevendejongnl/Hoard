@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from app import recorder
+from app.projects.composition import InMemoryProjectRepository
 from app.spools.contracts import PrintSpools
 from app.spools.infrastructure.in_memory_spools import InMemorySpoolRepository
 from tests.settings_fakes import isolated_settings
@@ -127,13 +128,21 @@ class RecordingSpoolRepository(InMemorySpoolRepository):
         self.spools = {spool["id"]: {**LOADED_SPOOL, "active": 0, **spool} for spool in spools}
 
 
+class RecordingProjectRepository(InMemoryProjectRepository):
+    """The in-memory projects, with a journal of the stats that are refreshed."""
+
+    def __init__(self, journal: Journal) -> None:
+        super().__init__()
+        self.journal = journal
+
+    async def refresh_project_prints_stats(self, job_id, duration_s, filament_g, cost_total):
+        self.journal.record("projects.refresh_project_prints_stats", job_id, duration_s, filament_g, cost_total)
+
+
 class FakeDatabase:
     def __init__(self, journal: Journal) -> None:
         self.journal = journal
         self.stale_photos = 0
-
-    async def refresh_project_prints_stats(self, job_id, duration_s, filament_g, cost_total):
-        self.journal.record("db.refresh_project_prints_stats", job_id, duration_s, filament_g, cost_total)
 
     async def set_print_end_time(self, job_id, end_time):
         self.journal.record("db.set_print_end_time", job_id, end_time)
@@ -176,6 +185,7 @@ class World:
         self.influx = FakeInflux(self.journal)
         self.database = FakeDatabase(self.journal)
         self.spool_repository = RecordingSpoolRepository(self.journal)
+        self.project_repository = RecordingProjectRepository(self.journal)
         self.cache = FakeCache(self.journal)
         self.hub = FakeHub(self.journal)
         self.gcode_meta: dict[str, Any] | None | Exception = None
@@ -203,6 +213,7 @@ def build_recorder(world: World) -> recorder.PrintRecorder:
         home_assistant=world.home_assistant,
         database=world.database,
         print_spools=PrintSpools(world.spool_repository, world.cache),
+        projects=world.project_repository,
         cache_store=world.cache,
         app_settings=isolated_settings(),
         gcode_meta_extractor=world.extract_gcode_meta,
@@ -241,7 +252,7 @@ async def test_a_print_with_exact_energy_is_costed_from_the_energy_and_the_spool
         "cache.invalidate_prefix",
         "cache.invalidate",
         "db.link_print_spool",
-        "db.refresh_project_prints_stats",
+        "projects.refresh_project_prints_stats",
         "db.set_print_end_time",
         "influx.write_print_job",
         "hub.broadcast",
@@ -249,7 +260,7 @@ async def test_a_print_with_exact_energy_is_costed_from_the_energy_and_the_spool
     assert world.journal.named("cache.invalidate_prefix") == [(("history:",), {})]
     assert world.journal.named("cache.invalidate") == [(("print:job1",), {})]
     assert world.journal.named("db.link_print_spool") == [(("job1", 7, 10.0), {})]
-    assert world.journal.named("db.refresh_project_prints_stats") == [(("job1", 3600.0, 10.0, 0.35), {})]
+    assert world.journal.named("projects.refresh_project_prints_stats") == [(("job1", 3600.0, 10.0, 0.35), {})]
     assert world.journal.named("db.set_print_end_time") == [(("job1", END), {})]
     assert world.journal.named("hub.broadcast") == [
         (("history_updated", {"job_id": "job1", "filename": "benchy.gcode"}), {})

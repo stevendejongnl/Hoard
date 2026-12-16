@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.db import Database
 from app.main import app
+from app.projects.composition import SqliteProjectRepository
 from app.routes.dependencies import provide_printer_power, provide_uploads_directory
 from app.services import install_services
 from app.spools.composition import SqliteSpoolRepository
@@ -63,6 +64,12 @@ async def close_databases_of_the_test():
     """Closes every Database the test made, so no connection outlives its test."""
     yield
     await close_created_databases()
+
+
+@pytest.fixture
+def project_repository(database: Database) -> SqliteProjectRepository:
+    """The projects in the SQLite file of the database of the test."""
+    return SqliteProjectRepository(database)
 
 
 @pytest.fixture

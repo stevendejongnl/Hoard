@@ -27,6 +27,7 @@ from app.power.contracts import (
     PowerSequence,
     PrinterPower,
 )
+from app.projects.contracts import ProjectRepository
 from app.push_client import PushNotifier
 from app.routes.thumbnail_cache import ThumbnailCache
 from app.server_sent_events import SSEHub
@@ -96,6 +97,10 @@ def provide_spool_repository(request: Request) -> SpoolRepository:
     return request.app.state.spool_repository
 
 
+def provide_project_repository(request: Request) -> ProjectRepository:
+    return request.app.state.project_repository
+
+
 def provide_print_spools(request: Request) -> PrintSpools:
     return request.app.state.print_spools
 
@@ -155,6 +160,7 @@ Now = Annotated[datetime, Depends(provide_now)]
 Database = Annotated[DatabasePort, Depends(provide_database)]
 PushNotifierControl = Annotated[PushNotifier, Depends(provide_push_notifier)]
 SpoolStore = Annotated[SpoolRepository, Depends(provide_spool_repository)]
+ProjectStore = Annotated[ProjectRepository, Depends(provide_project_repository)]
 Cache = Annotated[CachePort, Depends(provide_cache)]
 GcodeMetaReader = Annotated[Callable[[str], Awaitable[dict[str, Any]]], Depends(provide_gcode_meta_reader)]
 ThumbnailStore = Annotated[ThumbnailCache, Depends(provide_thumbnail_cache)]

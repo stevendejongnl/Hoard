@@ -19,6 +19,7 @@ from app.power.composition import (
     build_power_sequence,
 )
 from app.power.contracts import AutoPowerOffSettingsService, PrinterPower
+from app.projects.composition import SqliteProjectRepository
 from app.push_client import PushNotifier
 from app.recorder import PrintRecorder
 from app.routes.thumbnail_cache import ThumbnailCache
@@ -54,6 +55,7 @@ def install_services(
     application.state.cache = cache
     application.state.spool_repository = spool_repository
     application.state.print_spools = print_spools
+    application.state.project_repository = SqliteProjectRepository(database)
     application.state.push_notifier = push_notifier
     application.state.print_recorder = PrintRecorder(
         moonraker_client=moonraker,
@@ -62,6 +64,7 @@ def install_services(
         influx_client=influx,
         database=database,
         print_spools=print_spools,
+        projects=application.state.project_repository,
         cache_store=cache,
         app_settings=app_settings,
     )

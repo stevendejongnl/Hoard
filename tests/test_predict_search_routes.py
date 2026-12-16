@@ -143,11 +143,11 @@ async def test_an_empty_search_finds_nothing(client: AsyncClient):
 
 
 async def test_the_search_finds_completed_prints_spools_and_projects(
-    client: AsyncClient, database, spool_repository, provider_overrides
+    client: AsyncClient, project_repository, spool_repository, provider_overrides
 ):
     install_fakes(provider_overrides, moonraker=history_of("Bracket-v1.gcode", "Vase.gcode"))
     await spool_repository.create_spool(SPOOL)
-    project = await database.create_project("Bracket holder")
+    project = await project_repository.create_project("Bracket holder")
     body = (await client.get("/api/search?q=BRACKET")).json()
     assert body["history"] == [{"job_id": "0", "filename": "Bracket-v1.gcode", "time": 100, "duration_s": 5}]
     assert body["spools"] == []
@@ -156,18 +156,18 @@ async def test_the_search_finds_completed_prints_spools_and_projects(
     assert [spool["brand"] for spool in spools] == ["Prusament"]
 
 
-async def test_the_search_can_be_limited_to_some_scopes(client: AsyncClient, database, provider_overrides):
+async def test_the_search_can_be_limited_to_some_scopes(client: AsyncClient, project_repository, provider_overrides):
     moonraker = history_of("Bracket-v1.gcode")
     install_fakes(provider_overrides, moonraker=moonraker)
-    await database.create_project("Bracket holder")
+    await project_repository.create_project("Bracket holder")
     body = (await client.get("/api/search?q=bracket&scope=p")).json()
     assert (body["history"], len(body["projects"])) == ([], 1)
     assert moonraker.asked == []
 
 
-async def test_the_search_looks_in_the_notes_of_a_project(client: AsyncClient, database):
-    project = await database.create_project("Plain")
-    await database.update_project(project["id"], {"notes": "needs a Gasket"})
+async def test_the_search_looks_in_the_notes_of_a_project(client: AsyncClient, project_repository):
+    project = await project_repository.create_project("Plain")
+    await project_repository.update_project(project["id"], {"notes": "needs a Gasket"})
     assert len((await client.get("/api/search?q=gasket&scope=p")).json()["projects"]) == 1
 
 
@@ -176,17 +176,19 @@ async def test_the_search_limits_each_group_to_ten(client: AsyncClient, provider
     assert len((await client.get("/api/search?q=part&scope=h")).json()["history"]) == 10
 
 
-async def test_a_search_still_answers_when_the_printer_fails(client: AsyncClient, database, provider_overrides):
+async def test_a_search_still_answers_when_the_printer_fails(
+    client: AsyncClient, project_repository, provider_overrides
+):
     install_fakes(provider_overrides, moonraker=FakeMoonraker({"/server/history/list": RuntimeError("down")}))
-    await database.create_project("Bracket")
+    await project_repository.create_project("Bracket")
     body = (await client.get("/api/search?q=bracket")).json()
     assert (body["history"], len(body["projects"]), body["history_unavailable"]) == ([], 1, True)
 
 
 @pytest.mark.parametrize("scope", ["h,s", " s , p "])
-async def test_scopes_are_a_comma_separated_list(client: AsyncClient, database, provider_overrides, scope):
+async def test_scopes_are_a_comma_separated_list(client: AsyncClient, project_repository, provider_overrides, scope):
     install_fakes(provider_overrides, moonraker=history_of("Bracket.gcode"))
-    await database.create_project("Bracket")
+    await project_repository.create_project("Bracket")
     body = (await client.get("/api/search", params={"q": "bracket", "scope": scope})).json()
     assert (len(body["history"]) == 1, len(body["projects"]) == 1) == ("h" in scope, "p" in scope)
 
@@ -221,17 +223,17 @@ async def test_a_job_without_a_file_name_does_not_stop_the_search(client: AsyncC
     assert [found["job_id"] for found in body["history"]] == ["7"]
 
 
-async def test_a_percent_sign_in_the_query_is_text_and_not_a_wildcard(client: AsyncClient, database):
-    await database.create_project("Bracket")
-    await database.create_project("100% infill test")
+async def test_a_percent_sign_in_the_query_is_text_and_not_a_wildcard(client: AsyncClient, project_repository):
+    await project_repository.create_project("Bracket")
+    await project_repository.create_project("100% infill test")
     names = [found["name"] for found in (await client.get("/api/search?q=%25&scope=p")).json()["projects"]]
     assert names == ["100% infill test"]
 
 
-async def test_the_database_finds_spools_and_projects_with_a_limit(database, spool_repository):
+async def test_the_project_repository_finds_spools_and_projects_with_a_limit(project_repository, spool_repository):
     for number in range(12):
-        await database.create_project(f"Part {number}")
+        await project_repository.create_project(f"Part {number}")
     await spool_repository.create_spool(SPOOL)
-    assert len(await database.search_projects("part", 10)) == 10
+    assert len(await project_repository.search_projects("part", 10)) == 10
     assert [spool["brand"] for spool in await spool_repository.search_spools("orange", 10)] == ["Prusament"]
     assert await spool_repository.search_spools("blue", 10) == []

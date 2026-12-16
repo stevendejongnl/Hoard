@@ -13,7 +13,17 @@ from pydantic import BaseModel, ConfigDict
 from app.influx import InfluxClient
 from app.moonraker import MoonrakerClient
 from app.ports import DatabasePort
-from app.routes.dependencies import Cache, Database, GcodeMetaReader, Influx, Moonraker, PhotosDirectory, SpoolStore
+from app.projects.contracts import ProjectRepository
+from app.routes.dependencies import (
+    Cache,
+    Database,
+    GcodeMetaReader,
+    Influx,
+    Moonraker,
+    PhotosDirectory,
+    ProjectStore,
+    SpoolStore,
+)
 from app.spools.contracts import SpoolRepository, describe_print_spool, grams_of_job
 
 router = APIRouter(tags=["prints"])
@@ -163,6 +173,7 @@ async def _build_print_detail(
     influx: InfluxClient,
     database: DatabasePort,
     spools: SpoolRepository,
+    projects: ProjectRepository,
     read_gcode_meta: GcodeMetaFunction,
     job_id: str,
 ) -> dict[str, Any]:
@@ -171,7 +182,7 @@ async def _build_print_detail(
     await _lazy_load_gcode_meta(job, database, read_gcode_meta, job_id, job_row)
     stats = await _get_job_stats(job, influx, spools, job_id)
     photos = await database.list_print_photos(job_id)
-    project = await database.get_project_for_job(job_id)
+    project = await projects.get_project_for_job(job_id)
     return {
         **stats,
         **job_row,
@@ -187,11 +198,12 @@ async def get_print_detail(
     influx: Influx,
     database: Database,
     spools: SpoolStore,
+    projects: ProjectStore,
     cache: Cache,
     read_gcode_meta: GcodeMetaReader,
 ) -> PrintDetail:
     async def fetch_detail() -> dict[str, Any]:
-        return await _build_print_detail(moonraker, influx, database, spools, read_gcode_meta, job_id)
+        return await _build_print_detail(moonraker, influx, database, spools, projects, read_gcode_meta, job_id)
 
     return PrintDetail.model_validate(await cache.get_or_set(f"print:{job_id}", fetch_detail, ttl=3600))
 

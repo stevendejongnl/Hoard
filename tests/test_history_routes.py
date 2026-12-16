@@ -126,12 +126,12 @@ async def test_history_ignores_influx_rows_of_another_file_or_further_away(clien
 
 
 async def test_history_shows_the_spool_the_project_and_the_detail_of_a_print(
-    client: AsyncClient, database, spool_repository, provider_overrides
+    client: AsyncClient, database, spool_repository, project_repository, provider_overrides
 ):
     spool = await spool_repository.create_spool(SPOOL)
     await spool_repository.link_print_spool("a", spool["id"], 12.5)
-    project = await database.create_project("Bracket")
-    await database.add_project_print(project["id"], None, "a", None, None, None)
+    project = await project_repository.create_project("Bracket")
+    await project_repository.add_project_print(project["id"], None, "a", None, None, None)
     await database.get_or_create_print_job("a")
     await database.add_print_photo("a", "one.jpg", source="upload")
     install_fakes(provider_overrides, moonraker=moonraker_with([completed_job("a")]), influx=FakeInflux())

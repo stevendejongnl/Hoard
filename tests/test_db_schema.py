@@ -1,6 +1,7 @@
 import sqlite3
 
 from app.db import Database
+from app.projects.composition import SqliteProjectRepository
 from tests.database_registry import create_initialised_database
 
 
@@ -116,7 +117,7 @@ async def test_migrated_database_accepts_any_file_type(tmp_path):
     path = str(tmp_path / "old_types.db")
     create_old_database(path)
     database = await create_initialised_database(path)
-    created = await database.add_project_file(1, "3mf", "x.3mf", None)
+    created = await SqliteProjectRepository(database).add_project_file(1, "3mf", "x.3mf", None)
     assert created["type"] == "3mf"
 
 

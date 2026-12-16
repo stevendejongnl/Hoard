@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 
 from app.gcode_meta import extract_gcode_meta
 from app.ports import CachePort
+from app.projects.contracts import ProjectRepository
 from app.spools.contracts import PrintSpools, grams_of_job
 
 log = logging.getLogger(__name__)
@@ -80,6 +81,7 @@ class PrintRecorder:
         home_assistant: Any,
         database: Any,
         print_spools: PrintSpools,
+        projects: ProjectRepository,
         cache_store: CachePort,
         app_settings: Any,
         gcode_meta_extractor: Callable[[str], Awaitable[dict | None]] | None = None,
@@ -95,6 +97,7 @@ class PrintRecorder:
         self._home_assistant = home_assistant
         self.database = database
         self.print_spools = print_spools
+        self.projects = projects
         self._cache = cache_store
         self._extract_gcode_meta = gcode_meta_extractor or partial(extract_gcode_meta, moonraker=moonraker_client)
         self._sleep = sleep
@@ -281,7 +284,7 @@ class PrintRecorder:
         await self._cache.invalidate(f"print:{job_id}")
         await self.print_spools.link_print(job_id, costs.spool_id, costs.filament_grams)
         # Keep project_prints stats in sync so projects auto-update without manual refresh
-        await self.database.refresh_project_prints_stats(
+        await self.projects.refresh_project_prints_stats(
             job_id, costs.duration_seconds, costs.filament_grams, costs.total
         )
         # Store end_time so we can detect stale webcam photos from reconcile runs
