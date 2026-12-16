@@ -7,6 +7,8 @@ longer breaks a rule must leave the list, and a new violation fails the test.
 import ast
 from pathlib import Path
 
+from app.health import contracts as health_contracts
+
 APP_DIRECTORY = Path(__file__).resolve().parent.parent / "app"
 
 # Modules with the rules of the domain only: no web framework, no HTTP client, no database driver, no routes.
@@ -606,3 +608,22 @@ def test_the_health_routes_live_in_the_interface_of_the_context():
         "dependencies.py",
         "system_routes.py",
     }
+
+
+TESTS_DIRECTORY = APP_DIRECTORY.parent / "tests"
+
+
+def names_imported_from(module: str, paths: list[Path]) -> set[str]:
+    prefix = f"{module}."
+    return {
+        name.removeprefix(prefix)
+        for path in paths
+        for name in imported_names(parse_module(path))
+        if name.startswith(prefix)
+    }
+
+
+def test_the_health_contracts_publish_only_names_that_code_outside_the_context_imports():
+    outside = [path for path in app_module_paths() if HEALTH_DIRECTORY not in path.parents]
+    imported = names_imported_from("app.health.contracts", outside + modules_in(TESTS_DIRECTORY))
+    assert set(health_contracts.__all__) - imported == set()
