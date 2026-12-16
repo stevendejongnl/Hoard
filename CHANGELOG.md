@@ -1,3 +1,23 @@
+## [1.82.0](https://github.com/stevendejongnl/Hoard/compare/v1.81.1...v1.82.0) (2026-12-16)
+
+### Features
+
+* **db:** one long-lived connection with a lock around each unit of work, closed when the app stops and in the test fixtures ([543295a](https://github.com/stevendejongnl/Hoard/commit/543295a180c4394d6a71dbfe60d02626eedca909))
+* **power:** the idle time has Field limits and a bad stored value shows the defaults ([be3f93b](https://github.com/stevendejongnl/Hoard/commit/be3f93bec5eb1e1ae3443fe6626b5f146cad4727))
+* **routes:** a failed printer request has a fixed text and one documented error shape, and the print routes name their response models ([0e1b389](https://github.com/stevendejongnl/Hoard/commit/0e1b3895d1332f4bc596172265d8d5e981b4d7b0))
+* **search:** the answer says when the history is unavailable, spools and projects are searched in the database ([65d0618](https://github.com/stevendejongnl/Hoard/commit/65d0618daa8775b87e486df85298a38bb2353e31))
+* **spools:** the update rule and the spool use cases live in the domain and the application, behind ports ([571c09c](https://github.com/stevendejongnl/Hoard/commit/571c09c9f40504fdb6eb6d91b082cc9c5971b43f))
+
+### Bug Fixes
+
+* **tests:** the shared app and the power setup tests use isolated settings, not the env file ([138b754](https://github.com/stevendejongnl/Hoard/commit/138b754ede772501fd6f16f4815abe11d4dccfb3))
+
+### Code Refactoring
+
+* **spools:** the filament weight rules and the duplicate tag error move into the spools domain, with the contracts as the way in ([81d6241](https://github.com/stevendejongnl/Hoard/commit/81d62418cbaa18585922cd10b14e03f638ae1815))
+* **spools:** the spool routes call the spool service from the interface layer of the context, and their tests move with them ([9b700c2](https://github.com/stevendejongnl/Hoard/commit/9b700c2eba3df5cad1a527f177cd0e61134dd923))
+* **spools:** the spool tables and queries move out of the database module into the infrastructure of the context ([fe5516c](https://github.com/stevendejongnl/Hoard/commit/fe5516ce3170666435f81e6185a0782004027feb))
+
 ## [1.81.1](https://github.com/stevendejongnl/Hoard/compare/v1.81.0...v1.81.1) (2026-12-15)
 
 ### Performance Improvements
