@@ -30,7 +30,9 @@ class JobTimesMissingError(PrintRequestError):
 
 
 class InvalidJobIdError(PrintRequestError):
-    pass
+    def __str__(self) -> str:
+        """The text that the log of a failed photo removal shows."""
+        return "422: Invalid job id"
 
 
 class PhotoNotFoundError(PrintRequestError):
