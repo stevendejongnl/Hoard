@@ -1,3 +1,16 @@
+## [1.82.1](https://github.com/stevendejongnl/Hoard/compare/v1.82.0...v1.82.1) (2026-12-16)
+
+### Code Refactoring
+
+* **power:** the auto power-off settings table and queries move into the infrastructure of the context, behind a store port and a settings service ([4ee4310](https://github.com/stevendejongnl/Hoard/commit/4ee4310866194cdd054d76cf1e22f4efc243db10))
+* **power:** the power routes, their schemas and the switch routes live in the interface of the context, and the rest of the app uses its contracts and composition ([6548c2d](https://github.com/stevendejongnl/Hoard/commit/6548c2d0decb573dd0d43dd4f07d4164aded0c54))
+* **power:** the switch rules, the auto power-off rules and the power sequence rules move into the power domain, and their use cases into its application ([640d48f](https://github.com/stevendejongnl/Hoard/commit/640d48fafc1ba270b79e0da0a63e9e9b4c230f55))
+* **spools:** the routes and the recorder get the spools through their contracts, and the spool schema is a step of the context ([4efd4fb](https://github.com/stevendejongnl/Hoard/commit/4efd4fb8545b883618d6a8063b31b5b924a55a0e))
+
+### Documentation
+
+* **readme:** the layout names the spools and power contexts ([c96d070](https://github.com/stevendejongnl/Hoard/commit/c96d0708eb19db7a384857fea71a76f555c6a7ab))
+
 ## [1.82.0](https://github.com/stevendejongnl/Hoard/compare/v1.81.1...v1.82.0) (2026-12-16)
 
 ### Features
