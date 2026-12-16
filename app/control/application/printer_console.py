@@ -1,19 +1,22 @@
-"""The use cases of the Control page: read the printer, send it a script, restart it, save its config."""
+"""The use cases of the Control page: read the printer, send it a script, restart it, save its config, start a print."""
 
 from typing import Any
 
-from app.control.application.ports import PrinterLine, RestartNotes
+from app.control.application.ports import PowerForPrint, PrinterLine, RestartNotes
 from app.control.domain.commands import CALIBRATION_STEPS, is_locked
 from app.control.domain.config_save import CONFIGFILE_ATTRIBUTES, SAVE_CONFIG_SCRIPT, describe_pending_changes
 from app.control.domain.errors import (
     CalibrationStepNotFoundError,
+    LogNotFoundError,
     NothingToSaveError,
     PrinterLockedError,
     PrinterObjectMissingError,
 )
+from app.control.domain.logs import LOG_NAMES
 from app.control.domain.macros import FLUIDD_MACROS_KEY, FLUIDD_NAMESPACE, describe_macros
 from app.control.domain.probe_offset import find_probe_offset
 from app.control.domain.status import describe_klipper_info, describe_status, list_fan_objects
+from app.control.domain.web_clients import describe_web_clients
 
 OBJECTS_QUERY = "/printer/objects/query"
 OBJECTS_LIST = "/printer/objects/list"
@@ -24,9 +27,10 @@ CONSOLE_LINES = 300
 
 
 class PrinterConsole:
-    def __init__(self, printer: PrinterLine, restarts: RestartNotes) -> None:
+    def __init__(self, printer: PrinterLine, restarts: RestartNotes, power: PowerForPrint) -> None:
         self.printer = printer
         self.restarts = restarts
+        self.power = power
 
     async def read_print_state(self) -> str:
         """The printer's print state; a printer that cannot say is a failed request, so nothing moves on a guess."""
@@ -63,6 +67,26 @@ class PrinterConsole:
         answer = await self.command(path)
         self.restarts.note_expected_restart()
         return answer
+
+    async def start_print(self, filename: str) -> dict:
+        """The power comes on first, so a printer that is off can take the print."""
+        await self.power.power_on_for_print()
+        answer = {"ok": True, "filename": filename}
+        return await self.command("/printer/print/start", answer, filename=filename)
+
+    async def download_log(self, name: str) -> bytes:
+        if name not in LOG_NAMES:
+            raise LogNotFoundError(name)
+        return await self.printer.download_log(name)
+
+    async def web_clients(self) -> list[dict]:
+        """A printer host that does not say what it runs gets no links, not an error."""
+        answer = await self.printer.try_ask("/server/config")
+        try:
+            config = (answer or {})["config"]
+        except Exception:
+            return []
+        return describe_web_clients(config, self.printer.address)
 
     async def klipper_state(self) -> dict:
         """What Klipper says about itself; when Klipper does not answer, what Moonraker says about Klipper."""

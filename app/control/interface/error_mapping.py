@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from app.control.domain.errors import (
     CalibrationStepNotFoundError,
+    LogNotFoundError,
     NothingToSaveError,
     PrinterFailedError,
     PrinterLockedError,
@@ -17,6 +18,7 @@ STATUS_AND_TEXT: dict[type[Exception], tuple[int, str]] = {
     PrinterLockedError: (409, "Locked while the printer is printing"),
     NothingToSaveError: (409, "Nothing is waiting to be saved"),
     CalibrationStepNotFoundError: (404, "Calibration step not found"),
+    LogNotFoundError: (404, "Log not found"),
 }
 
 

@@ -11,6 +11,10 @@ class MoonrakerPrinterLine:
     def __init__(self, moonraker: MoonrakerClient) -> None:
         self.moonraker = moonraker
 
+    @property
+    def address(self) -> str:
+        return self.moonraker.base_url
+
     async def ask(self, path: str, **params: Any) -> Any:
         try:
             return await self.moonraker.get(path, **params)
@@ -26,6 +30,12 @@ class MoonrakerPrinterLine:
     async def command(self, path: str, **data: Any) -> None:
         try:
             await self.moonraker.post(path, **data)
+        except Exception as failure:
+            raise await self.explain(failure) from failure
+
+    async def download_log(self, name: str) -> bytes:
+        try:
+            return await self.moonraker.download_log(name)
         except Exception as failure:
             raise await self.explain(failure) from failure
 

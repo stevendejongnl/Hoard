@@ -22,6 +22,10 @@ class CalibrationStepNotFoundError(Exception):
     """The step is not one of the calibration steps."""
 
 
+class LogNotFoundError(Exception):
+    """The name is not one of the logs that Hoard offers."""
+
+
 class PrinterObjectMissingError(Exception):
     """The printer did not report an object that the answer needs."""
 
